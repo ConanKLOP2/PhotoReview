@@ -80,12 +80,13 @@ public sealed class UndoServiceMutationGapTests
         var undo = new UndoService(_journal, _fs, _bin);
 
         Assert.False(undo.IsBusy);
-        Assert.True(undo.TryBegin());
+        var lease = undo.TryBegin();
+        Assert.NotNull(lease);
         Assert.True(undo.IsBusy);
-        Assert.False(undo.TryBegin()); // already taken
-        undo.End();
+        Assert.Null(undo.TryBegin()); // already taken
+        lease!.Dispose();
         Assert.False(undo.IsBusy);
-        Assert.True(undo.TryBegin()); // released by End
+        Assert.NotNull(undo.TryBegin()); // released by the lease
     }
 
     // ---- Register: what becomes the last undoable action ----
@@ -244,7 +245,8 @@ public sealed class UndoServiceMutationGapTests
     public async Task UndoLastAsync_RecycleWhileAnotherOperationRuns_IsRejectedAndRestoresNothing()
     {
         _undo.Register(Moved(destination: null, operation: FileOperationType.Recycle));
-        Assert.True(_service.TryBegin()); // a file action is in flight
+        var lease = _service.TryBegin(); // a file action is in flight
+        Assert.NotNull(lease);
 
         var result = await _undo.UndoLastAsync();
 
@@ -253,7 +255,7 @@ public sealed class UndoServiceMutationGapTests
         Assert.Equal(Tr.CoreUndoBusy, result.ErrorMessage);
         Assert.Equal(0, _bin.RestoreCalls);
         Assert.True(_undo.LastUndoAction is not null); // still undoable once the gate is free
-        _service.End();
+        lease!.Dispose();
     }
 
     // ---- group Move undo ----

@@ -126,9 +126,10 @@ public sealed class CaptureGroupSidecarAndGateTests
         release.Set();
         Assert.True((await first).Succeeded);
         Assert.False(_service.IsBusy);
-        Assert.True(_service.TryBegin()); // free again, exactly once
-        Assert.False(_service.TryBegin());
-        _service.End();
+        var lease = _service.TryBegin(); // free again, exactly once
+        Assert.NotNull(lease);
+        Assert.Null(_service.TryBegin());
+        lease!.Dispose();
     }
 
     [Fact]
@@ -136,7 +137,8 @@ public sealed class CaptureGroupSidecarAndGateTests
     {
         var undo = new UndoService(_journal, _fs, _bin, _service, clock: new FixedClock());
         undo.RegisterGroup(await _service.ExecuteGroupAsync(Request(FileOperationType.Move)));
-        Assert.True(_service.TryBegin()); // another file action is running
+        var lease = _service.TryBegin(); // another file action is running
+        Assert.NotNull(lease);
 
         var rejected = await undo.UndoLastAsync();
 
@@ -145,7 +147,7 @@ public sealed class CaptureGroupSidecarAndGateTests
         Assert.True(_service.IsBusy);
         Assert.True(undo.LastUndoAction is not null);
         Assert.False(_fs.FileExists(Jpeg)); // nothing was moved back
-        _service.End();
+        lease!.Dispose();
         var ok = await undo.UndoLastAsync();
         Assert.True(ok.Succeeded, ok.ErrorMessage);
         Assert.False(_service.IsBusy);

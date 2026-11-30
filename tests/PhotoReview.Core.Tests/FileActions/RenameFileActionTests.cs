@@ -180,7 +180,8 @@ public sealed class RenameFileActionTests
     public async Task Rename_WhileAnotherActionIsRunning_IsRejectedAsBusy()
     {
         var rig = Rig();
-        Assert.True(rig.Service.TryBegin());
+        var lease = rig.Service.TryBegin();
+        Assert.NotNull(lease);
         try
         {
             var result = await rig.Service.RenameAsync(new RenameRequest(A, "x.jpg"));
@@ -191,7 +192,7 @@ public sealed class RenameFileActionTests
         }
         finally
         {
-            rig.Service.End();
+            lease!.Dispose();
         }
     }
 

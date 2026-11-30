@@ -493,17 +493,38 @@ public sealed class FileActionServiceTests
     }
 
     [Fact]
-    public void TryBegin_And_End_ManageBusyGate()
+    public void TryBegin_And_LeaseDispose_ManageBusyGate()
     {
         Assert.False(_service.IsBusy);
-        Assert.True(_service.TryBegin());
+        var first = _service.TryBegin();
+        Assert.NotNull(first);
         Assert.True(_service.IsBusy);
-        Assert.False(_service.TryBegin());
+        Assert.Null(_service.TryBegin());
 
-        _service.End();
+        first!.Dispose();
         Assert.False(_service.IsBusy);
-        Assert.True(_service.TryBegin());
-        _service.End();
+        var second = _service.TryBegin();
+        Assert.NotNull(second);
+        second!.Dispose();
+    }
+
+    [Fact(DisplayName = "RP-GATE-END-01: a stale lease cannot release the gate under another action, and Dispose twice is a no-op")]
+    public void StaleLease_DoesNotReleaseTheGateOfAnotherAction()
+    {
+        var first = _service.TryBegin();
+        Assert.NotNull(first);
+        first!.Dispose();
+        var second = _service.TryBegin();
+        Assert.NotNull(second);
+
+        first.Dispose(); // stray, repeated release by the previous holder
+
+        Assert.True(_service.IsBusy); // the second action still owns the gate
+        Assert.Null(_service.TryBegin());
+        second!.Dispose();
+        second.Dispose();
+        Assert.False(_service.IsBusy);
+        Assert.NotNull(_service.TryBegin());
     }
     // RV-C02: a Task.Run cancelled before its delegate starts leaves the disk untouched, so the operation is not a Recovery item.
     [Theory]

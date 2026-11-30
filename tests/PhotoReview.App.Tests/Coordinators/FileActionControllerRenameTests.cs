@@ -433,7 +433,8 @@ public sealed class FileActionControllerRenameTests : IDisposable
     public async Task RenameAsync_GateBusy_ReturnsBusyAndChangesNothing()
     {
         var (a, b, c) = _h.LoadThree();
-        Assert.True(_h.Service.TryBegin());
+        var lease = _h.Service.TryBegin();
+        Assert.NotNull(lease);
         var navigation = _h.Clock.CurrentNavigation;
 
         var result = await _h.Controller.RenameAsync(null, b, "x");
@@ -443,7 +444,7 @@ public sealed class FileActionControllerRenameTests : IDisposable
         Assert.Equal(navigation, _h.Clock.CurrentNavigation);
         Assert.Empty(_h.Log);
         Assert.True(File.Exists(b));
-        _h.Service.End();
+        lease!.Dispose();
     }
 
     [Fact]

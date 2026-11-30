@@ -326,7 +326,8 @@ public sealed class RecoveryRetryServiceTests
         _journal.Append(failed);
         var gate = new FileActionService(_journal, _fs, _clock, new NoRecycle());
         var service = new RecoveryRetryService(_journal, _fs, _clock, fileActionGate: gate);
-        Assert.True(gate.TryBegin()); // a Move is running
+        var lease = gate.TryBegin(); // a Move is running
+        Assert.NotNull(lease);
         var stats = 0;
         _fs.StatHook = _ => { Interlocked.Increment(ref stats); return null; };
         var eventsBefore = _fs.Events.Count;
@@ -343,7 +344,7 @@ public sealed class RecoveryRetryServiceTests
         Assert.False(_fs.FileExists(dest));
         Assert.True(gate.IsBusy); // the running action still owns the gate
 
-        gate.End();
+        lease!.Dispose();
         var retried = await service.RetryMoveOrCopyAsync(failed);
         Assert.True(retried.Succeeded, retried.Message);
         Assert.False(gate.IsBusy); // the retry released the gate it took
@@ -361,7 +362,8 @@ public sealed class RecoveryRetryServiceTests
         };
         var failed = new JournalEntry("op-group", FileOperationType.Move, JournalState.Failed, members[0].Source,
             members[0].Destination, 5, _clock.UtcNow, _clock.UtcNow, "Previous error", GroupId: "g", GroupMembers: members);
-        Assert.True(gate.TryBegin());
+        using var lease = gate.TryBegin();
+        Assert.NotNull(lease);
         var stats = 0;
         _fs.StatHook = _ => { Interlocked.Increment(ref stats); return null; };
 

@@ -82,7 +82,8 @@ public sealed class UndoServiceSafetyTests
     {
         var undo = NewUndo();
         undo.Register(Recycled());
-        Assert.True(undo.TryBegin());
+        var lease = undo.TryBegin();
+        Assert.NotNull(lease);
         try
         {
             var result = await undo.UndoLastAsync();
@@ -90,14 +91,15 @@ public sealed class UndoServiceSafetyTests
             Assert.False(result.Succeeded);
             Assert.NotNull(undo.LastUndoAction);
         }
-        finally { undo.End(); }
+        finally { lease!.Dispose(); }
     }
 
     [Fact(DisplayName = "Ctrl+Z while the gate is held reports busy even where the callee would not (permanent delete, nothing to undo)")]
     public async Task UndoLast_WhileBusy_PermanentOrEmpty_IsRejectedNotMutated()
     {
         var undo = NewUndo();
-        Assert.True(undo.TryBegin());
+        var lease = undo.TryBegin();
+        Assert.NotNull(lease);
         try
         {
             Assert.True((await undo.UndoLastAsync()).Rejected);
@@ -105,7 +107,7 @@ public sealed class UndoServiceSafetyTests
             Assert.True((await undo.UndoLastAsync()).Rejected);
             Assert.NotNull(undo.LastUndoAction);
         }
-        finally { undo.End(); }
+        finally { lease!.Dispose(); }
     }
 
     [Fact(DisplayName = "A move undo whose verification throws after the file is back drops the dead entry in one step")]

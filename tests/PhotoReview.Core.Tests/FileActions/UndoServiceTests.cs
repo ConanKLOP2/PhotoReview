@@ -474,7 +474,8 @@ public sealed class UndoServiceTests
     [Fact]
     public async Task UndoMoveAsync_WhenGateBusy_ReturnsRejected()
     {
-        _fileActionService.TryBegin();
+        var lease = _fileActionService.TryBegin();
+        Assert.NotNull(lease);
         Assert.True(_service.IsBusy);
 
         var result = await _service.UndoMoveAsync();
@@ -483,7 +484,7 @@ public sealed class UndoServiceTests
         Assert.True(result.Rejected);
         Assert.Contains("Đang bận", result.ErrorMessage);
 
-        _fileActionService.End();
+        lease!.Dispose();
         Assert.False(_service.IsBusy);
     }
 
