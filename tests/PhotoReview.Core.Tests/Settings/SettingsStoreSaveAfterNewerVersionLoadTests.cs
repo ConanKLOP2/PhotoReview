@@ -8,7 +8,7 @@ namespace PhotoReview.Core.Tests.Settings;
 /// Audit C-04. A config.json written by a NEWER build (ConfigVersion greater than <see cref="AppSettings.CurrentConfigVersion"/>)
 /// is left untouched by <see cref="SettingsStore.Load"/>; the first <see cref="SettingsStore.Save"/> in this older build rewrites
 /// it as the current version (unknown fields are dropped), so it first keeps the verbatim original as
-/// <c>config.json.newer-yyyyMMddHHmmss</c> (unique name, newest 3 kept). A failed backup never blocks the Save.
+/// <c>config.json.newer-yyyyMMddHHmmss</c> (unique name, newest 3 kept). A failed backup refuses the Save (RP-SETTINGS-BACKUP-01).
 /// </summary>
 public sealed class SettingsStoreSaveAfterNewerVersionLoadTests
 {
@@ -121,21 +121,61 @@ public sealed class SettingsStoreSaveAfterNewerVersionLoadTests
         Assert.True(_fs.FileExists(corrupt));
     }
 
-    [Fact(DisplayName = "C-04: a failing backup does not block the Save")]
-    public void Save_WhenBackupFails_StillWritesTheConfig()
+    [Fact(DisplayName = "RP-SETTINGS-BACKUP-01: a failing backup refuses the Save and leaves config.json byte for byte")]
+    public void Save_WhenBackupFails_RefusesTheSaveAndKeepsTheNewerFile()
     {
         _fs.AddFile(_paths.ConfigFile, Newer);
         var store = NewStore();
         var loaded = store.Load();
-        loaded.ClickZoomPercent = 310;
+        var before = store.Current;
+        var raised = 0;
+        store.Changed += (_, _) => raised++;
+        var changed = new AppSettings { ClickZoomPercent = 310 };
         _fs.CopyHook = (_, _) => new IOException("disk full");
 
+        Assert.Throws<IOException>(() => store.Save(changed));
+
+        Assert.Equal(Newer, _fs.ReadAllText(_paths.ConfigFile));
+        Assert.Empty(NewerBackups());
+        Assert.Equal(0, raised);
+        Assert.Same(before, store.Current);
+    }
+
+    [Fact(DisplayName = "RP-SETTINGS-BACKUP-01: after a refused Save the next Save retries the backup, then rewrites the file")]
+    public void Save_AfterRefusedBackup_NextSaveBacksUpAndWrites()
+    {
+        _fs.AddFile(_paths.ConfigFile, Newer);
+        var store = NewStore();
+        var loaded = store.Load();
+        _fs.CopyHook = (_, _) => new IOException("disk full");
+        Assert.Throws<IOException>(() => store.Save(loaded));
+        _fs.CopyHook = null;
+
+        loaded.ClickZoomPercent = 310;
         store.Save(loaded);
 
-        Assert.Empty(NewerBackups());
+        Assert.Equal(Newer, _fs.ReadAllText(Assert.Single(NewerBackups())));
         using var doc = JsonDocument.Parse(_fs.ReadAllText(_paths.ConfigFile));
         Assert.Equal(AppSettings.CurrentConfigVersion, doc.RootElement.GetProperty("ConfigVersion").GetInt32());
         Assert.Equal(310, doc.RootElement.GetProperty("ClickZoomPercent").GetInt32());
+    }
+
+    [Fact(DisplayName = "RP-SETTINGS-BACKUP-01: backup done but the rewrite fails keeps the flag, so the next Save backs up again")]
+    public void Save_WhenWriteFailsAfterBackup_KeepsTheFlagForTheNextSave()
+    {
+        _fs.AddFile(_paths.ConfigFile, Newer);
+        var store = NewStore();
+        var loaded = store.Load();
+        _fs.WriteHook = path => path == _paths.ConfigFile ? new IOException("locked") : null;
+        Assert.Throws<IOException>(() => store.Save(loaded));
+        Assert.Single(NewerBackups());
+        _fs.WriteHook = null;
+
+        store.Save(loaded);
+
+        Assert.Equal(2, NewerBackups().Count);
+        using var doc = JsonDocument.Parse(_fs.ReadAllText(_paths.ConfigFile));
+        Assert.Equal(AppSettings.CurrentConfigVersion, doc.RootElement.GetProperty("ConfigVersion").GetInt32());
     }
 
     [Fact(DisplayName = "C-04: a second Load after the Save sees the current version and keeps the known fields")]
