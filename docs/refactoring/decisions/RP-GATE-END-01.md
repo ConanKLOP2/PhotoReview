@@ -2,13 +2,19 @@
 id: RP-GATE-END-01
 order: 1450
 summary: |-
-  Open (from the Rust port review): FileActionService.End() is public and clears the INV-4 in-progress flag unconditionally, so a stray End() can release another action's gate; the Rust port chose a token/guard (P-71 option C) and the C# options are listed here for the owner to align.
+  Implemented, CHUA XAC NHAN (C# option C, matches Rust P-71 option C): FileActionService/UndoService.TryBegin() return an InProgressGate.Lease; only the holder can release the INV-4 gate and there is no public End().
 ---
 
 # RP-GATE-END-01 - `FileActionService.End()` công khai xóa cờ INV-4 vô điều kiện
 
-Nguồn: rà soát khi port sang Rust (repo `PhotoReview-rs`, quyết định P-71). Chưa có thay đổi mã nào ở C#; tài liệu này chỉ để chủ dự án
-xem lại và đồng bộ hai ứng dụng.
+Nguồn: rà soát khi port sang Rust (repo `PhotoReview-rs`, quyết định P-71).
+
+**Trạng thái (2026-11-30): ĐÃ CÀI phương án C theo khuyến nghị, CHƯA XÁC NHẬN bởi chủ dự án** (đổi lại được bằng một PR nếu chủ dự án chọn A/B/D).
+Mã: lớp mới `InProgressGate` (`Core/FileActions/InProgressGate.cs`, tên `FileActionGate` đã dùng ở tầng App cho hàng đợi UI); `TryBegin()` của
+`FileActionService` và `UndoService` trả `InProgressGate.Lease?` (null = bận); `Lease.Dispose()` chỉ nhả cổng khi lease đó còn là lease hiện tại (so sánh
+danh tính bằng CAS), nên Dispose lần hai hoặc muộn không mở cổng của thao tác khác. `End()` công khai đã bỏ. `RecoveryRetryService` giữ lease trong
+`try/finally`. Test: 11 file đã chuyển sang lease; test mới `StaleLease_DoesNotReleaseTheGateOfAnotherAction` (đột biến "nhả vô điều kiện" làm test đỏ).
+Phần "Hiện trạng" bên dưới là trạng thái TRƯỚC thay đổi.
 
 ## Hiện trạng trong C#
 

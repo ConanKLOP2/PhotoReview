@@ -100,7 +100,8 @@ public sealed class RecoveryWindowGapTests
         journal.Append(failed);
         var gate = new FileActionService(journal, fs, clock, new NoRecycleBin());
         var retryService = new RecoveryRetryService(journal, fs, clock, fileActionGate: gate);
-        Assert.True(gate.TryBegin()); // a Move/Copy/Delete is running
+        var lease = gate.TryBegin(); // a Move/Copy/Delete is running
+        Assert.NotNull(lease);
         try
         {
             await StaTestHost.RunAsync(async () =>
@@ -126,7 +127,7 @@ public sealed class RecoveryWindowGapTests
         }
         finally
         {
-            gate.End();
+            lease!.Dispose();
         }
     }
 }

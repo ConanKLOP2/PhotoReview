@@ -25,7 +25,7 @@ public sealed class UndoService
     private readonly Dictionary<string, (long Size, DateTime LastWriteUtc)> _moveFingerprints =
         new(StringComparer.OrdinalIgnoreCase);
     private UndoActionRecord? _lastUndoAction;
-    private int _internalInProgress;
+    private readonly InProgressGate _internalGate = new();
 
     // A group undo that restored some members (by its own mutations) and then failed stays as _lastUndoAction so Ctrl+Z can
     // retry it. A retry that finds nothing pending is then an idempotent success ("everything is back") and resolves the
@@ -69,34 +69,12 @@ public sealed class UndoService
     public object? LastUndoAction => _lastUndoAction;
 
     /// <summary>Cho biết dịch vụ có đang bận xử lý thao tác hay không.</summary>
-    public bool IsBusy => _fileActionService?.IsBusy ?? (Volatile.Read(ref _internalInProgress) != 0);
+    public bool IsBusy => _fileActionService?.IsBusy ?? _internalGate.IsBusy;
 
     /// <summary>
     /// Thử khóa cổng thao tác tệp tin (INV-4).
     /// </summary>
-    public bool TryBegin()
-    {
-        if (_fileActionService is not null)
-        {
-            return _fileActionService.TryBegin();
-        }
-        return Interlocked.CompareExchange(ref _internalInProgress, 1, 0) == 0;
-    }
-
-    /// <summary>
-    /// Mở khóa cổng thao tác tệp tin sau khi hoàn thành.
-    /// </summary>
-    public void End()
-    {
-        if (_fileActionService is not null)
-        {
-            _fileActionService.End();
-        }
-        else
-        {
-            Volatile.Write(ref _internalInProgress, 0);
-        }
-    }
+    public InProgressGate.Lease? TryBegin() => _fileActionService is not null ? _fileActionService.TryBegin() : _internalGate.TryBegin();
 
     /// <summary>
     /// Đăng ký kết quả thao tác tệp tin thành công vào ngăn xếp hoàn tác.
@@ -152,7 +130,8 @@ public sealed class UndoService
     /// </summary>
     public async Task<UndoResult> UndoMoveAsync()
     {
-        if (!TryBegin())
+        var gate = TryBegin();
+        if (gate is null)
         {
             return new UndoResult(false, FileOperationType.Move, string.Empty, null, Tr.CoreUndoBusy, Rejected: true);
         }
@@ -293,7 +272,7 @@ public sealed class UndoService
         }
         finally
         {
-            End();
+            gate.Dispose();
         }
     }
 
@@ -343,7 +322,8 @@ public sealed class UndoService
                 return new UndoResult(false, FileOperationType.Recycle, action.Source, null, Tr.CoreUndoPermanentlyDeleted(Path.GetFileName(action.Source)));
             }
 
-            if (!TryBegin())
+            var gate = TryBegin();
+            if (gate is null)
             {
                 return new UndoResult(false, FileOperationType.Recycle, action.Source, null, Tr.CoreUndoBusy, Rejected: true);
             }
@@ -383,7 +363,7 @@ public sealed class UndoService
             }
             finally
             {
-                End();
+                gate.Dispose();
             }
         }
 
@@ -392,7 +372,8 @@ public sealed class UndoService
 
     private async Task<UndoResult> UndoGroupMoveAsync(UndoActionRecord action, IReadOnlyList<JournalGroupMember> members)
     {
-        if (!TryBegin()) return new UndoResult(false, FileOperationType.Move, action.Source, action.Destination, Tr.CoreUndoBusy, Rejected: true);
+        var gate = TryBegin();
+        if (gate is null) return new UndoResult(false, FileOperationType.Move, action.Source, action.Destination, Tr.CoreUndoBusy, Rejected: true);
         JournalTransaction? tx = null;
         // Original paths that are back in place (restored by this call or earlier), reported even when a later member fails
         // so the catalog can show them without a folder reload.
@@ -487,7 +468,7 @@ public sealed class UndoService
         finally
         {
             tx?.Dispose();
-            End();
+            gate.Dispose();
         }
     }
 
@@ -595,7 +576,8 @@ public sealed class UndoService
             return new UndoResult(false, FileOperationType.Recycle, action.Source, null,
                 Tr.CoreUndoPermanentlyDeleted(Path.GetFileName(action.Source)));
         }
-        if (!TryBegin()) return new UndoResult(false, FileOperationType.Recycle, action.Source, null, Tr.CoreUndoBusy, Rejected: true);
+        var gate = TryBegin();
+        if (gate is null) return new UndoResult(false, FileOperationType.Recycle, action.Source, null, Tr.CoreUndoBusy, Rejected: true);
         JournalTransaction? tx = null;
         // Original paths that are back (restored by this call or earlier); reported even when a later member fails.
         var restored = new List<string>();
@@ -679,7 +661,7 @@ public sealed class UndoService
         finally
         {
             tx?.Dispose();
-            End();
+            gate.Dispose();
         }
     }
 

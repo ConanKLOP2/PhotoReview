@@ -31,7 +31,8 @@ public class CompositionRootTests
         using var provider = services.BuildServiceProvider();
         var gate = provider.GetRequiredService<FileActionService>();
         var retry = provider.GetRequiredService<RecoveryRetryService>();
-        Assert.True(gate.TryBegin());
+        var lease = gate.TryBegin();
+        Assert.NotNull(lease);
         try
         {
             // Refused before anything is read: the paths do not need to exist.
@@ -43,7 +44,7 @@ public class CompositionRootTests
         }
         finally
         {
-            gate.End();
+            lease!.Dispose();
         }
     }
 

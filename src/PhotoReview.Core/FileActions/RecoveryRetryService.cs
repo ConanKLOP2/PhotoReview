@@ -58,15 +58,19 @@ public sealed class RecoveryRetryService
         ArgumentNullException.ThrowIfNull(failed);
         // RV-C08: a retry is a file action like any other (INV-4). Refused before anything is read or journaled while a
         // Move/Copy/Delete/Undo holds the gate; the window's modality alone did not prevent the overlap.
-        if (_fileActionGate is not null && !_fileActionGate.TryBegin())
-            return new(false, Tr.CoreRecoveryBusy, null);
+        InProgressGate.Lease? gate = null;
+        if (_fileActionGate is not null)
+        {
+            gate = _fileActionGate.TryBegin();
+            if (gate is null) return new(false, Tr.CoreRecoveryBusy, null);
+        }
         try
         {
             return await RetryCoreAsync(failed, confirmedFinishCancelled, ct).ConfigureAwait(false);
         }
         finally
         {
-            _fileActionGate?.End();
+            gate?.Dispose();
         }
     }
 

@@ -18,7 +18,7 @@ public sealed class FileActionService
     private readonly IRecycleBin _recycleBin;
     private readonly Func<string, string, Task>? _moveOverride;
 
-    private int _inProgress;
+    private readonly InProgressGate _gate = new();
 
     public FileActionService(
         OperationJournal journal,
@@ -37,17 +37,13 @@ public sealed class FileActionService
     /// <summary>
     /// Cho biết hiện tại có thao tác tệp tin nào đang chạy hay không.
     /// </summary>
-    public bool IsBusy => Volatile.Read(ref _inProgress) != 0;
+    public bool IsBusy => _gate.IsBusy;
 
     /// <summary>
-    /// Thử khóa cổng thao tác tệp tin (INV-4). Trả về true nếu thành công khóa cổng.
+    /// Thử khóa cổng thao tác tệp tin (INV-4). Trả về lease nếu khóa được (Dispose lease để mở cổng), null nếu đang bận.
+    /// Only the lease holder can release the gate (RP-GATE-END-01); there is no public End().
     /// </summary>
-    public bool TryBegin() => Interlocked.CompareExchange(ref _inProgress, 1, 0) == 0;
-
-    /// <summary>
-    /// Mở khóa cổng thao tác tệp tin sau khi hoàn thành.
-    /// </summary>
-    public void End() => Volatile.Write(ref _inProgress, 0);
+    public InProgressGate.Lease? TryBegin() => _gate.TryBegin();
 
     /// <summary>
     /// Q-R8: true when a Recycle of <paramref name="path"/> cannot go to a Recycle Bin (removable/network/unknown drive), i.e.
@@ -66,7 +62,8 @@ public sealed class FileActionService
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Group);
         var groupId = Guid.NewGuid().ToString("N");
-        if (!TryBegin())
+        var gate = TryBegin();
+        if (gate is null)
         {
             return new(false, true, request.Operation, groupId, null, [], Tr.CoreFileActionBusy);
         }
@@ -320,7 +317,7 @@ public sealed class FileActionService
         finally
         {
             tx?.Dispose();
-            End();
+            gate.Dispose();
         }
     }
 
@@ -565,7 +562,8 @@ public sealed class FileActionService
     private async Task<FileActionResult> ExecuteCoreAsync(FileActionRequest request, string? renameFileName, CancellationToken cancellationToken)
     {
 
-        if (!TryBegin())
+        var gate = TryBegin();
+        if (gate is null)
         {
             return new FileActionResult(
                 Succeeded: false,
@@ -842,7 +840,7 @@ public sealed class FileActionService
         finally
         {
             tx?.Dispose(); // Q-R27 safety net: the live marker normally ends with Commit/Fail
-            End();
+            gate.Dispose();
         }
     }
 

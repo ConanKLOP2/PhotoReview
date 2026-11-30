@@ -236,7 +236,7 @@ public sealed class MainViewModelMoveCopyToTests : IDisposable
     {
         var (vm, fileActions, undo, img1, img2, dest) = await OpenAlbumAsync();
         _picker.Result = dest;
-        var heldBusy = false;
+        InProgressGate.Lease? heldBusy = null;
         _picker.WhileOpen = () =>
         {
             switch (change)
@@ -253,7 +253,7 @@ public sealed class MainViewModelMoveCopyToTests : IDisposable
         }
         finally
         {
-            if (heldBusy) fileActions.End();
+            heldBusy?.Dispose();
         }
 
         Assert.True(File.Exists(img1));
