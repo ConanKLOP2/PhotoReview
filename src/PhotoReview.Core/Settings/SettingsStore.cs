@@ -239,11 +239,9 @@ public sealed class SettingsStore
             _fileSystem.CreateDirectory(dir);
         }
 
-        if (_newerFileOnDisk)
-        {
-            BackupNewerConfig(filePath);
-            _newerFileOnDisk = false; // the file is rewritten as the current version below
-        }
+        // RP-SETTINGS-BACKUP-01: a failed backup refuses the Save (IOException, config.json untouched, flag kept so the next
+        // Save retries the backup); the flag is cleared only after the rewrite below succeeded.
+        if (_newerFileOnDisk) BackupNewerConfig(filePath);
 
         ShortcutKeyCanonical.CanonicalizeAll(settings); // Q-R25: always saved canonical
         ExternalEditors.Reconcile(settings); // FEAT-EXTERNAL-EDITORS: the legacy path always mirrors the default editor
@@ -251,13 +249,15 @@ public sealed class SettingsStore
         var json = JsonSerializer.Serialize(settings, AppSettingsJsonContext.Default.AppSettings);
         _fileSystem.WriteAllTextAtomic(filePath, json, durable: true);
 
+        _newerFileOnDisk = false; // the file is now the current version
         _current = settings;
     }
 
     /// <summary>
     /// Keeps the verbatim bytes of a config.json written by a newer build as <c>config.json.newer-yyyyMMddHHmmss</c> (unique name,
-    /// newest <see cref="MaxNewerBackups"/> kept) before it is overwritten with the current version. A failure here never blocks the
-    /// Save: it is logged as a warning and swallowed.
+    /// newest <see cref="MaxNewerBackups"/> kept) before it is overwritten with the current version. A failure to make the copy is
+    /// logged and rethrown, so the Save is refused and the newer file stays untouched (same rule as the Load salvage/repair backups);
+    /// only pruning old backups is best effort (warning, never blocks the Save).
     /// </summary>
     private void BackupNewerConfig(string filePath)
     {
@@ -270,8 +270,8 @@ public sealed class SettingsStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _log.Warn("Could not back up the newer-build config.json before overwriting it: " + ex.Message);
-            return; // keep every existing backup: nothing new was added
+            _log.Warn("Could not back up the newer-build config.json; the Save is refused and config.json is left untouched: " + ex.Message);
+            throw; // keep every existing backup: nothing new was added
         }
         try
         {
