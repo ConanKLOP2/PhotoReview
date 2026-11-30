@@ -2,12 +2,17 @@
 id: RP-SETTINGS-BACKUP-01
 order: 1470
 summary: |-
-  Open (from the Rust port review): when the backup of a newer-build config.json fails, SettingsStore.Save only logs a warning and still overwrites the file with version 4, silently dropping the newer build's unknown fields; the Rust port refuses the Save instead (P-66 option A) and the C# options are listed for the owner to align.
+  Implemented, CHUA XAC NHAN (C# option B, matches Rust P-66 option A): when the backup of a newer-build config.json fails, SettingsStore.Save refuses (IOException, config.json untouched, flag kept) instead of overwriting it with version 4.
 ---
 
 # RP-SETTINGS-BACKUP-01 - sao lưu config.json của bản mới hơn thất bại vẫn bị ghi đè
 
-Nguồn: rà soát khi port sang Rust (P-66). Chưa có thay đổi mã ở C#.
+Nguồn: rà soát khi port sang Rust (P-66).
+
+**Trạng thái (2026-11-30): ĐÃ CÀI phương án B theo khuyến nghị, CHƯA XÁC NHẬN bởi chủ dự án** (đổi lại được bằng một PR nhỏ nếu chủ dự án chọn A/C/D).
+Mã: `SettingsStore.Persist` không xóa `_newerFileOnDisk` trước khi ghi xong; `BackupNewerConfig` ghi log rồi ném lại lỗi; chỉ cắt tỉa bản sao lưu cũ vẫn best effort.
+Mọi nơi gọi `Save` (8 chỗ + `SettingsPresenter`) đã bắt `IOException`/`UnauthorizedAccessException`; hộp thoại Cài đặt giữ nguyên và hiện lý do. Mô tả "Hiện trạng" bên dưới là
+trạng thái TRƯỚC thay đổi.
 
 ## Hiện trạng trong C#
 
