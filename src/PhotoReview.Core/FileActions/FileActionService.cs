@@ -218,6 +218,10 @@ public sealed class FileActionService
             foreach (var member in manifest)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                // RP-MUTATE-RESTAT-01 (Rust P-463): the manifest holds the preflight fingerprint; a member replaced or removed since
+                // then must not be moved or copied as if it were still that file. Checked before it counts as in flight.
+                if (request.Operation is FileOperationType.Move or FileOperationType.Copy)
+                    VerifySourceUnchanged(member.Source, member.Destination, member.Size, member.LastWriteUtc);
                 inFlight = member;
                 inFlightCopyProof = new CopyCreationProof();
                 if (request.Operation == FileOperationType.Copy)
@@ -471,6 +475,19 @@ public sealed class FileActionService
         return stuck;
     }
 
+    /// <summary>
+    /// RP-MUTATE-RESTAT-01 (Rust P-463): the source must still be exactly the file the preflight saw (size and write time on the same
+    /// volume, so an exact compare). A missing source is the usual source-missing error; a replaced one is the coded verify error.
+    /// Throws before anything is mutated; the journal line then ends Failed and a Recovery retry re-judges the file.
+    /// </summary>
+    private void VerifySourceUnchanged(string source, string? destination, long size, DateTime lastWriteUtc)
+    {
+        var stat = CaseOnlyRename.StatAs(_fileSystem, source, destination)
+            ?? throw new FileNotFoundException(Tr.CoreFileActionSourceMissing(source), source);
+        if (stat.Length != size || stat.LastWriteUtc != lastWriteUtc)
+            throw new JournalCodedException(JournalErrors.VerifySizeChanged);
+    }
+
     private static void VerifyGroupDestination(JournalGroupMember member, FileStat? destination)
     {
         if (destination is null || destination.Length != member.Size)
@@ -679,6 +696,9 @@ public sealed class FileActionService
                     sourceLastWriteUtc,
                     _clock.UtcNow));
                 await tx.BeginAsync().ConfigureAwait(false);
+
+                // RP-MUTATE-RESTAT-01 (Rust P-463): re-check the preflight fingerprint right before the mutation.
+                VerifySourceUnchanged(source, destinationPath, sourceSize, sourceLastWriteUtc);
 
                 if (request.Operation == FileOperationType.Copy)
                 {
