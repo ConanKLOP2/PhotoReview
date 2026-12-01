@@ -495,9 +495,14 @@ public sealed class OperationJournal
         if (IsExecuting(pending.Id)) return; // Q-R27: skip before any (possibly slow) file check
         if (pending.GroupMembers is { Count: > 0 })
         {
-            var allCompleted = pending.GroupMembers.All(member => IsGroupMemberCompleted(pending, member));
+            // RP-RECONCILE-GROUP-BIN-01 (Rust P-465 (2)): a Prepared group Recycle is judged like a single one (P-331): "source gone" is
+            // not proof of a recycle, so a bin that is wired must hold each member that was not a deliberate permanent delete.
+            var allCompleted = pending.GroupMembers.All(member => IsGroupMemberCompleted(pending, member, askRecycleBin: true));
+            // A Recycle group that failed only because a member is gone but not in the bin is "unconfirmed", not "source still exists".
+            var recycleSourceRemains = pending.Type == FileOperationType.Recycle
+                && (pending.Undo == true || pending.GroupMembers.Any(member => _fileSystem.FileExists(member.Source)));
             var entry = WithOutcome(pending, allCompleted ? JournalState.Committed : JournalState.Failed,
-                pending.Type == FileOperationType.Recycle ? JournalErrors.SourceStillExistsAfterRecovery : JournalErrors.PendingUnconfirmed);
+                recycleSourceRemains ? JournalErrors.SourceStillExistsAfterRecovery : JournalErrors.PendingUnconfirmed);
             if (TryReconcileAppend(() => AppendIfStillPending(entry), entry.Id)) reconciled.Add(entry);
         }
         else if (pending.Type == FileOperationType.Recycle)
@@ -637,11 +642,18 @@ public sealed class OperationJournal
     private static bool IsRecordedDestination(FileStat? destination, long size, DateTime lastWriteUtc) =>
         destination is not null && FileFingerprint.MatchesMovedDestination(destination, size, lastWriteUtc);
 
-    private bool IsGroupMemberCompleted(JournalEntry group, JournalGroupMember member)
+    /// <param name="askRecycleBin">Only the reconcile of a still-Prepared group asks the bin. The repair of a line an older build already
+    /// committed must not: the user may have emptied the bin since, which is not a failed recycle.</param>
+    private bool IsGroupMemberCompleted(JournalEntry group, JournalGroupMember member, bool askRecycleBin = false)
     {
         if (group.Type == FileOperationType.Recycle)
         {
-            if (group.Undo != true) return !_fileSystem.FileExists(member.Source);
+            if (group.Undo != true)
+            {
+                if (_fileSystem.FileExists(member.Source)) return false;
+                return !askRecycleBin || _recycleBin is null || member.Permanent || group.Permanent == true
+                    || _recycleBin.ContainsRecycledItem(member.Source, member.Size, member.LastWriteUtc);
+            }
             // R15: an undo of a Recycle is done for a member only when the recycled file ITSELF is back (journaled size and write
             // time, the same proof UndoService and RecoveryFileCheck use). Mere existence would let a replacement file at the
             // original path settle the group as Committed while the real photo is still in the Recycle Bin. Fail closed: anything
