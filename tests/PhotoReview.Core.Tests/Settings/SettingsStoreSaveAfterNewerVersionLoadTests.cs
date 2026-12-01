@@ -121,6 +121,44 @@ public sealed class SettingsStoreSaveAfterNewerVersionLoadTests
         Assert.True(_fs.FileExists(corrupt));
     }
 
+    [Fact(DisplayName = "RP-SETTINGS-HARDEN-01: the backup just made survives the prune even when the clock moved back")]
+    public void Save_WhenOlderBackupsHaveFutureStamps_KeepsTheNewBackupAndTheTwoNewestOlderOnes()
+    {
+        var dir = Path.GetDirectoryName(_paths.ConfigFile)!;
+        foreach (var stamp in new[] { "29990101000000", "29990101000001", "29990101000002", "29990101000003" })
+            _fs.AddFile(Path.Combine(dir, "config.json.newer-" + stamp), "old " + stamp);
+
+        LoadAndSave(Newer.Replace("123", "777"));
+
+        var names = NewerBackups().Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        Assert.Equal(3, names.Count);
+        Assert.Contains("config.json.newer-29990101000003", names);
+        Assert.Contains("config.json.newer-29990101000002", names);
+        var fresh = Assert.Single(NewerBackups(), f => !Path.GetFileName(f).Contains("2999", StringComparison.Ordinal));
+        Assert.Equal(Newer.Replace("123", "777"), _fs.ReadAllText(fresh)); // the file we just backed up is the one the Save must never lose
+    }
+
+    [Fact(DisplayName = "RP-SETTINGS-HARDEN-01: concurrent Saves leave Current equal to what is on disk")]
+    public async Task Save_Concurrently_CurrentMatchesTheFileOnDisk()
+    {
+        _fs.AddFile(_paths.ConfigFile, "{}");
+        var store = NewStore();
+        store.Load();
+        for (var round = 0; round < 20; round++)
+        {
+            using var start = new Barrier(8);
+            var tasks = Enumerable.Range(0, 8).Select(i => Task.Run(() =>
+            {
+                start.SignalAndWait(TimeSpan.FromSeconds(10));
+                store.Save(new AppSettings { ClickZoomPercent = 200 + round * 5 + i });
+            })).ToArray();
+            await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(30));
+
+            using var doc = JsonDocument.Parse(_fs.ReadAllText(_paths.ConfigFile));
+            Assert.Equal(store.Current.ClickZoomPercent, doc.RootElement.GetProperty("ClickZoomPercent").GetInt32());
+        }
+    }
+
     [Fact(DisplayName = "RP-SETTINGS-BACKUP-01: a failing backup refuses the Save and leaves config.json byte for byte")]
     public void Save_WhenBackupFails_RefusesTheSaveAndKeepsTheNewerFile()
     {

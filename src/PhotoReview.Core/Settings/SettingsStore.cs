@@ -15,6 +15,7 @@ public sealed class SettingsStore
     private AppSettings _current;
     private bool _newerFileOnDisk; // the last Load saw a config.json stamped by a NEWER build: the next write backs it up first
     internal const int MaxNewerBackups = 3;
+    private readonly object _persistGate = new(); // RP-SETTINGS-HARDEN-01 (Rust P-466 (4)): one write at a time, so Current always matches the file
     private bool _keepCorruptFile; // the corrupt config.json could not be backed up: never overwrite the only copy this session
 
     public AppSettings Current => _current;
@@ -226,6 +227,11 @@ public sealed class SettingsStore
     /// so a caller can separate the write's own IO failures from a subscriber's exception (R23).</summary>
     private void Persist(AppSettings settings)
     {
+        lock (_persistGate) PersistLocked(settings);
+    }
+
+    private void PersistLocked(AppSettings settings)
+    {
         if (_keepCorruptFile)
         {
             _log.Warn("Settings kept in memory only: config.json is preserved untouched because it could not be read or backed up");
@@ -261,10 +267,11 @@ public sealed class SettingsStore
     /// </summary>
     private void BackupNewerConfig(string filePath)
     {
+        string backup;
         try
         {
             if (!_fileSystem.FileExists(filePath)) return;
-            var backup = NewerBackupPath(filePath);
+            backup = NewerBackupPath(filePath);
             _fileSystem.Copy(filePath, backup);
             _log.Info("config.json from a newer build backed up before being overwritten: " + backup);
         }
@@ -279,10 +286,12 @@ public sealed class SettingsStore
             if (string.IsNullOrEmpty(dir)) return;
             var prefix = Path.GetFileName(filePath) + ".newer-";
             var stale = _fileSystem.EnumerateFiles(dir, Path.GetFileName(filePath) + ".newer-*")
-                .Where(f => Path.GetFileName(f).StartsWith(prefix, StringComparison.Ordinal))
+                // RP-SETTINGS-HARDEN-01 (Rust P-466 (1)): the backup just made is never pruned, even when the clock moved back and its
+                // stamp sorts below older ones; the older backups compete for the remaining slots.
+                .Where(f => Path.GetFileName(f).StartsWith(prefix, StringComparison.Ordinal) && !string.Equals(f, backup, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(f => NewerBackupSortKey(Path.GetFileName(f)[prefix.Length..]).Stamp, StringComparer.Ordinal)
                 .ThenByDescending(f => NewerBackupSortKey(Path.GetFileName(f)[prefix.Length..]).Counter)
-                .Skip(MaxNewerBackups)
+                .Skip(MaxNewerBackups - 1)
                 .ToList();
             foreach (var old in stale)
             {
