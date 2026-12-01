@@ -336,6 +336,23 @@ public sealed class UndoService
                     return new UndoResult(false, FileOperationType.Recycle, action.Source, null, Tr.CoreUndoRecycleTargetExists(Path.GetFileName(action.Source)));
                 }
 
+                // RP-UNDO-RECYCLE-JOURNAL-01 (Rust P-464): like the group undo, the restore is journaled Prepared -> Committed/Failed first, as a
+                // one-member undo group (the shape Reconcile and Recovery already settle for an undo of a Recycle), so a crash between the
+                // restore and the proof leaves a line instead of nothing. A journal that cannot be written refuses the undo before the bin is touched.
+                using var tx = new JournalTransaction(_journal, _clock, new JournalEntry(
+                    Guid.NewGuid().ToString("N"), FileOperationType.Recycle, JournalState.Prepared,
+                    action.Source, null, action.Size, action.LastWriteUtc, _clock.UtcNow,
+                    Undo: true, GroupId: Guid.NewGuid().ToString("N"),
+                    GroupMembers: [new JournalGroupMember(action.Source, null, action.Size, action.LastWriteUtc)]));
+                try
+                {
+                    await tx.BeginAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex) when (IsNonCritical(ex))
+                {
+                    return new UndoResult(false, FileOperationType.Recycle, action.Source, null, Tr.CoreUndoFailed(ex.Message));
+                }
+
                 // A bin that throws is not trusted either way: the proof below decides. If the file is not back, the undo fails
                 // truthfully with the bin's error and stays retryable (_lastUndoAction is kept).
                 Exception? restoreFault = null;
@@ -354,10 +371,13 @@ public sealed class UndoService
                     && back.Length == action.Size && back.LastWriteUtc == action.LastWriteUtc;
                 if (!restored)
                 {
-                    return new UndoResult(false, FileOperationType.Recycle, action.Source, null,
-                        restoreFault is null ? Tr.CoreUndoRecycleRestoreFailed(Path.GetFileName(action.Source)) : Tr.CoreUndoFailed(restoreFault.Message));
+                    var failure = restoreFault is null ? Tr.CoreUndoRecycleRestoreFailed(Path.GetFileName(action.Source)) : Tr.CoreUndoFailed(restoreFault.Message);
+                    _ = tx.Fail(restoreFault ?? new IOException(failure), out _);
+                    return new UndoResult(false, FileOperationType.Recycle, action.Source, null, failure);
                 }
 
+                tx.MarkMutationCompleted();
+                _ = tx.Commit(out _); // a failed Committed append does not undo the completed restore (same contract as the group undo)
                 _lastUndoAction = null;
                 return new UndoResult(true, FileOperationType.Recycle, action.Source, null, null);
             }
