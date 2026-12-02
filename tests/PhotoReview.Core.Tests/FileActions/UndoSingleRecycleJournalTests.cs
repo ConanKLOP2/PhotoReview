@@ -81,6 +81,33 @@ public sealed class UndoSingleRecycleJournalTests
     }
 
     [Fact]
+    public async Task Undo_FailedThenRetrySucceeds_LeavesNoPendingOrFailedLine()
+    {
+        _bin.RestoreResult = false;
+        Assert.False((await _undo.UndoLastAsync()).Succeeded);
+        Assert.Single(_journal.ReadFailedOperations());
+
+        _bin.RestoreResult = true;
+        var retry = await _undo.UndoLastAsync();
+
+        Assert.True(retry.Succeeded);
+        Assert.Empty(_journal.ReadPendingAndFailedOperations()); // the earlier Failed line is superseded, not orphaned
+        Assert.Null(_undo.LastUndoAction);
+    }
+
+    [Fact]
+    public async Task Undo_RepeatedFailures_KeepASingleFailedLine()
+    {
+        _bin.RestoreResult = false;
+
+        Assert.False((await _undo.UndoLastAsync()).Succeeded);
+        Assert.False((await _undo.UndoLastAsync()).Succeeded);
+        Assert.False((await _undo.UndoLastAsync()).Succeeded);
+
+        Assert.Single(_journal.ReadFailedOperations());
+    }
+
+    [Fact]
     public async Task Undo_WhenTheBinThrows_IsJournaledFailed()
     {
         _bin.Throw = new IOException("shell unavailable");
