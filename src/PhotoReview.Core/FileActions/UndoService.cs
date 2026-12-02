@@ -35,7 +35,7 @@ public sealed class UndoService
     private sealed record PartialGroupUndo(object Action, IReadOnlyList<JournalEntry> FailedEntries);
 
     private sealed record UndoActionRecord(FileOperationType Operation, string Source, string? Destination, long Size, DateTime LastWriteUtc, bool Permanent = false,
-        IReadOnlyList<JournalGroupMember>? GroupMembers = null, JournalEntry? FailedEntry = null)
+        IReadOnlyList<JournalGroupMember>? GroupMembers = null, JournalEntry? FailedEntry = null, string? UndoJournalId = null, string? UndoJournalGroupId = null)
     {
         /// <summary>The latest Failed line this action put in the journal for its Id: starts as <see cref="FailedEntry"/> and is
         /// replaced by every settle append, so later settles anchor on the line that is really the latest.</summary>
@@ -339,10 +339,14 @@ public sealed class UndoService
                 // RP-UNDO-RECYCLE-JOURNAL-01 (Rust P-464): like the group undo, the restore is journaled Prepared -> Committed/Failed first, as a
                 // one-member undo group (the shape Reconcile and Recovery already settle for an undo of a Recycle), so a crash between the
                 // restore and the proof leaves a line instead of nothing. A journal that cannot be written refuses the undo before the bin is touched.
+                // A retry after a failed restore reuses the same journal Id (like RecoveryRetryService), so the later Committed line
+                // supersedes the earlier Failed one instead of leaving it behind in Recovery.
+                var undoId = action.UndoJournalId ?? Guid.NewGuid().ToString("N");
+                var undoGroupId = action.UndoJournalGroupId ?? Guid.NewGuid().ToString("N");
                 using var tx = new JournalTransaction(_journal, _clock, new JournalEntry(
-                    Guid.NewGuid().ToString("N"), FileOperationType.Recycle, JournalState.Prepared,
+                    undoId, FileOperationType.Recycle, JournalState.Prepared,
                     action.Source, null, action.Size, action.LastWriteUtc, _clock.UtcNow,
-                    Undo: true, GroupId: Guid.NewGuid().ToString("N"),
+                    Undo: true, GroupId: undoGroupId,
                     GroupMembers: [new JournalGroupMember(action.Source, null, action.Size, action.LastWriteUtc)]));
                 try
                 {
@@ -373,6 +377,7 @@ public sealed class UndoService
                 {
                     var failure = restoreFault is null ? Tr.CoreUndoRecycleRestoreFailed(Path.GetFileName(action.Source)) : Tr.CoreUndoFailed(restoreFault.Message);
                     _ = tx.Fail(restoreFault ?? new IOException(failure), out _);
+                    _lastUndoAction = action with { UndoJournalId = undoId, UndoJournalGroupId = undoGroupId };
                     return new UndoResult(false, FileOperationType.Recycle, action.Source, null, failure);
                 }
 
