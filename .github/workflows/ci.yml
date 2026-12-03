@@ -184,6 +184,12 @@ jobs:
         # -Smoke also starts the published PhotoReview.exe --smoke (create + show the Win32 window, exit 0).
         run: ./tools/verify-release.ps1 -Smoke -ReleaseDirectory 'src/PhotoReview.App/bin/Release/net10.0-windows/publish'
 
+      - name: Check the build left no tracked file modified
+        shell: powershell
+        run: |
+          $changed = git status --porcelain --untracked-files=no
+          if ($changed) { $changed; throw 'Tracked files were modified before or during the build; the version is stamped .dirty.' }
+
       - name: Upload publish artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -910,6 +916,12 @@ jobs:
         # runtime needed): `--smoke` (window + first frame, exit 0) and `--smoke <generated.jpg>` (exit 0 only after the first
         # IMAGE frame, so the trimmed/ILC-compiled decode path really ran). Both log "PASS: AOT PhotoReview.exe ... exited 0".
         run: ./tools/verify-release.ps1 -AotOnly -Smoke -AotDirectory 'aot-publish'
+
+      - name: Check the build left no tracked file modified
+        shell: powershell
+        run: |
+          $changed = git status --porcelain --untracked-files=no
+          if ($changed) { $changed; throw 'Tracked files were modified before or during the build; the version is stamped .dirty.' }
 
       - name: Upload AOT artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -149,6 +149,10 @@ jobs:
           $aotVersion = (Get-Item 'aot-publish/PhotoReview.exe').VersionInfo.ProductVersion
           Write-Host "Built AOT PhotoReview.exe $aotVersion for $env:TAG"
           if (-not $aotVersion.StartsWith("$expected+")) { throw "Built version '$aotVersion' (AOT) does not match tag '$env:TAG'" }
+          if ($v.EndsWith('.dirty') -or $aotVersion.EndsWith('.dirty')) {
+            git status --porcelain --untracked-files=no
+            throw "Refusing to release a build from a modified tree: '$v' / AOT '$aotVersion'"
+          }
 
       - name: Zip and create the release
         shell: pwsh
