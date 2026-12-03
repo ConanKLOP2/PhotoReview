@@ -161,8 +161,8 @@ public sealed class TestFilterDriftTests
         Assert.DoesNotContain("PhotoReview.App.exe", requiredBlock.Replace("# The legacy WPF app", ""), StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "Rule WP-36: the optional Native AOT variant is a separate non-blocking CI job and is never part of the normal release folder")]
-    public void Ci_PublishesAotAsSeparateNonBlockingArtifact()
+    [Fact(DisplayName = "Rule WP-36 / RP-AOT-DEFAULT-01: Native AOT is a separate required CI job, the main executable of the release zip, with the framework-dependent build under fallback/")]
+    public void Ci_RequiresAot_AndReleaseShipsItWithAFallback()
     {
         var ci = ReadRepoFile(".github/workflows/ci.yml");
         var start = ci.IndexOf("  publish-aot:", StringComparison.Ordinal);
@@ -170,7 +170,7 @@ public sealed class TestFilterDriftTests
         var next = ci.IndexOf("\n  tag-version:", start, StringComparison.Ordinal);
         var job = ci[start..next];
 
-        Assert.Contains("continue-on-error: true", job, StringComparison.Ordinal);
+        Assert.DoesNotContain("continue-on-error", job, StringComparison.Ordinal);
         Assert.Contains("./tools/publish-release.ps1 -AotOnly -RequireAot", job, StringComparison.Ordinal);
         Assert.Contains("./tools/verify-release.ps1 -AotOnly -Smoke -AotDirectory", job, StringComparison.Ordinal);
         Assert.Contains("name: release-publish-aot", job, StringComparison.Ordinal);
@@ -182,14 +182,12 @@ public sealed class TestFilterDriftTests
         Assert.Contains("Arguments = '--smoke'", verifyScript, StringComparison.Ordinal);
         Assert.Contains("'--smoke \"' + $smokeJpg", verifyScript, StringComparison.Ordinal);
         Assert.DoesNotContain("dotnet publish", job, StringComparison.Ordinal);
-        // The release gate (tag-version) must not wait for, or depend on, the experimental variant.
-        var tag = ci[next..];
-        Assert.DoesNotContain("publish-aot", tag[..Math.Min(tag.Length, 400)], StringComparison.Ordinal);
-
-        // The normal release script/workflow publish the same two projects as before: the AOT variant is opt-in (-Aot).
+        // The release requires the AOT build, runs it, and ships it with the framework-dependent build as the fallback.
         var release = ReadRepoFile(".github/workflows/release.yml");
         Assert.DoesNotContain("ShellAot", release, StringComparison.Ordinal);
-        Assert.DoesNotContain("-Aot", release, StringComparison.Ordinal);
+        Assert.Contains("-RequireAot -AotOutputDirectory 'aot-publish'", release, StringComparison.Ordinal);
+        Assert.Contains("./tools/verify-release.ps1 -AotOnly -Smoke -AotDirectory 'aot-publish'", release, StringComparison.Ordinal);
+        Assert.Contains("Copy-Item -Path \"$pub/*\" -Destination \"$package/fallback\" -Recurse", release, StringComparison.Ordinal);
 
         // The AOT build keeps EventSourceSupport (without it PHOTOREVIEW_PERF_TRACE and startup-probe are blind); since WP-35 G5 the
         // shell has no WPF bridge reference in ANY variant, so no ShellAot-conditional bridge group may come back.
@@ -277,7 +275,7 @@ public sealed class TestFilterDriftTests
         foreach (var job in jobs.Keys.Where(k => k.StartsWith("test-", StringComparison.Ordinal) || k == "build-publish" || k == "compile-gate" || k == "changes"))
             Assert.Contains(job, aggregate, StringComparison.Ordinal);
         Assert.Contains("if: always()", aggregate, StringComparison.Ordinal);
-        Assert.DoesNotContain("publish-aot", aggregate, StringComparison.Ordinal);
+        Assert.Contains("check publish-aot \"${R_PUBLISH_AOT}\" success", aggregate, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "Rule CI-OPTIMIZE-ROUND2: only the test-* jobs skip the analyzers, and compile-gate compiles the whole solution with them on")]

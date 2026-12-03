@@ -817,7 +817,7 @@ jobs:
   # `if: always()` so it also reports (red) when a needed job failed or was cancelled, instead of being skipped.
   # A docs-only pull request (see `changes`) legitimately skips the jobs; that counts as success.
   build-test-publish:
-    needs: [changes, build-publish, compile-gate, test-core, test-app, test-shell, test-shell-settings, test-integration, test-integration-slow]
+    needs: [changes, build-publish, publish-aot, compile-gate, test-core, test-app, test-shell, test-shell-settings, test-integration, test-integration-slow]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -827,6 +827,7 @@ jobs:
           CODE: ${{ needs.changes.outputs.code }}
           R_CHANGES: ${{ needs.changes.result }}
           R_BUILD_PUBLISH: ${{ needs.build-publish.result }}
+          R_PUBLISH_AOT: ${{ needs.publish-aot.result }}
           R_COMPILE_GATE: ${{ needs.compile-gate.result }}
           R_TEST_CORE: ${{ needs.test-core.result }}
           R_TEST_SHELL: ${{ needs.test-shell.result }}
@@ -842,6 +843,7 @@ jobs:
             if [ "$2" != "$3" ]; then fail=1; fi
           }
           check changes "${R_CHANGES}" success
+          check publish-aot "${R_PUBLISH_AOT}" success
           if [ "${CODE}" = "true" ]; then expected=success; else expected=skipped; fi
           check build-publish "${R_BUILD_PUBLISH}" "${expected}"
           check compile-gate "${R_COMPILE_GATE}" "${expected}"
@@ -856,14 +858,13 @@ jobs:
             exit 1
           fi
 
-  # NO-WPF (WP-36): the OPTIONAL Native AOT variant of PhotoReview.exe (no WPF bridge; since WP-35 GĐ5 (#500) every secondary
-  # window is a Win32 dialog, so Settings/Diagnostics/Recovery open in this build too). A separate artifact, never part of release-publish and never a release gate: continue-on-error, no
-  # `needs` link from tag-version. It runs beside build-test-publish so it does not lengthen the pipeline. windows-latest already
+  # NO-WPF (WP-36) / RP-AOT-DEFAULT-01: the Native AOT PhotoReview.exe, the main executable of the release zip. A separate
+  # artifact from release-publish (the framework-dependent fallback); build-test-publish requires it, so a commit whose AOT
+  # build or smoke fails is never tagged. It runs beside the other jobs. windows-latest already
   # has Visual Studio (MSVC + vswhere); publish-release.ps1 puts vswhere on PATH for ILCompiler and, with -RequireAot, fails when
   # MSVC is missing. The wall time of the step is written to the job summary.
   publish-aot:
     runs-on: windows-latest
-    continue-on-error: true
     timeout-minutes: 30
     steps:
       - name: Checkout
