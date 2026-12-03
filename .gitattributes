@@ -64,3 +64,7 @@
 
 # WP-28: G-PIX reference frames written by the WPF recorder: never normalise line endings.
 tests/Fixtures/golden/pixel/*.png binary
+
+# tools/fetch-libraw.ps1 re-installs these tracked files from the pinned package, which has LF endings. With a CRLF
+# checkout (core.autocrlf=true on the runners) git then saw them as modified and every CI/release build was ".dirty".
+native/libraw/LICENSE.* text eol=lf
