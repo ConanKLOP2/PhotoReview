@@ -25,7 +25,7 @@ See [Architecture](docs/architecture.md) and [Image Loading Mechanisms, Safety I
 
 - Windows 10/11 x64.
 - .NET 10 Windows Desktop Runtime for the framework-dependent build; self-contained builds include the runtime.
-- To build: .NET SDK 10.0.401 or a later feature band (`global.json`, `rollForward: latestFeature`). The build fetches the hash-pinned native DLLs itself (`tools/fetch-native.ps1`, `tools/fetch-libraw.ps1`; see [native/README.md](native/README.md)). Release builds treat warnings as errors.
+- To build: .NET SDK 10.0.404 or a later feature band (`global.json`, `rollForward: latestFeature`). The build fetches the hash-pinned native DLLs itself (`tools/fetch-native.ps1`, `tools/fetch-libraw.ps1`; see [native/README.md](native/README.md)). Release builds treat warnings as errors.
 - Only for the optional Native AOT build of `PhotoReview.exe`: Visual Studio "Desktop development with C++" (MSVC x64 build tools) and a Windows SDK.
 - The scripts under `tools/` run in Windows PowerShell 5.1 (`powershell.exe`); PowerShell 7 (`pwsh`) is not required.
 
@@ -143,7 +143,7 @@ Xem [kiến trúc](docs/architecture.md) và [cơ chế load ảnh, bất biến
 
 - Windows 10/11 x64.
 - .NET 10 Windows Desktop Runtime cho bản framework-dependent; bản self-contained kèm runtime.
-- Để build: .NET SDK 10.0.401 hoặc feature band mới hơn (`global.json`, `rollForward: latestFeature`). Build tự tải DLL native có ghim hash (`tools/fetch-native.ps1`, `tools/fetch-libraw.ps1`; xem [native/README.md](native/README.md)). Build Release coi warning là lỗi.
+- Để build: .NET SDK 10.0.404 hoặc feature band mới hơn (`global.json`, `rollForward: latestFeature`). Build tự tải DLL native có ghim hash (`tools/fetch-native.ps1`, `tools/fetch-libraw.ps1`; xem [native/README.md](native/README.md)). Build Release coi warning là lỗi.
 - Chỉ cho bản Native AOT tùy chọn của `PhotoReview.exe`: Visual Studio workload "Desktop development with C++" (MSVC x64) và Windows SDK.
 - Các script trong `tools/` chạy được bằng Windows PowerShell 5.1 (`powershell.exe`); không cần PowerShell 7 (`pwsh`).
 
