@@ -3,8 +3,8 @@ using PhotoReview.Shell.Rendering;
 namespace PhotoReview.Shell.Win32.Overlay;
 
 /// <summary>
-/// WP-17: bảng màu tối của app cho overlay Direct2D - SAO giá trị từ <c>PhotoReview.App/Themes/DarkPalette.xaml</c>
-/// (khoá "Dark.*"). <c>DarkPaletteTests</c> so từng khoá/giá trị với XAML (thiếu hoặc lệch = đỏ). Màu <see cref="ColorF"/>
+/// WP-17: bảng màu tối của app cho overlay Direct2D - giá trị sao từ <c>DarkPalette.xaml</c> của bản WPF đã xoá (WP-37)
+/// (khoá "Dark.*"). <c>DarkPaletteTests</c> so từng khoá/giá trị với bản đóng băng (thiếu hoặc lệch = đỏ). Màu <see cref="ColorF"/>
 /// là alpha thẳng (như <c>#AARRGGBB</c> của WPF).
 /// </summary>
 public static class DarkPalette
