@@ -66,8 +66,12 @@ public sealed class ShellRenameEndToEndTests
         Assert.True(SpinWait.SpinUntil(() => run.OnUi(() => viewModel.Catalog.Current?.Path) == renamed, Bound),
             "the catalog still lists the old name: " + run.Diagnostics);
         Assert.Equal(0, run.OnUi(() => viewModel.Catalog.CurrentIndex)); // in place, same index
-        Assert.Equal("holiday 01.jpg", run.OnUi(() => viewModel.Presenter.CurrentPhotoInfo?.FileName));
-        Assert.Contains("holiday 01.jpg", run.OnUi(() => viewModel.StatusText), StringComparison.Ordinal);
+        // The catalog switches before the presenter has presented the renamed item again (photo info is briefly null),
+        // so wait for the view instead of reading it once.
+        Assert.True(SpinWait.SpinUntil(() => run.OnUi(() => viewModel.Presenter.CurrentPhotoInfo?.FileName) == "holiday 01.jpg", Bound),
+            "the view did not follow the new name: " + run.Diagnostics);
+        Assert.True(SpinWait.SpinUntil(() => run.OnUi(() => viewModel.StatusText).Contains("holiday 01.jpg", StringComparison.Ordinal), Bound),
+            "the status text did not follow the new name: " + run.Diagnostics);
         Assert.True(IsWindowEnabled(main.Hwnd));
 
         // 4. Undo puts the old name back.
