@@ -162,7 +162,7 @@ jobs:
       - name: Restore
         run: dotnet restore PhotoReview.slnx
 
-      # Only the two executables and their dependency closure (tools/ci/publish.slnf): that is exactly what is published (analyzers
+      # Only the shipped executable and its dependency closure (tools/ci/publish.slnf): that is exactly what is published (analyzers
       # on, warnings are errors). The rest of the solution is compiled by compile-gate.
       - name: Build Release
         shell: powershell
@@ -171,23 +171,23 @@ jobs:
       - name: Show version
         shell: powershell
         run: |
-          $v = (Get-Item 'src/PhotoReview.App/bin/Release/net10.0-windows/PhotoReview.App.dll').VersionInfo.ProductVersion
+          $v = (Get-Item 'src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/PhotoReview.dll').VersionInfo.ProductVersion
           Write-Host "PhotoReview $v"
           # R2-F-18: a build without git history is versioned 2.0.0-nogit; never let that reach the tag/artifact steps.
           if ($v -match '-nogit' -or $v -notmatch '\+[0-9a-fA-F]+') { Write-Error "Build has no git commit identity: $v"; exit 1 }
           "PhotoReview **$v**" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Publish Release
-        # RELEASE-SHELL-ONLY: the folder holds ONE product, PhotoReview.exe (Win32 shell), R2R, framework-dependent; no WPF app
-        # (the script has an opt-in switch for local WPF builds). -NoRestore: the project was already restored as part of the whole-solution restore above;
+        # RELEASE-SHELL-ONLY: the folder holds ONE product, PhotoReview.exe (Win32 shell), R2R, framework-dependent.
+        # -NoRestore: the project was already restored as part of the whole-solution restore above;
         # the publish restores again by default, which is redundant work on an unchanged dependency graph.
         shell: powershell
-        run: ./tools/publish-release.ps1 -NoRestore -OutputDirectory 'src/PhotoReview.App/bin/Release/net10.0-windows/publish'
+        run: ./tools/publish-release.ps1 -NoRestore -OutputDirectory 'src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish'
 
       - name: Verify Release
         shell: powershell
         # -Smoke also starts the published PhotoReview.exe --smoke (create + show the Win32 window, exit 0).
-        run: ./tools/verify-release.ps1 -Smoke -ReleaseDirectory 'src/PhotoReview.App/bin/Release/net10.0-windows/publish'
+        run: ./tools/verify-release.ps1 -Smoke -ReleaseDirectory 'src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish'
 
       - name: Check the build left no tracked file modified
         shell: powershell
@@ -200,7 +200,7 @@ jobs:
         if: always()
         with:
           name: release-publish
-          path: src/PhotoReview.App/bin/Release/net10.0-windows/publish
+          path: src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish
 
   # The compile gate: the WHOLE solution (src, tests, tools) in Release with every analyzer on and warnings as errors, exactly
   # what build-publish compiled before CI-OPTIMIZE-ROUND2. The test-* jobs skip the analyzers (RunAnalyzers=false) to save about half
@@ -274,7 +274,7 @@ jobs:
   # (CI-OPTIMIZE-ROUND2), balanced by measured wall time, each building only its own test projects through one solution
   # filter. Every test project is owned by exactly one job (Shell.Tests by two complementary namespace shards).
 
-  # Core + Imaging (about 80 s of tests). Light build: no WPF application, no shell (net10.0 / Imaging.Wpf only).
+  # Core + Imaging (about 80 s of tests). Light build: no application layer, no shell.
   test-core:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -371,7 +371,7 @@ jobs:
           name: test-results-core
           path: TestResults
 
-  # Architecture + App + Shell.WpfBridge (about 55 s of tests). Heavy build: the whole WPF dependency closure.
+  # Architecture + App. Heavy build: Architecture.Tests references nearly every project.
   test-app:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -449,10 +449,6 @@ jobs:
         shell: pwsh
         run: dotnet test tests/PhotoReview.App.Tests/PhotoReview.App.Tests.csproj -c Release --no-build --filter "$env:TEST_FILTER" --logger trx --results-directory TestResults --blame-hang --blame-hang-timeout 120s --blame-hang-dump-type none
 
-      - name: Run Shell.WpfBridge tests (HotPath)
-        shell: pwsh
-        run: dotnet test tests/PhotoReview.Shell.WpfBridge.Tests/PhotoReview.Shell.WpfBridge.Tests.csproj -c Release --no-build --filter "$env:TEST_FILTER" --logger trx --results-directory TestResults --blame-hang --blame-hang-timeout 120s --blame-hang-dump-type none
-
       # Q-R3: the tests tagged Category=Integration always run in CI, even when their class also carries
       # another exclusion trait (Slow), so a filter change can never silently drop them again. Only the
       # Integration+Slow tests are missing from the main filter, so only those run here (no double run, R2-A-12),
@@ -460,7 +456,7 @@ jobs:
       - name: Run Integration-category tests that the main filter skips (Slow)
         shell: pwsh
         run: |
-          foreach ($project in 'PhotoReview.Architecture.Tests', 'PhotoReview.App.Tests', 'PhotoReview.Shell.WpfBridge.Tests') {
+          foreach ($project in 'PhotoReview.Architecture.Tests', 'PhotoReview.App.Tests') {
             dotnet test "tests/$project/$project.csproj" -c Release --no-build --filter "Category=Integration&Category=Slow&Category!=Manual&Category!=Native" --logger "trx;LogFileName=$project.integration-slow.trx" --results-directory TestResults --blame-hang --blame-hang-timeout 120s --blame-hang-dump-type none
             if ($LASTEXITCODE -ne 0) { throw "Integration+Slow tests failed in $project (exit $LASTEXITCODE)" }
           }

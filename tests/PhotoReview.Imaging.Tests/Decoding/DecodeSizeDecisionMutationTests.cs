@@ -6,7 +6,7 @@ namespace PhotoReview.Imaging.Tests.Decoding;
 
 /// <summary>
 /// Mutation-testing gap closers (Stryker survivors in TurboJpegDecoder ~L129-217, WicDirectDecoder ~L173,
-/// WpfBitmapImageDecoder ~L138-224, DecodeRequest.IsDownscaleRequested): the exact output size, the
+/// DecodeRequest.IsDownscaleRequested): the exact output size, the
 /// <see cref="IDecodedImage.Downscaled"/> flag and the reported original size of every backend for requests equal to, smaller
 /// than and larger than the stored size, on a single axis only, with and without EXIF orientation.
 /// </summary>
@@ -43,13 +43,12 @@ public sealed class DecodeSizeDecisionMutationTests : IClassFixture<DecodeSizeDe
         public void Dispose() => _root.Dispose();
     }
 
-    public static readonly string[] Backends = ["TurboJpeg", "WicDirect", "Wpf"];
+    public static readonly string[] Backends = ["TurboJpeg", "WicDirect"];
 
     private static IImageDecoder Create(string backend) => backend switch
     {
-        "TurboJpeg" => new TurboJpegDecoder(WpfBitmapSourceCodec.Instance),
-        "WicDirect" => new WicDirectDecoder(WpfBitmapSourceCodec.Instance),
-        "Wpf" => new WpfBitmapImageDecoder(),
+        "TurboJpeg" => new TurboJpegDecoder(PixelBufferImageCodec.Instance),
+        "WicDirect" => new WicDirectDecoder(PixelBufferImageCodec.Instance),
         _ => throw new ArgumentOutOfRangeException(nameof(backend)),
     };
 
@@ -191,7 +190,6 @@ public sealed class DecodeSizeDecisionMutationTests : IClassFixture<DecodeSizeDe
     [Theory]
     [InlineData("TurboJpeg")]
     [InlineData("WicDirect")]
-    [InlineData("Wpf")]
     public void Decode_RotatedSourceWithoutApplyOrientation_KeepsStoredSizeAndReportsOrientationOne(string backend)
     {
         var decoded = Create(backend).Decode(new DecodeRequest(_src.Rotated6, 0, ApplyOrientation: false));
@@ -205,7 +203,6 @@ public sealed class DecodeSizeDecisionMutationTests : IClassFixture<DecodeSizeDe
     [Theory]
     [InlineData("TurboJpeg")]
     [InlineData("WicDirect")]
-    [InlineData("Wpf")]
     public void Decode_RotatedSourceWithBoxButWithoutApplyOrientation_BoxFitsTheStoredGrid(string backend)
     {
         // Stored 64x48: with orientation ignored the box 32x1000 constrains the STORED width (a transposed fit would give 24x32 -> 18 wide).
@@ -220,7 +217,6 @@ public sealed class DecodeSizeDecisionMutationTests : IClassFixture<DecodeSizeDe
     [Theory]
     [InlineData("TurboJpeg")]
     [InlineData("WicDirect")]
-    [InlineData("Wpf")]
     public void Decode_SourceOrientationWithoutApplyOrientation_IsIgnored(string backend)
     {
         // Unrotated file, caller-supplied orientation 6, but orientation is switched off: stored pixels, reported orientation 1.
@@ -235,7 +231,6 @@ public sealed class DecodeSizeDecisionMutationTests : IClassFixture<DecodeSizeDe
     [Theory]
     [InlineData("TurboJpeg")]
     [InlineData("WicDirect")]
-    [InlineData("Wpf")]
     public void Decode_SourceOrientationWithApplyOrientation_RotatesAndSwapsTheOriginal(string backend)
     {
         var decoded = Create(backend).Decode(new DecodeRequest(_src.Plain, 0, ApplyOrientation: true, SourceOrientation: 6));

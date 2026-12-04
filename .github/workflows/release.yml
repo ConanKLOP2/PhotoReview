@@ -122,15 +122,15 @@ jobs:
         run: dotnet restore PhotoReview.slnx
 
       # RELEASE-SHELL-ONLY: the same script as ci.yml publishes the ONE product, the Win32 + Direct2D shell (PhotoReview.exe).
-      # No PhotoReview.App.exe (WPF) and no WPF-only library is shipped. RP-AOT-DEFAULT-01: the Native AOT variant is the
+      # The legacy WPF app no longer exists (ADR 0011). RP-AOT-DEFAULT-01: the Native AOT variant is the
       # main executable (required here), the framework-dependent build is the fallback.
       - name: Publish (Native AOT + framework-dependent fallback, shell only)
         shell: powershell
-        run: ./tools/publish-release.ps1 -NoRestore -OutputDirectory 'src/PhotoReview.App/bin/Release/net10.0-windows/publish' -RequireAot -AotOutputDirectory 'aot-publish'
+        run: ./tools/publish-release.ps1 -NoRestore -OutputDirectory 'src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish' -RequireAot -AotOutputDirectory 'aot-publish'
 
       - name: Verify release folder
         shell: powershell
-        run: ./tools/verify-release.ps1 -Smoke -ReleaseDirectory 'src/PhotoReview.App/bin/Release/net10.0-windows/publish'
+        run: ./tools/verify-release.ps1 -Smoke -ReleaseDirectory 'src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish'
 
       - name: Verify Native AOT folder
         shell: powershell
@@ -143,7 +143,7 @@ jobs:
         run: |
           $expected = $env:TAG.TrimStart('v')
           $dll = 'PhotoReview.dll'
-          $v = (Get-Item "src/PhotoReview.App/bin/Release/net10.0-windows/publish/$dll").VersionInfo.ProductVersion
+          $v = (Get-Item "src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish/$dll").VersionInfo.ProductVersion
           Write-Host "Built $dll $v for $env:TAG"
           if (-not $v.StartsWith("$expected+")) { throw "Built version '$v' ($dll) does not match tag '$env:TAG'" }
           $aotVersion = (Get-Item 'aot-publish/PhotoReview.exe').VersionInfo.ProductVersion
@@ -161,7 +161,7 @@ jobs:
           TAG: ${{ inputs.tag }}
           DRAFT: ${{ inputs.draft }}
         run: |
-          $pub = 'src/PhotoReview.App/bin/Release/net10.0-windows/publish'
+          $pub = 'src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish'
           $zip = "PhotoReview-$env:TAG-win-x64.zip"
           $aot = 'aot-publish'
           $package = 'release-package'
@@ -170,7 +170,7 @@ jobs:
           Copy-Item -Path "$pub/*" -Destination "$package/fallback" -Recurse
           Compress-Archive -Path "$package/*" -DestinationPath $zip
           # Defence in depth beside verify-release.ps1: the package holds the shell only, never the WPF app.
-          foreach ($forbidden in 'PhotoReview.App.exe', 'PhotoReview.App.dll', 'PhotoReview.Imaging.Wpf.dll', 'PhotoReview.App.WpfWindows.dll') {
+          foreach ($forbidden in 'PhotoReview.App.exe', 'PhotoReview.App.dll', 'PhotoReview.Imaging.Wpf.dll', 'PhotoReview.App.WpfWindows.dll', 'PhotoReview.Shell.WpfBridge.dll') {
             if (Get-ChildItem -LiteralPath $package -Recurse -File -Filter $forbidden) { throw "$forbidden must not be part of the release package" }
           }
           $shellSha = (Get-FileHash "$package/PhotoReview.exe" -Algorithm SHA256).Hash

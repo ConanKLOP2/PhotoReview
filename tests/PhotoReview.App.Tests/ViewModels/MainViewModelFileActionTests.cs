@@ -89,12 +89,12 @@ public sealed partial class MainViewModelFileActionTests : IDisposable
         _previewService = new PreviewImageService(
             _metrics,
             () => _previewContext.IsOriginalLoadingMode(),
-            () => _previewContext.TargetDecodeBox(), WpfBitmapSourceCodec.Instance,
+            () => _previewContext.TargetDecodeBox(), PixelBufferImageCodec.Instance,
             capacityBytes: 64 * 1024 * 1024,
             currentBackend: () => _previewContext.CurrentBackend(),
             disableDiskCacheOverride: true);
 
-        _thumbnailCache = new ThumbnailCache(WpfBitmapSourceCodec.Instance,
+        _thumbnailCache = new ThumbnailCache(PixelBufferImageCodec.Instance,
             diskDirectory: Path.Combine(_tempDir, "thumbs"),
             maxRamBytes: 16 * 1024 * 1024);
 
@@ -127,8 +127,7 @@ public sealed partial class MainViewModelFileActionTests : IDisposable
     private async Task<SessionState> LoadSettledSessionAsync(string folder)
     {
         var writer = _lastSessionWriter ?? throw new InvalidOperationException("CreateViewModel was not called.");
-        await writer.FlushAsync();
-        await writer.WhenIdleAsync();
+        await writer.SettleAsync();
         return _sessionStore.Load(folder);
     }
 

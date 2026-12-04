@@ -84,7 +84,7 @@ public sealed class AppLogTests : IDisposable
     public void UnhandledExceptionsAreRecordedWhileLoggingIsOff()
     {
         Assert.False(AppLog.Enabled);
-        App.LogUnhandledForced("crash-marker", new InvalidOperationException("boom-detail"));
+        AppLog.ErrorForced("crash-marker", new InvalidOperationException("boom-detail"));
         // No FlushAppLog(): the helper itself must have flushed.
         var text = File.ReadAllText(AppLog.FilePath);
         Assert.Contains("crash-marker", text, StringComparison.Ordinal);
@@ -97,7 +97,7 @@ public sealed class AppLogTests : IDisposable
     {
         Assert.False(AppLog.Enabled);
         var ex = new InvalidOperationException("boom");
-        Parallel.For(0, 400, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => App.LogStartupErrorForced("forced-" + i, ex));
+        Parallel.For(0, 400, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => AppLog.ErrorForced("forced-" + i, ex));
         Assert.False(AppLog.Enabled);
     }
 

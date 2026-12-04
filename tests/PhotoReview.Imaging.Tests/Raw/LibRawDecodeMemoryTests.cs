@@ -1,8 +1,6 @@
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Media.Imaging;
-using System.Windows.Media;
 using PhotoReview.Imaging.LibRaw;
+using PhotoReview.Imaging.Pixels;
 
 namespace PhotoReview.Imaging.Tests.Raw;
 
@@ -230,10 +228,16 @@ public sealed class LibRawDecodeMemoryTests
         Assert.Equal(expected, MemoryHeadroom.HasHeadroom(estimate, total, load));
     }
 
-    private static BitmapSource Bitmap(byte[] source, int sw, int sh, int tw, int th, int channels)
+    private static PixelBuffer Image(byte[] source, int sw, int sh, int tw, int th, int channels)
     {
         using var buffer = RgbBgraResampler.ResizeToBuffer(source, sw, sh, tw, th, channels, CancellationToken.None);
-        return (BitmapSource)WpfBitmapSourceCodec.Instance.FromPixels(buffer.TakePixels());
+        return Assert.IsType<PixelBuffer>(PixelBufferImageCodec.Instance.FromPixels(buffer.TakePixels()));
+    }
+
+    private static byte[] Bytes(PixelBuffer image)
+    {
+        Assert.True(image.TryGetSpan(out var span));
+        return span.ToArray();
     }
 
     [Fact]
@@ -242,35 +246,29 @@ public sealed class LibRawDecodeMemoryTests
         const int Width = 2_300, Height = 1_800; // ~4 MP
         var gray = new byte[Width * Height];
         for (var i = 0; i < gray.Length; i += 4099) gray[i] = 200;
-        // Warm the path (JIT, WPF statics) on a small image: only the full-size run is measured.
-        _ = Bitmap(new byte[16 * 16], 16, 16, 16, 16, 1);
+        // Warm the path (JIT) on a small image: only the full-size run is measured.
+        using (Image(new byte[16 * 16], 16, 16, 16, 16, 1)) { }
 
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var bitmap = Bitmap(gray, Width, Height, Width, Height, 1);
+        using var image = Image(gray, Width, Height, Width, Height, 1);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.Equal((Width, Height), (bitmap.PixelWidth, bitmap.PixelHeight));
-        // The ~16.6 MB of BGRA pixels live in a temporary unmanaged buffer and the bitmap's own copy; a managed byte[] of them would show up here.
-        // The budget is 2 MB (1 MB was too tight): tiered JIT and WPF's first-use statics (even after the warm-up above) can allocate a few
+        Assert.Equal((Width, Height), (image.Width, image.Height));
+        // The ~16.6 MB of BGRA pixels live in unmanaged memory; a managed byte[] of them would show up here.
+        // The budget is 2 MB (1 MB was too tight): tiered JIT (even after the warm-up above) can allocate a few
         // hundred KB on this thread, while a 16.6 MB managed copy would still exceed the bound 8x over.
-        Assert.True(allocated < 2L * 1024 * 1024, $"allocated {allocated} managed bytes for a {Width * Height * 4L}-byte bitmap");
+        Assert.True(allocated < 2L * 1024 * 1024, $"allocated {allocated} managed bytes for a {Width * Height * 4L}-byte image");
     }
 
     [Fact]
-    public void ResizeToBuffer_BufferDisposedBeforeTheBitmapIsRead_BitmapKeepsItsOwnPixels()
+    public void ResizeToBuffer_StagingBufferDisposedBeforeTheImageIsRead_ImageKeepsItsPixels()
     {
         byte[] rgb = [255, 0, 0, 0, 255, 0, 0, 0, 255, 10, 20, 30]; // 2x2: red, green / blue, (10,20,30)
-        BitmapSource bitmap;
-        using (var buffer = RgbBgraResampler.ResizeToBuffer(rgb, 2, 2, 2, 2, 3, CancellationToken.None))
-        {
-            bitmap = (BitmapSource)WpfBitmapSourceCodec.Instance.FromPixels(buffer.TakePixels());
-        }
 
-        Assert.True(bitmap.IsFrozen);
-        Assert.Equal(PixelFormats.Bgr32, bitmap.Format);
-        var pixels = new byte[16];
-        bitmap.CopyPixels(new Int32Rect(0, 0, 2, 2), pixels, 8, 0);
-        Assert.Equal([(byte)0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, 30, 20, 10, 255], pixels);
+        using var image = Image(rgb, 2, 2, 2, 2, 3);
+
+        Assert.Equal(PixelLayout.Bgr32, image.Layout);
+        Assert.Equal([(byte)0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, 30, 20, 10, 255], Bytes(image));
     }
 
     [Fact]
@@ -282,11 +280,9 @@ public sealed class LibRawDecodeMemoryTests
         var expected = new byte[Target * Target * 4];
         RgbBgraResampler.Resize(gray, Source, Source, expected, Target, Target, CancellationToken.None, channels: 1);
 
-        var bitmap = Bitmap(gray, Source, Source, Target, Target, 1);
+        using var image = Image(gray, Source, Source, Target, Target, 1);
 
-        var actual = new byte[expected.Length];
-        bitmap.CopyPixels(actual, Target * 4, 0);
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, Bytes(image));
     }
 
     [Fact]

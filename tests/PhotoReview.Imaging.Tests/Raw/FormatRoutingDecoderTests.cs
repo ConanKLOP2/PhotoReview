@@ -99,13 +99,13 @@ public sealed class FormatRoutingDecoderTests
     [Trait("Category", "Native")]
     [InlineData("Leica - M8 - 8bit 8bit uncompressed (3_2).DNG")]
     [InlineData("Canon - EOS 350D - RAW (3_2).CR2")]
-    public void Routing_RealRawFileWithWpfChainWhenDisabled_FailsInsteadOfDecodingAThumbnail(string fileName)
+    public void Routing_RealRawFileWithStandardChainWhenDisabled_FailsInsteadOfDecodingAThumbnail(string fileName)
     {
         if (RawCorpus.TryGetFile(fileName) is not { } path) return;
-        var wpf = new WpfBitmapImageDecoder();
-        var router = new FormatRoutingDecoder(wpf, new RoutingProbeDecoder(), () => false);
+        var standard = new WicDirectDecoder(PixelBufferImageCodec.Instance);
+        var router = new FormatRoutingDecoder(standard, new RoutingProbeDecoder(), () => false);
 
-        // Without the router guard WPF decodes the DNG's 320x240 IFD0 thumbnail as if it were the photo.
+        // Without the router guard a standard decoder decodes the DNG's 320x240 IFD0 thumbnail as if it were the photo.
         Assert.Throws<NotSupportedException>(() => router.Decode(new DecodeRequest(path, DecodeBox.Unbounded)));
         Assert.Throws<NotSupportedException>(() => router.ReadInfo(path));
     }
@@ -137,7 +137,7 @@ public sealed class FormatRoutingDecoderTests
         public IDecodedImage Decode(DecodeRequest request)
         {
             DecodeCount++;
-            return new WpfDecodedImage(System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96,
+            return TestBitmaps.Decoded(System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96,
                 System.Windows.Media.PixelFormats.Bgr32, null, new byte[4], 4), false);
         }
     }

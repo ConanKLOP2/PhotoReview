@@ -12,15 +12,13 @@ using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Model;
 using PhotoReview.Imaging.Pixels;
-using ImageSource = System.Windows.Media.ImageSource;
 
 namespace PhotoReview.App.Tests.Composition;
 
 /// <summary>
-/// WP-09 (C-16): <see cref="SharedServiceRegistration.AddPhotoReviewShared"/> composed by a host that is NOT the WPF app (what the Win32
-/// shell does in WP-20): the shared graph resolves with only the host services the card names, the clipboard and the presentation sink
-/// come from the host (not from <c>new WpfClipboardService()</c> / <c>new WpfPresentationSink(...)</c> in the core), and the options
-/// reach the decoders.
+/// WP-09 (C-16): <see cref="SharedServiceRegistration.AddPhotoReviewShared"/> composed by a minimal host (what the Win32 shell does):
+/// the shared graph resolves with only the host services the card names, the clipboard and the presentation sink come from the host
+/// (the core creates neither itself), and the options reach the decoders.
 /// </summary>
 [Collection("GlobalState")]
 [Trait("Category", "HotPath")]
@@ -30,7 +28,7 @@ public sealed class SharedServiceRegistrationTests : IDisposable
 
     public void Dispose() => _data.Dispose();
 
-    // ---- the host services (all WPF-free fakes) ----
+    // ---- the host services (all fakes) ----
 
     private sealed class HostUi : IUiScheduler
     {
@@ -106,10 +104,10 @@ public sealed class SharedServiceRegistrationTests : IDisposable
         public object FromPixels(PixelBuffer pixels)
         {
             Interlocked.Increment(ref _fromPixels);
-            return PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec.Instance.FromPixels(pixels);
+            return PixelBufferImageCodec.Instance.FromPixels(pixels);
         }
 
-        public PixelLease ToPixels(object platformImage) => PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec.Instance.ToPixels(platformImage);
+        public PixelLease ToPixels(object platformImage) => PixelBufferImageCodec.Instance.ToPixels(platformImage);
     }
 
     private sealed class SentinelDecoder : IImageDecoder
@@ -119,7 +117,7 @@ public sealed class SharedServiceRegistrationTests : IDisposable
     }
 
     private static SharedServiceOptions Options(IPlatformImageCodec? codec = null, Func<IServiceProvider, IImageDecoder>? wpf = null) =>
-        new(codec ?? PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec.Instance, wpf, _ => new SentinelDecoder());
+        new(codec ?? PixelBufferImageCodec.Instance, wpf, _ => new SentinelDecoder());
 
     private static ServiceCollection Host(SharedServiceOptions options, HostSinkFactory? sinks = null, bool clipboard = true,
         bool sinkFactory = true, IPresentationObserver? observer = null)
@@ -146,13 +144,13 @@ public sealed class SharedServiceRegistrationTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => services.AddPhotoReviewShared(null!));
         Assert.Throws<ArgumentNullException>(() => services.AddPhotoReviewShared(new SharedServiceOptions(null!, null, _ => new SentinelDecoder())));
         Assert.Throws<ArgumentNullException>(() => services.AddPhotoReviewShared(
-            new SharedServiceOptions(PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec.Instance, null, null!)));
+            new SharedServiceOptions(PixelBufferImageCodec.Instance, null, null!)));
         Assert.Empty(services); // nothing was half-registered by the rejected calls
         Assert.Same(services, services.AddPhotoReviewShared(Options()));
     }
 
     [Fact]
-    public void HostWithoutWpf_ResolvesTheSharedGraph_WithTheProductionDefaults()
+    public void MinimalHost_ResolvesTheSharedGraph_WithTheProductionDefaults()
     {
         using var provider = Host(Options()).BuildServiceProvider();
 
@@ -245,7 +243,7 @@ public sealed class SharedServiceRegistrationTests : IDisposable
 
         var decoded = decoder.Decode(new DecodeRequest(png, TargetWidth: 0));
 
-        Assert.IsAssignableFrom<ImageSource>(decoded.PlatformImage);
+        Assert.IsType<PixelBuffer>(decoded.PlatformImage);
         Assert.True(codec.FromPixelsCalls >= 1, "the WicDirect decoder must hand its pixels to the injected codec");
     }
 
@@ -284,7 +282,7 @@ public sealed class SharedServiceRegistrationTests : IDisposable
     [Fact]
     public void DecoderProviders_WithoutAWpfDecoder_ListsNoWpfProvider_AndRequiresTheCodec()
     {
-        var codec = PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec.Instance;
+        var codec = PixelBufferImageCodec.Instance;
 
         var without = DecoderProviders.Create(PhysicalSourceReader.Instance, codec, null, () => false);
         Assert.DoesNotContain(without, p => p.Backend == DecoderBackend.Wpf);
@@ -300,7 +298,7 @@ public sealed class SharedServiceRegistrationTests : IDisposable
     [Fact]
     public void CreateWebpHeicDecoder_WithoutAWpfFallback_IsWicDirectAlone_AndWithOneIsTheFallbackChain()
     {
-        var codec = PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec.Instance;
+        var codec = PixelBufferImageCodec.Instance;
 
         var alone = ServiceFactories.CreateWebpHeicDecoder(PhysicalSourceReader.Instance, codec, null, null, null);
         var chained = ServiceFactories.CreateWebpHeicDecoder(PhysicalSourceReader.Instance, codec, new SentinelDecoder(), null, null);
@@ -365,47 +363,5 @@ public sealed class SharedServiceRegistrationTests : IDisposable
     {
         Assert.False(UnavailableClipboardService.Instance.TrySetText("anything"));
         Assert.False(UnavailableClipboardService.Instance.TrySetText(string.Empty));
-    }
-
-    // ---- the WPF host's own registrations (App.ConfigureServices) ----
-
-    [Fact]
-    public void WpfApp_SuppliesTheWpfHostServices_AndTheSharedGraph()
-    {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-
-        Assert.Equal(typeof(WpfClipboardService), services.Last(d => d.ServiceType == typeof(IClipboardService)).ImplementationType);
-        Assert.Equal(typeof(WpfPresentationSinkFactory), services.Last(d => d.ServiceType == typeof(IPresentationSinkFactory)).ImplementationType);
-        Assert.Equal(typeof(WpfFolderPicker), services.Last(d => d.ServiceType == typeof(IFolderPicker)).ImplementationType);
-        Assert.Equal(typeof(WpfDialogService), services.Last(d => d.ServiceType == typeof(IDialogService)).ImplementationType);
-        Assert.Contains(services, d => d.ServiceType == typeof(MainViewModel)); // registered by AddPhotoReviewShared
-    }
-
-    [Fact]
-    public void WpfPresentationSinkFactory_BuildsAWpfSinkThatForwardsTheCallbacks_AndKeepsTheMetrics()
-    {
-        var metrics = new ReviewMetrics();
-        var factory = new WpfPresentationSinkFactory(metrics);
-        var log = new List<string>();
-        var callbacks = new MainViewModelSinkCallbacks(
-            (image, change) => log.Add($"image:{image}:{change}"),
-            status => log.Add("status:" + status),
-            () => log.Add("initial"),
-            path => log.Add("presented:" + path));
-
-        var sink = factory.Create(callbacks);
-
-        Assert.IsType<WpfPresentationSink>(sink);
-        // Fields, not calls: a live Application's dispatcher (left by other tests of the process) would make the sink marshal.
-        object? Field(string name) => typeof(WpfPresentationSink).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sink);
-        Assert.Same(callbacks.SetCurrentImage, Field("_onSetCurrentImage"));
-        Assert.Same(callbacks.SetStatusText, Field("_onSetStatusText"));
-        Assert.Same(callbacks.ApplyInitialViewMode, Field("_onApplyInitialViewMode"));
-        Assert.Same(callbacks.OnPresented, Field("_onPresented"));
-        Assert.Empty(log);
-        var metricsField = typeof(WpfPresentationSink).GetField("_metrics", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        Assert.Same(metrics, metricsField.GetValue(sink));
-        Assert.Throws<ArgumentNullException>(() => factory.Create(null!));
     }
 }

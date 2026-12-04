@@ -7,7 +7,7 @@
 <a name="english"></a>
 ## English
 
-PhotoReview is a Windows application for browsing, comparing, and organizing photos in Explorer order. The release package is one executable: the Win32 + Direct2D shell `PhotoReview.exe` (the legacy WPF app is no longer shipped, see [The executable](#the-executable-win32-shell)). The application prioritizes fast image rendering, recoverable file operations, and entirely local data processing.
+PhotoReview is a Windows application for browsing, comparing, and organizing photos in Explorer order. The release package is one executable: the Win32 + Direct2D shell `PhotoReview.exe` (see [The executable](#the-executable-win32-shell); the legacy WPF app was removed, [ADR 0011](docs/adr/0011-remove-wpf.md)). The application prioritizes fast image rendering, recoverable file operations, and entirely local data processing.
 
 ### Key Features
 
@@ -24,7 +24,7 @@ See [Architecture](docs/architecture.md) and [Image Loading Mechanisms, Safety I
 ### Requirements
 
 - Windows 10/11 x64.
-- .NET 10 Windows Desktop Runtime for the framework-dependent build; self-contained builds include the runtime.
+- .NET 10 Runtime (Microsoft.NETCore.App) for the framework-dependent build; Native AOT and self-contained builds need no installed runtime.
 - To build: .NET SDK 10.0.404 or a later feature band (`global.json`, `rollForward: latestFeature`). The build fetches the hash-pinned native DLLs itself (`tools/fetch-native.ps1`, `tools/fetch-libraw.ps1`; see [native/README.md](native/README.md)). Release builds treat warnings as errors.
 - Only for the optional Native AOT build of `PhotoReview.exe`: Visual Studio "Desktop development with C++" (MSVC x64 build tools) and a Windows SDK.
 - The scripts under `tools/` run in Windows PowerShell 5.1 (`powershell.exe`); PowerShell 7 (`pwsh`) is not required.
@@ -35,10 +35,10 @@ See [Architecture](docs/architecture.md) and [Image Loading Mechanisms, Safety I
 dotnet build PhotoReview.slnx -c Release
 .\tools\verify-all.ps1
 .\tools\publish-release.ps1
-.\tools\verify-release.ps1 -ReleaseDirectory 'src/PhotoReview.App/bin/Release/net10.0-windows/publish'
+.\tools\verify-release.ps1 -ReleaseDirectory 'src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish'
 ```
 
-`tools/publish-release.ps1` publishes the shell (`PhotoReview.exe`) alone into one folder (add `-IncludeWpf` to also publish the legacy WPF `PhotoReview.App.exe` from source; verify it with `verify-release.ps1 -IncludeWpf`); add `-Aot` (skipped with a warning when MSVC is missing) or `-RequireAot` (fails then) to also build the optional Native AOT variant of `PhotoReview.exe` into the sibling folder `publish-aot`. `src/PhotoReview.App/bin/Release/net10.0-windows/publish` (framework-dependent) is the supported local release folder; CI builds it (artifact `release-publish`) and the AOT variant (artifact `release-publish-aot`), and the Release workflow zips AOT with the framework-dependent folder under `fallback/`. Tests: `tools/verify-all.ps1` runs all eight xUnit projects (add `-Parallel`, `-Hidden`); a single project on a hidden desktop: `.\tools\run-tests-hidden.ps1 tests/PhotoReview.Shell.Tests --filter "Category!=Manual&Category!=Native&Category!=Slow" --blame-hang --blame-hang-timeout 120s` (details: [docs/TESTING.md](docs/TESTING.md)). CI runs the tests as six parallel jobs (`test-core`, `test-app`, `test-shell`, `test-shell-settings`, `test-integration`, `test-integration-slow`; the test builds skip the analyzers) beside `compile-gate` (whole solution, analyzers on) and `build-publish`; the aggregate job `build-test-publish` requires them all ([CI-OPTIMIZE-ROUND2](docs/refactoring/decisions/CI-OPTIMIZE-ROUND2.md)). Verification for self-contained builds uses separate scripts and paths in `tools/`; a successful build/test pass does not replace runtime benchmarks or GUI acceptance testing.
+`tools/publish-release.ps1` publishes the shell (`PhotoReview.exe`) alone into one folder; add `-Aot` (skipped with a warning when MSVC is missing) or `-RequireAot` (fails then) to also build the optional Native AOT variant of `PhotoReview.exe` into the sibling folder `publish-aot`. `src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish` (framework-dependent) is the supported local release folder; CI builds it (artifact `release-publish`) and the AOT variant (artifact `release-publish-aot`), and the Release workflow zips AOT with the framework-dependent folder under `fallback/`. Tests: `tools/verify-all.ps1` runs all seven xUnit projects (add `-Parallel`, `-Hidden`); a single project on a hidden desktop: `.\tools\run-tests-hidden.ps1 tests/PhotoReview.Shell.Tests --filter "Category!=Manual&Category!=Native&Category!=Slow" --blame-hang --blame-hang-timeout 120s` (details: [docs/TESTING.md](docs/TESTING.md)). CI runs the tests as six parallel jobs (`test-core`, `test-app`, `test-shell`, `test-shell-settings`, `test-integration`, `test-integration-slow`; the test builds skip the analyzers) beside `compile-gate` (whole solution, analyzers on) and `build-publish`; the aggregate job `build-test-publish` requires them all ([CI-OPTIMIZE-ROUND2](docs/refactoring/decisions/CI-OPTIMIZE-ROUND2.md)). Verification for self-contained builds uses separate scripts and paths in `tools/`; a successful build/test pass does not replace runtime benchmarks or GUI acceptance testing.
 
 **Releasing:** CI tags every merge to `master` (`v2.0.N`) but does not create a release. A maintainer runs the **Release** workflow by hand (Actions → Release → Run workflow), enters an existing tag and chooses whether to create it as a **draft** (input `draft`, default off). It requires the CI check to have succeeded on the tagged commit, then attaches the framework-dependent zip with the zip and exe SHA256 and generated notes. A draft is invisible to the public until you press **Publish** under Releases.
 
@@ -59,7 +59,7 @@ Keep the machine, fixtures, viewport, mode, and cache state consistent when comp
 
 ### Performance and Display Settings
 
-- `DecoderBackend`: Defaults to `WicDirect` (fastest, see ADR 0001); can be set to `Wpf` or `TurboJpeg`. Non-WPF backends automatically fall back to WPF when encountering supported codec errors.
+- `DecoderBackend`: Defaults to `WicDirect` (fastest, see ADR 0001); can be set to `TurboJpeg`, which falls back to WIC Direct on supported codec errors. A saved `Wpf` value from the removed WPF app is still accepted and served by WIC Direct.
 - `ScalingQuality`: Defaults to `HighQuality` for visual fidelity; `Linear` reduces rendering overhead during zoom and pan operations.
 - `UseSourceBytesCache`: Defaults to `false`. When enabled, the application keeps source file bytes in RAM with a 16 GiB quota to eliminate repeated disk reads; enable only after measuring real workloads.
 
@@ -71,7 +71,7 @@ Register "Open with" for the seven raster extensions (`.jpg`, `.jpeg`, `.png`, `
 .\deploy\install-photo-review-association.ps1 -ExePath 'C:\path\to\PhotoReview.exe'   # asks you to type YES (-Force in a non-interactive host)
 ```
 
-The default is `-Variant Shell` (ProgId `PhotoReview.Shell`). A WPF build made from source registers with `-Variant Wpf -ExePath '...\PhotoReview.App.exe'`. If your `.jpg` association still points to an old `PhotoReview.App.exe` that you deleted, register `PhotoReview.exe` again (and optionally `.\deploy\uninstall-photo-review-association.ps1 -Variant Wpf` to clear the stale entry).
+The registration uses ProgId `PhotoReview.Shell`. If your `.jpg` association still points to an old `PhotoReview.App.exe` (the removed WPF app), register `PhotoReview.exe` again (and optionally `.\deploy\uninstall-photo-review-association.ps1 -Variant Wpf` to clear the stale entry).
 
 Unregister:
 
@@ -83,14 +83,14 @@ The same script also adds **Browse with PhotoReview** to Explorer's right-click 
 
 ### The executable (Win32 shell)
 
-The release zip holds ONE product: `PhotoReview.exe` built with Native AOT (no .NET installation needed), plus the same app under `fallback/` built framework-dependent, ReadyToRun (needs the .NET 10 Runtime, Microsoft.NETCore.App 10.x; the Windows Desktop Runtime is not required). The WPF app (`PhotoReview.App.exe`, `Imaging.Wpf`, `App.WpfWindows`) is no longer in the package; it still builds from source (`publish-release.ps1 -IncludeWpf`), see [RELEASE-SHELL-ONLY](docs/refactoring/decisions/RELEASE-SHELL-ONLY.md).
+The release zip holds ONE product: `PhotoReview.exe` built with Native AOT (no .NET installation needed), plus the same app under `fallback/` built framework-dependent, ReadyToRun (needs the .NET 10 Runtime, Microsoft.NETCore.App 10.x; the Windows Desktop Runtime is not required). The legacy WPF app was removed from the source tree ([ADR 0011](docs/adr/0011-remove-wpf.md)).
 
 - `PhotoReview.exe`: the Win32 + Direct2D shell (single-instance prefix `PhotoReviewShell`). It has no WPF dependency; every secondary window is a native Win32 dialog: Settings (7 pages), Recovery, Diagnostics, Zoom prompt, Batch review, Skipped files, Action profiles and Benchmark. `PhotoReview.exe --smoke` creates the window and exits 0. Design record: [ADR 0010](docs/adr/0010-win32-direct2d-shell.md).
 - Native AOT build of `PhotoReview.exe` (the main executable of the release zip): `tools/publish-release.ps1 -AotOnly -RequireAot` (needs the Visual Studio C++ build tools and a Windows SDK; CI artifact `release-publish-aot`). One 11 MB exe + native DLLs (about 19 MB, no .NET install needed), first image ~2.5x faster than R2R. It has the same secondary windows as the normal `PhotoReview.exe` (the WPF bridge was removed from the shell, WP-35 step 5).
 
-Open a file or folder with `PhotoReview.exe <path>`: the first existing file opens and its folder is browsed; without a file, the first existing folder opens. The shell-only release folder is about 18 MB unpacked (measured 2026-10-15; the old two-executable zip was 17.6 MB and held 51 files).
+Open a file or folder with `PhotoReview.exe <path>`: the first existing file opens and its folder is browsed; without a file, the first existing folder opens. The framework-dependent release folder is about 18 MB unpacked (measured 2026-10-15).
 
-Registering the shell for "Open with" is opt-in (ProgId `PhotoReview.Shell`; it does not change the default app of any file type and does not touch a WPF registration):
+Registering the shell for "Open with" is opt-in (ProgId `PhotoReview.Shell`; it does not change the default app of any file type):
 
 ```powershell
 .\deploy\install-photo-review-association.ps1 -Variant Shell -ExePath 'C:\path\to\PhotoReview.exe'   # asks you to type YES
@@ -126,7 +126,7 @@ Explorer ordering depends on open folder windows and valid Shell snapshots; fall
 <a name="tiếng-việt"></a>
 ## Tiếng Việt
 
-PhotoReview là ứng dụng Windows để duyệt, so sánh và phân loại ảnh theo thứ tự Explorer. Gói phát hành chỉ có một exe: shell Win32 + Direct2D `PhotoReview.exe` (bản WPF cũ không còn được phát hành, xem [Exe duy nhất](#exe-duy-nhất-shell-win32)). Ứng dụng ưu tiên hiển thị ảnh nhanh, giữ thao tác file có thể phục hồi và xử lý dữ liệu cục bộ.
+PhotoReview là ứng dụng Windows để duyệt, so sánh và phân loại ảnh theo thứ tự Explorer. Gói phát hành chỉ có một exe: shell Win32 + Direct2D `PhotoReview.exe` (xem [Exe duy nhất](#exe-duy-nhất-shell-win32); bản WPF cũ đã gỡ, [ADR 0011](docs/adr/0011-remove-wpf.md)). Ứng dụng ưu tiên hiển thị ảnh nhanh, giữ thao tác file có thể phục hồi và xử lý dữ liệu cục bộ.
 
 ### Điểm chính
 
@@ -142,7 +142,7 @@ Xem [kiến trúc](docs/architecture.md) và [cơ chế load ảnh, bất biến
 ### Yêu cầu
 
 - Windows 10/11 x64.
-- .NET 10 Windows Desktop Runtime cho bản framework-dependent; bản self-contained kèm runtime.
+- .NET 10 Runtime (Microsoft.NETCore.App) cho bản framework-dependent; bản Native AOT và self-contained không cần cài runtime.
 - Để build: .NET SDK 10.0.404 hoặc feature band mới hơn (`global.json`, `rollForward: latestFeature`). Build tự tải DLL native có ghim hash (`tools/fetch-native.ps1`, `tools/fetch-libraw.ps1`; xem [native/README.md](native/README.md)). Build Release coi warning là lỗi.
 - Chỉ cho bản Native AOT tùy chọn của `PhotoReview.exe`: Visual Studio workload "Desktop development with C++" (MSVC x64) và Windows SDK.
 - Các script trong `tools/` chạy được bằng Windows PowerShell 5.1 (`powershell.exe`); không cần PowerShell 7 (`pwsh`).
@@ -153,10 +153,10 @@ Xem [kiến trúc](docs/architecture.md) và [cơ chế load ảnh, bất biến
 dotnet build PhotoReview.slnx -c Release
 .\tools\verify-all.ps1
 .\tools\publish-release.ps1
-.\tools\verify-release.ps1 -ReleaseDirectory 'src/PhotoReview.App/bin/Release/net10.0-windows/publish'
+.\tools\verify-release.ps1 -ReleaseDirectory 'src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish'
 ```
 
-`tools/publish-release.ps1` chỉ publish shell (`PhotoReview.exe`) vào một thư mục (thêm `-IncludeWpf` để publish thêm `PhotoReview.App.exe` WPF cũ từ mã nguồn; kiểm bằng `verify-release.ps1 -IncludeWpf`); thêm `-Aot` (thiếu MSVC thì bỏ qua và cảnh báo) hoặc `-RequireAot` (thiếu thì báo lỗi) để build thêm bản Native AOT tùy chọn của `PhotoReview.exe` vào thư mục anh em `publish-aot`. `src/PhotoReview.App/bin/Release/net10.0-windows/publish` (framework-dependent) là thư mục release cục bộ được hỗ trợ; CI build thư mục này (artifact `release-publish`) và bản AOT (artifact `release-publish-aot`), còn workflow Release zip bản AOT kèm thư mục framework-dependent trong `fallback/`. Test: `tools/verify-all.ps1` chạy cả tám project xUnit (thêm `-Parallel`, `-Hidden`); một project trên desktop ẩn: `.\tools\run-tests-hidden.ps1 tests/PhotoReview.Shell.Tests --filter "Category!=Manual&Category!=Native&Category!=Slow" --blame-hang --blame-hang-timeout 120s` (chi tiết: [docs/TESTING.md](docs/TESTING.md)). CI chạy test thành sáu job song song (`test-core`, `test-app`, `test-shell`, `test-shell-settings`, `test-integration`, `test-integration-slow`; build của test bỏ analyzer) cạnh `compile-gate` (cả solution, bật analyzer) và `build-publish`; job tổng hợp `build-test-publish` đòi tất cả ([CI-OPTIMIZE-ROUND2](docs/refactoring/decisions/CI-OPTIMIZE-ROUND2.md)). Verification cho self-contained dùng scripts và đường dẫn riêng trong `tools/`; một lần build/test thành công không thay thế benchmark hoặc GUI acceptance.
+`tools/publish-release.ps1` chỉ publish shell (`PhotoReview.exe`) vào một thư mục; thêm `-Aot` (thiếu MSVC thì bỏ qua và cảnh báo) hoặc `-RequireAot` (thiếu thì báo lỗi) để build thêm bản Native AOT tùy chọn của `PhotoReview.exe` vào thư mục anh em `publish-aot`. `src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish` (framework-dependent) là thư mục release cục bộ được hỗ trợ; CI build thư mục này (artifact `release-publish`) và bản AOT (artifact `release-publish-aot`), còn workflow Release zip bản AOT kèm thư mục framework-dependent trong `fallback/`. Test: `tools/verify-all.ps1` chạy cả bảy project xUnit (thêm `-Parallel`, `-Hidden`); một project trên desktop ẩn: `.\tools\run-tests-hidden.ps1 tests/PhotoReview.Shell.Tests --filter "Category!=Manual&Category!=Native&Category!=Slow" --blame-hang --blame-hang-timeout 120s` (chi tiết: [docs/TESTING.md](docs/TESTING.md)). CI chạy test thành sáu job song song (`test-core`, `test-app`, `test-shell`, `test-shell-settings`, `test-integration`, `test-integration-slow`; build của test bỏ analyzer) cạnh `compile-gate` (cả solution, bật analyzer) và `build-publish`; job tổng hợp `build-test-publish` đòi tất cả ([CI-OPTIMIZE-ROUND2](docs/refactoring/decisions/CI-OPTIMIZE-ROUND2.md)). Verification cho self-contained dùng scripts và đường dẫn riêng trong `tools/`; một lần build/test thành công không thay thế benchmark hoặc GUI acceptance.
 
 **Phát hành:** CI gắn tag cho mỗi lần merge vào `master` (`v2.0.N`) nhưng không tự tạo release. Người bảo trì chạy tay workflow **Release** (Actions → Release → Run workflow), nhập một tag có sẵn và chọn tạo dưới dạng **bản nháp (draft)** hay không (input `draft`, mặc định tắt). Workflow yêu cầu check CI của commit được tag đã thành công, rồi đính kèm zip framework-dependent cùng SHA256 của zip và exe, release notes tự sinh. Bản nháp không hiện công khai cho đến khi bấm **Publish** trong Releases.
 
@@ -175,7 +175,7 @@ Giữ nguyên máy, fixture, viewport, mode và trạng thái cache khi so sánh
 
 ### Cài đặt hiệu năng và hiển thị
 
-- `DecoderBackend`: `WicDirect` mặc định (nhanh nhất, xem ADR 0001); có thể chọn `Wpf` hoặc `TurboJpeg`. Backend khác WPF tự fallback về WPF với lỗi codec được hỗ trợ.
+- `DecoderBackend`: `WicDirect` mặc định (nhanh nhất, xem ADR 0001); có thể chọn `TurboJpeg`, gặp lỗi codec được hỗ trợ thì fallback về WIC Direct. Giá trị `Wpf` đã lưu từ bản WPF cũ vẫn được chấp nhận và phục vụ bằng WIC Direct.
 - `ScalingQuality`: `HighQuality` mặc định cho chất lượng hiển thị; `Linear` giảm chi phí khi zoom/chuyển khung.
 - `UseSourceBytesCache`: mặc định `false`. Khi bật, ứng dụng giữ byte nguồn trong RAM với quota 16 GiB để giảm đọc đĩa lặp lại; chỉ nên bật sau khi đo trên workload thực.
 
@@ -197,14 +197,14 @@ Script này cũng thêm mục **Browse with PhotoReview** vào menu chuột ph�
 
 ### Exe duy nhất (shell Win32)
 
-Gói phát hành chỉ có MỘT ứng dụng, `PhotoReview.exe` bản Native AOT (không cần cài .NET); thư mục `fallback/` chứa cùng ứng dụng bản phụ thuộc framework, ReadyToRun (cần .NET 10 Runtime, Microsoft.NETCore.App 10.x; không cần Windows Desktop Runtime). Ứng dụng WPF (`PhotoReview.App.exe`, `Imaging.Wpf`, `App.WpfWindows`) không còn trong gói; vẫn build từ mã nguồn (`publish-release.ps1 -IncludeWpf`), xem [RELEASE-SHELL-ONLY](docs/refactoring/decisions/RELEASE-SHELL-ONLY.md).
+Gói phát hành chỉ có MỘT ứng dụng, `PhotoReview.exe` bản Native AOT (không cần cài .NET); thư mục `fallback/` chứa cùng ứng dụng bản phụ thuộc framework, ReadyToRun (cần .NET 10 Runtime, Microsoft.NETCore.App 10.x; không cần Windows Desktop Runtime). Bản WPF cũ đã bị gỡ khỏi mã nguồn ([ADR 0011](docs/adr/0011-remove-wpf.md)).
 
 - `PhotoReview.exe`: shell Win32 + Direct2D (prefix single-instance `PhotoReviewShell`). Không phụ thuộc WPF; mọi cửa sổ phụ là hộp thoại Win32 gốc: Settings (7 trang), Recovery, Diagnostics, Zoom prompt, Batch review, Skipped files, Action profiles và Benchmark. `PhotoReview.exe --smoke` tạo cửa sổ rồi thoát mã 0. Hồ sơ thiết kế: [ADR 0010](docs/adr/0010-win32-direct2d-shell.md).
 - Bản Native AOT của `PhotoReview.exe` (exe chính trong zip phát hành): `tools/publish-release.ps1 -AotOnly -RequireAot` (cần Visual Studio C++ build tools và Windows SDK; artifact CI `release-publish-aot`). Một exe 11 MB + DLL native (khoảng 19 MB, không cần cài .NET), ảnh đầu nhanh hơn R2R khoảng 2,5 lần. Có đúng các cửa sổ phụ như `PhotoReview.exe` thường (cầu WPF đã gỡ khỏi shell, WP-35 GĐ5).
 
-Mở tệp hoặc thư mục bằng `PhotoReview.exe <đường-dẫn>`: tệp tồn tại đầu tiên được mở và thư mục của nó được duyệt; không có tệp thì mở thư mục tồn tại đầu tiên. Thư mục phát hành chỉ shell khoảng 18 MB giải nén (đo 2026-10-15; gói hai exe cũ 17,6 MB, 51 tệp).
+Mở tệp hoặc thư mục bằng `PhotoReview.exe <đường-dẫn>`: tệp tồn tại đầu tiên được mở và thư mục của nó được duyệt; không có tệp thì mở thư mục tồn tại đầu tiên. Thư mục phát hành bản framework-dependent khoảng 18 MB giải nén (đo 2026-10-15).
 
-Đăng ký shell vào "Open with" là tùy chọn (ProgId `PhotoReview.Shell`; không đổi ứng dụng mặc định của loại tệp nào, không đụng đăng ký của bản WPF):
+Đăng ký shell vào "Open with" là tùy chọn (ProgId `PhotoReview.Shell`; không đổi ứng dụng mặc định của loại tệp nào):
 
 ```powershell
 .\deploy\install-photo-review-association.ps1 -Variant Shell -ExePath 'C:\duong-dan\PhotoReview.exe'   # yêu cầu gõ YES

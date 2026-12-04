@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 namespace PhotoReview.Architecture.Tests;
 
 /// <summary>
-/// AR04 / ADR 0005: the App layer (ViewModels, Coordinators, Services, Windows) is UI-thread
-/// affine. Continuations must return to the WPF SynchronizationContext, so App code never uses
+/// AR04 / ADR 0005: the App layer (ViewModels, Coordinators, Services, shell windows) is UI-thread
+/// affine. Continuations must return to the UI thread SynchronizationContext, so App code never uses
 /// <c>ConfigureAwait(false)</c>, and it never blocks on a Task (which would deadlock against that
 /// same context). Core / Imaging / Platform.Windows are the layers that use ConfigureAwait(false)
 /// and push heavy work into Task.Run.
@@ -17,7 +17,7 @@ public sealed class AppThreadAffinityTests
     private static readonly Regex BlockingOnTask = new(
         @"\.Result\b|\.Wait\(|\.WaitAll\(|GetAwaiter\(\)\s*\.GetResult\(\)", RegexOptions.Compiled);
 
-    [Fact(DisplayName = "ADR 0005: src/PhotoReview.App never uses ConfigureAwait(false)")]
+    [Fact(DisplayName = "ADR 0005: the App layer never uses ConfigureAwait(false)")]
     [Trait("Category", "Architecture")]
     public void AppLayer_DoesNotUseConfigureAwaitFalse()
     {
@@ -31,7 +31,7 @@ public sealed class AppThreadAffinityTests
             string.Join("\n", violations));
     }
 
-    [Fact(DisplayName = "ADR 0005: src/PhotoReview.App never blocks on a Task (.Result/.Wait()/GetAwaiter().GetResult())")]
+    [Fact(DisplayName = "ADR 0005: the App layer never blocks on a Task (.Result/.Wait()/GetAwaiter().GetResult())")]
     [Trait("Category", "Architecture")]
     public void AppLayer_DoesNotBlockOnTasks()
     {
@@ -47,11 +47,8 @@ public sealed class AppThreadAffinityTests
     // (continuation quay về SynchronizationContext của UI thread Win32, C-04). Shell.Interop/Rendering không có await UI.
     private static readonly string[] UiAffineDirs =
     [
-        "src/PhotoReview.App",
         "src/PhotoReview.App.Shared",
-        "src/PhotoReview.App.WpfWindows",
         "src/PhotoReview.Shell.Win32",
-        "src/PhotoReview.Shell.WpfBridge",
     ];
 
     private static List<string> FindViolations(Regex pattern)

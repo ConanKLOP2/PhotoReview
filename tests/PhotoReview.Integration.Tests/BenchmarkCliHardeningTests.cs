@@ -1,7 +1,5 @@
 using System.IO;
-using System.Reflection;
 using System.Text;
-using System.Windows.Input;
 using PhotoReview.Benchmark.Cli;
 using PhotoReview.Core.Model;
 using PhotoReview.Imaging.Tests.Raw;
@@ -9,7 +7,7 @@ using PhotoReview.Imaging.Tests.Raw;
 namespace PhotoReview.Integration.Tests;
 
 /// <summary>
-/// Wave 2 tooling-b hardening (T-B-01, 03, 04, 05, 06, 07, 08, 10, 11, 13, 15): the benchmark CLI must not touch files it does not own,
+/// Wave 2 tooling-b hardening (T-B-03, 04, 05, 06, 07, 08, 10, 13, 15): the benchmark CLI must not touch files it does not own,
 /// must survive one bad image and must reject malformed options. Every test uses temp folders and fakes; nothing here touches a real
 /// photo folder or the real Recycle Bin.
 /// </summary>
@@ -19,66 +17,11 @@ public sealed class BenchmarkCliHardeningTests : IDisposable
 
     public void Dispose() => _root.Dispose();
 
-    private static string Scenario => "scenario.json";
-
     private string Photos(string name = "photos")
     {
         var dir = _root.Dir(name);
         File.WriteAllBytes(Path.Combine(dir, "a.jpg"), [1, 2, 3]);
         return dir;
-    }
-
-    // ---- T-B-01 ----------------------------------------------------------------------------------
-
-    [Fact(DisplayName = "T-B-01: with the default shortcuts a key step may not send Move to (M), Copy to (Y) or Open folder (O)")]
-    public void CollectForbiddenKeys_DefaultShortcuts_BlockMoveCopyAndOpenFolder()
-    {
-        var forbidden = PerfSession.CollectForbiddenKeys(new AppSettings());
-
-        Assert.Contains(Key.M, forbidden);
-        Assert.Contains(Key.Y, forbidden);
-        Assert.Contains(Key.O, forbidden);
-        Assert.Contains(Key.Delete, forbidden);
-        Assert.Contains(Key.Enter, forbidden);
-        Assert.Contains(Key.PageDown, forbidden);
-        Assert.Contains(Key.F11, forbidden);
-        // The scenarios in tools/diag/scenarios only walk and zoom.
-        Assert.DoesNotContain(Key.Right, forbidden);
-        Assert.DoesNotContain(Key.Left, forbidden);
-        Assert.DoesNotContain(Key.Home, forbidden);
-        Assert.DoesNotContain(Key.F, forbidden);
-    }
-
-    [Fact(DisplayName = "T-B-01: every ShortcutMappings shortcut is forbidden unless it is on the navigation/zoom allow-list (fail closed for future shortcuts)")]
-    public void CollectForbiddenKeys_ReflectionOverShortcutMappings_AllowsOnlyTheSafeList()
-    {
-        var properties = typeof(ShortcutMappings).GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.PropertyType == typeof(string)).ToArray();
-        Assert.All(PerfSession.SafeKeyShortcuts, name => Assert.Contains(properties, p => p.Name == name)); // no stale allow-list entry
-
-        // Give every shortcut its own key so a forbidden one cannot hide behind another property's key.
-        var settings = new AppSettings { Actions = [] }; // configured actions are forbidden on top; keep them out of the allow-list check
-        var assigned = new Dictionary<string, Key>();
-        var next = Key.F1;
-        foreach (var property in properties)
-        {
-            property.SetValue(settings.Shortcuts, next.ToString());
-            assigned[property.Name] = next;
-            next++;
-        }
-
-        var forbidden = PerfSession.CollectForbiddenKeys(settings);
-
-        foreach (var (name, key) in assigned)
-        {
-            var safe = PerfSession.SafeKeyShortcuts.Contains(name);
-            Assert.True(forbidden.Contains(key) != safe, $"{name} ({key}): forbidden={forbidden.Contains(key)} but allow-listed={safe}");
-        }
-
-        foreach (var name in new[] { nameof(ShortcutMappings.MoveToFolder), nameof(ShortcutMappings.CopyToFolder), nameof(ShortcutMappings.OpenFolder),
-                     nameof(ShortcutMappings.SendToRecycleBin), nameof(ShortcutMappings.MoveToFolder2), nameof(ShortcutMappings.Undo),
-                     nameof(ShortcutMappings.NextFolder), nameof(ShortcutMappings.PreviousFolder), nameof(ShortcutMappings.Fullscreen), nameof(ShortcutMappings.CustomZoom) })
-            Assert.Contains(assigned[name], forbidden);
     }
 
     // ---- T-B-04 ----------------------------------------------------------------------------------
@@ -178,7 +121,7 @@ public sealed class BenchmarkCliHardeningTests : IDisposable
     {
         source ??= Photos("cache-photos");
         outDir ??= _root.Combine("cache-out");
-        PerfSession.ValidatePaths(source, outDir, Path.Combine(outDir, "data"), Path.Combine(outDir, "copy"), cacheDir);
+        ToolPathGuard.EnsureCacheDirectory(cacheDir, (source, "source folder"), (outDir, "output directory"), (ToolPathGuard.AppDataFolder(), "app data folder"));
     }
 
     [Fact(DisplayName = "T-B-05: --cache-dir that is, contains or sits inside the photo folder is refused (its cache\\*.png would be deleted)")]
@@ -223,14 +166,6 @@ public sealed class BenchmarkCliHardeningTests : IDisposable
         Assert.True(File.Exists(Path.Combine(owned, ToolPathGuard.CacheMarker)));
     }
 
-    [Fact(DisplayName = "T-B-05: --perf-session --cache-dir is parsed to a full path and validated by ValidatePaths")]
-    public void CacheDir_ParseArgsKeepsTheFlag()
-    {
-        var options = PerfSession.ParseArgs(["--perf-session", Scenario, "C:/photos", "C:/out", "--cache-dir", "C:/batch/cache"]);
-        Assert.Equal(Path.GetFullPath("C:/batch/cache"), options.CacheDir);
-        Assert.Null(PerfSession.ParseArgs(["--perf-session", Scenario, "C:/photos", "C:/out"]).CacheDir);
-    }
-
     [Fact(DisplayName = "T-B-03: the shared output guard refuses equal, inside and ancestor folders and accepts a sibling")]
     public void OutputDirectoryGuard_EqualInsideAncestor()
     {
@@ -251,7 +186,7 @@ public sealed class BenchmarkCliHardeningTests : IDisposable
         var photos = Photos("report-photos");
         var inside = Path.Combine(photos, "reports");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => DecoderBenchmark.RunAsync(["--decoder-bench", photos, inside, "Wpf", "0", "1"]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => DecoderBenchmark.RunAsync(["--decoder-bench", photos, inside, "WicDirect", "0", "1"]));
         await Assert.ThrowsAsync<InvalidOperationException>(() => IoDecodeSplit.RunAsync(photos, photos, [0], 1));
         await Assert.ThrowsAsync<InvalidOperationException>(() => RawDecoderBenchmark.RunAsync(["--decoder-bench", "--raw", photos, inside]));
 
@@ -405,7 +340,7 @@ public sealed class BenchmarkCliHardeningTests : IDisposable
         var photos = Photos("decoder-photos");
         var outDir = _root.Combine("decoder-out");
 
-        await Assert.ThrowsAsync<ArgumentException>(() => DecoderBenchmark.RunAsync(["--decoder-bench", photos, outDir, "Wpf", "abc"]));
+        await Assert.ThrowsAsync<ArgumentException>(() => DecoderBenchmark.RunAsync(["--decoder-bench", photos, outDir, "WicDirect", "abc"]));
 
         Assert.False(Directory.Exists(outDir));
     }
@@ -417,68 +352,5 @@ public sealed class BenchmarkCliHardeningTests : IDisposable
 
         Assert.Equal(64L * 100_000_000 * 4 * 3, total);
         Assert.True(total > int.MaxValue);
-    }
-
-    // ---- T-B-11 ----------------------------------------------------------------------------------
-
-    private static string[] Session(params string[] extra) => ["--perf-session", Scenario, "C:/photos", "C:/out", .. extra];
-
-    [Theory(DisplayName = "T-B-11: --mode / --decoder reject undefined numeric enum values and unknown names")]
-    [InlineData("--mode", "99")]
-    [InlineData("--mode", "nonsense")]
-    [InlineData("--decoder", "99")]
-    [InlineData("--decoder", "-1")]
-    public void PerfSession_UndefinedEnums_AreRejected(string option, string value) =>
-        Assert.Throws<ArgumentException>(() => PerfSession.ParseArgs(Session(option, value)));
-
-    [Theory(DisplayName = "T-B-11: --repeat and --slow-link-latency-ms accept digits only (invariant), in range")]
-    [InlineData("--repeat", "+5")]
-    [InlineData("--repeat", " 5")]
-    [InlineData("--repeat", "5.0")]
-    [InlineData("--repeat", "0")]
-    [InlineData("--repeat", "1001")]
-    [InlineData("--slow-link-latency-ms", "-1")]
-    [InlineData("--slow-link-latency-ms", "1e3")]
-    public void PerfSession_IntegerOptions_AreStrict(string option, string value) =>
-        Assert.Throws<ArgumentException>(() => PerfSession.ParseArgs(Session(option, value)));
-
-    [Theory(DisplayName = "T-B-11: --slow-link-bandwidth-mbps rejects non-finite and non-positive numbers")]
-    [InlineData("Infinity")]
-    [InlineData("-Infinity")]
-    [InlineData("NaN")]
-    [InlineData("0")]
-    [InlineData("-3")]
-    [InlineData("1e999")]
-    public void PerfSession_Bandwidth_MustBeFiniteAndPositive(string value) =>
-        Assert.Throws<ArgumentException>(() => PerfSession.ParseArgs(Session("--slow-link-bandwidth-mbps", value)));
-
-    [Fact(DisplayName = "T-B-11: valid options still parse (invariant decimals under vi-VN)")]
-    public void PerfSession_ValidOptions_Parse()
-    {
-        var previous = System.Globalization.CultureInfo.CurrentCulture;
-        try
-        {
-            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("vi-VN");
-            var options = PerfSession.ParseArgs(Session("--mode", "preview", "--decoder", "TurboJpeg", "--repeat", "3",
-                "--slow-link-latency-ms", "20", "--slow-link-bandwidth-mbps", "2.5"));
-
-            Assert.Equal("Preview", options.Mode);
-            Assert.Equal("TurboJpeg", options.Decoder);
-            Assert.Equal(3, options.Repeat);
-            Assert.Equal(20, options.SlowLinkLatencyMs);
-            Assert.Equal(2.5, options.SlowLinkBandwidthMbps);
-        }
-        finally { System.Globalization.CultureInfo.CurrentCulture = previous; }
-    }
-
-    [Theory(DisplayName = "T-B-11: a repeated option is rejected instead of silently last-wins")]
-    [InlineData("--mode", "Fast", "--mode", "Preview")]
-    [InlineData("--repeat", "1", "--repeat", "2")]
-    [InlineData("--cache-dir", "C:/a", "--CACHE-DIR", "C:/b")]
-    [InlineData("--alias", "x", "--alias", "y")]
-    public void PerfSession_RepeatedOptions_AreRejected(params string[] extra)
-    {
-        var ex = Assert.Throws<ArgumentException>(() => PerfSession.ParseArgs(Session(extra)));
-        Assert.Contains("more than once", ex.Message, StringComparison.Ordinal);
     }
 }

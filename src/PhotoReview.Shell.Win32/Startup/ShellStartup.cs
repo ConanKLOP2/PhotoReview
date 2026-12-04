@@ -44,6 +44,9 @@ internal sealed record ShellStartupOptions
     /// <summary>WP21-STALL: đồng hồ của chính sách giữ ấm (test tiêm giả; null = <c>Stopwatch.GetTimestamp</c>).</summary>
     public Func<long>? KeepWarmTimestamp { get; init; }
 
+    /// <summary>Test seam: the task dialog of the startup error shown when the services could not be built. Null = native.</summary>
+    public Dialogs.ITaskDialogPort? FallbackTaskDialogs { get; init; }
+
     private static string InstancePrefixFromEnvironment() =>
         Environment.GetEnvironmentVariable("PHOTOREVIEW_SHELL_INSTANCE_PREFIX") is { Length: > 0 } value ? value : ShellInstanceNames.Prefix;
 
@@ -233,7 +236,8 @@ internal sealed class ShellStartup : IDisposable
             if (dialogs is null)
             {
                 var picker = new Dialogs.FolderPicker(Dialogs.UnwiredShellFolderDialog.Instance, static () => 0);
-                dialogs = new Dialogs.Win32DialogService(static () => 0, picker, new Lazy<Dialogs.ISecondaryWindowPort?>(() => null));
+                dialogs = new Dialogs.Win32DialogService(static () => 0, _options.FallbackTaskDialogs ?? new Dialogs.NativeTaskDialogPort(),
+                    picker, new Lazy<Dialogs.ISecondaryWindowPort?>(() => null));
             }
 
             dialogs.ShowError(Tr.AppTitle, Tr.AppStartupFailed(ex.Message));
@@ -627,7 +631,7 @@ internal sealed class ShellStartup : IDisposable
         }
     }
 
-    private static void LogUnhandledForced(string message, object? exceptionObject)
+    internal static void LogUnhandledForced(string message, object? exceptionObject)
     {
         try
         {

@@ -1,50 +1,53 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 using PhotoReview.Shell.Win32.Overlay;
 
 namespace PhotoReview.Shell.Tests.Overlay;
 
-/// <summary>WP-17: <see cref="DarkPalette"/> khớp từng khoá và giá trị của <c>PhotoReview.App.WpfWindows/Themes/DarkPalette.xaml</c>.</summary>
-public sealed partial class DarkPaletteTests
+/// <summary>WP-17: <see cref="DarkPalette"/> keys and values, frozen from the removed WPF <c>DarkPalette.xaml</c> (WP-37).</summary>
+public sealed class DarkPaletteTests
 {
-    [GeneratedRegex("""<SolidColorBrush\s+x:Key="(?<key>Dark\.[A-Za-z0-9]+)"\s+Color="#(?<hex>[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})"\s*/>""")]
-    private static partial Regex BrushRegex();
-
-    private static string XamlPath()
+    private static readonly Dictionary<string, uint> Frozen = new(StringComparer.Ordinal)
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            string candidate = Path.Combine(dir.FullName, "src", "PhotoReview.App.WpfWindows", "Themes", "DarkPalette.xaml");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        throw new FileNotFoundException("DarkPalette.xaml not found above " + AppContext.BaseDirectory);
-    }
-
-    private static Dictionary<string, uint> ReadXaml()
-    {
-        string text = File.ReadAllText(XamlPath());
-        var map = new Dictionary<string, uint>(StringComparer.Ordinal);
-        foreach (Match m in BrushRegex().Matches(text))
-        {
-            string hex = m.Groups["hex"].Value;
-            uint value = uint.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-            map.Add(m.Groups["key"].Value, hex.Length == 6 ? 0xFF000000u | value : value);
-        }
-
-        return map;
-    }
+        ["Dark.Text"] = 0xFFE5E5E5,
+        ["Dark.TextStrong"] = 0xFFFFFFFF,
+        ["Dark.TextMuted"] = 0xFF9A9A9A,
+        ["Dark.Input"] = 0xFF252525,
+        ["Dark.Panel"] = 0xFF1E1E1E,
+        ["Dark.Border"] = 0xFF3C3C3C,
+        ["Dark.BorderStrong"] = 0xFF5A5A5A,
+        ["Dark.Button"] = 0xFF2D2D2D,
+        ["Dark.ButtonHover"] = 0xFF383838,
+        ["Dark.ButtonPressed"] = 0xFF444444,
+        ["Dark.Accent"] = 0xFF3A7BD5,
+        ["Dark.AccentHover"] = 0xFF4A8BE5,
+        ["Dark.Window"] = 0xFF171717,
+        ["Dark.Backdrop"] = 0xFF181818,
+        ["Dark.Canvas"] = 0xFF101010,
+        ["Dark.Tooltip"] = 0xFF202020,
+        ["Dark.Surface"] = 0xFF2A2A2A,
+        ["Dark.RowAlt"] = 0xFF242424,
+        ["Dark.Overlay"] = 0xB0181818,
+        ["Dark.Selection"] = 0xFF3A5A80,
+        ["Dark.SuccessBackground"] = 0xFF1E3B24,
+        ["Dark.ErrorBackground"] = 0xFF3B1E1E,
+        ["Dark.WindowText"] = 0xFFF5F5F5,
+        ["Dark.TextBright"] = 0xFFEEEEEE,
+        ["Dark.TextSoft"] = 0xFFCFCFCF,
+        ["Dark.TextSecondary"] = 0xFFBBBBBB,
+        ["Dark.TextSubtle"] = 0xFFAAAAAA,
+        ["Dark.TextFaint"] = 0xFF777777,
+        ["Dark.Warning"] = 0xFFFFC857,
+        ["Dark.Caution"] = 0xFFF0B040,
+        ["Dark.ErrorText"] = 0xFFFF9A9A,
+        ["Dark.BorderSubtle"] = 0xFF3A3A3A,
+        ["Dark.BorderToolbar"] = 0xFF454545,
+        ["Dark.GridLine"] = 0xFF333333,
+        ["Dark.ScrollTrack"] = 0xFF161616,
+    };
 
     [Fact]
-    public void EveryXamlKey_IsInTheTable_WithTheSameColor()
+    public void EveryFrozenKey_IsInTheTable_WithTheSameColor()
     {
-        Dictionary<string, uint> xaml = ReadXaml();
-
-        Assert.True(xaml.Count >= 30, $"parsed only {xaml.Count} brushes from the XAML");
-        foreach ((string key, uint argb) in xaml)
+        foreach ((string key, uint argb) in Frozen)
         {
             Assert.True(DarkPalette.All.ContainsKey(key), $"{key} missing from DarkPalette");
             Assert.Equal(DarkPalette.FromArgb(argb), DarkPalette.Get(key));
@@ -52,16 +55,14 @@ public sealed partial class DarkPaletteTests
     }
 
     [Fact]
-    public void TableHasNoKeyThatTheXamlLacks()
+    public void TableHasNoKeyThatTheFrozenSetLacks()
     {
-        Dictionary<string, uint> xaml = ReadXaml();
-
         foreach (string key in DarkPalette.All.Keys)
         {
-            Assert.True(xaml.ContainsKey(key), $"{key} is not in DarkPalette.xaml");
+            Assert.True(Frozen.ContainsKey(key), $"{key} is not in the frozen set");
         }
 
-        Assert.Equal(xaml.Count, DarkPalette.All.Count);
+        Assert.Equal(Frozen.Count, DarkPalette.All.Count);
     }
 
     [Fact]

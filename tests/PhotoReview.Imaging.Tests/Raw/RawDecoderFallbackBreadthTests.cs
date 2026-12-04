@@ -21,7 +21,7 @@ public sealed class RawDecoderFallbackBreadthTests
     /// <summary>Inner decoder: a preview whose third byte is 0x00 ("bad") throws the given failure, anything else is a real JPEG decode.</summary>
     private sealed class SelectiveDecoder(Exception failure) : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _real = new();
+        private readonly WicDirectDecoder _real = new(PixelBufferImageCodec.Instance);
         public ImageInfo ReadInfo(string path) => throw new NotSupportedException();
 
         public IDecodedImage Decode(DecodeRequest request)
@@ -39,7 +39,7 @@ public sealed class RawDecoderFallbackBreadthTests
         public IDecodedImage Decode(DecodeRequest request)
         {
             CallCount++;
-            return new WpfBitmapImageDecoder().Decode(request with { Bytes = jpeg });
+            return new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(request with { Bytes = jpeg });
         }
     }
 
@@ -194,7 +194,7 @@ public sealed class RawDecoderFallbackBreadthTests
         var path = temp.File("none.dng", new byte[PreviewAt]);
         var info = new RawContainerInfo(RawFormat.Dng, 4000, 3000, 1, [], []);
         var full = new RecordingFullDecoder(good);
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder(),
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance),
             registry: new RawContainerReaderRegistry([new FixedContainerReader(info)]),
             previewFallback: new ThrowingFallback(Make(kind)), noPreviewDecoder: full);
 
@@ -376,7 +376,7 @@ public sealed class RawDecoderFallbackBreadthTests
         var good = Jpeg(temp, 48, 32);
         var path = temp.File("nopreview.dng", new byte[200_000]);
 
-        var decoded = NewDecoder(new RawContainerInfo(RawFormat.Dng, 4000, 3000, 1, [], []), new WpfBitmapImageDecoder(), new RecordingFullDecoder(good))
+        var decoded = NewDecoder(new RawContainerInfo(RawFormat.Dng, 4000, 3000, 1, [], []), new WicDirectDecoder(PixelBufferImageCodec.Instance), new RecordingFullDecoder(good))
             .Decode(new DecodeRequest(path, DecodeBox.Unbounded));
 
         Assert.Equal(200_000, ((ISourceReadMetrics)decoded).SourceBytesRead); // the header probe only reads one 64 KB block
@@ -389,7 +389,7 @@ public sealed class RawDecoderFallbackBreadthTests
         var jpeg = Jpeg(temp, 320, 240);
         var path = temp.File("one.dng", [.. new byte[PreviewAt], .. jpeg]);
         var preview = new EmbeddedPreview(0, PreviewAt, jpeg.Length, EmbeddedPreviewKind.Jpeg, 320, 240, PreviewColorSpace.Srgb);
-        var decoder = NewDecoder(new RawContainerInfo(RawFormat.Dng, 320, 240, 1, [preview], []), new WpfBitmapImageDecoder(),
+        var decoder = NewDecoder(new RawContainerInfo(RawFormat.Dng, 320, 240, 1, [preview], []), new WicDirectDecoder(PixelBufferImageCodec.Instance),
             cache: new SourceBytesCache(64L << 20));
         var request = new DecodeRequest(path, DecodeBox.Unbounded);
 

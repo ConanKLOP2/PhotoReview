@@ -1,5 +1,5 @@
-# Fixture-integrity helpers for run-matrix.ps1 (dot-sourced). Kept in their own file so tests can dot-source them
-# without running the matrix driver.
+# Fixture-integrity helpers for make-subset-fixture.ps1 (dot-sourced). Kept in their own file so tests can dot-source
+# them without running the builder.
 
 function Get-FixtureStat([string]$path) {
     # Count + total bytes (cheap summary) plus Fingerprint: SHA-256 over the sorted listing of

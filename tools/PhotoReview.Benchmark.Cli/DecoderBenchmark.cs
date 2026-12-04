@@ -10,11 +10,14 @@ namespace PhotoReview.Benchmark.Cli;
 /// <summary>
 /// CLI implementation of task T81: <c>--decoder-bench</c>.
 /// Measures and compares image decoding performance (P50, P95, max, throughput, memory)
-/// across different decoder backends (e.g. Wpf, WicDirect, TurboJpeg) and target widths.
+/// across the shipped decoder backends (WicDirect, TurboJpeg) and target widths.
 /// </summary>
 public static class DecoderBenchmark
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    /// <summary>The backend every speedup is computed against (the WPF decoder, the former baseline, was removed: ADR 0011).</summary>
+    private const string BaselineBackend = nameof(DecoderBackend.WicDirect);
 
     public sealed class BenchmarkRecord
     {
@@ -50,7 +53,7 @@ public static class DecoderBenchmark
         public double StdDevMs { get; set; }
         public double ThroughputMegapixelsPerSec { get; set; }
         public long AvgAllocatedBytes { get; set; }
-        public double SpeedupVsWpf { get; set; }
+        public double SpeedupVsWicDirect { get; set; }
     }
 
     public sealed class BenchmarkSummary
@@ -73,28 +76,28 @@ public static class DecoderBenchmark
     /// <summary>Backends, widths and iterations from args[3..5], with the defaults. Bad numbers throw <see cref="ArgumentException"/> (exit code 2 in Program), like the other modes.</summary>
     internal static (string[] Backends, int[] Widths, int Iterations) ParseOptions(string[] args)
     {
-        // A repeated name ("Wpf,wpf") would double that backend's runs inside one statistics group.
+        // A repeated name ("WicDirect,wicdirect") would double that backend's runs inside one statistics group.
         var backends = args.Length >= 4
             ? args[3].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
-            : ["Wpf", "WicDirect", "TurboJpeg"];
+            : ["WicDirect", "TurboJpeg"];
         var widths = args.Length >= 5 ? BenchmarkCliArguments.ParseWidths(args[4]) : [0, 1920, 2560, 3840];
         var iterations = args.Length >= 6 ? BenchmarkCliArguments.ParsePositiveInt(args[5], "iterations") : 5;
         return (backends, widths, iterations);
     }
 
     /// <summary>
-    /// Sets <see cref="GroupStatistics.SpeedupVsWpf"/> per width from the Wpf P50. Groups without a success (P50 = 0, e.g. a missing
+    /// Sets <see cref="GroupStatistics.SpeedupVsWicDirect"/> per width from the WicDirect P50. Groups without a success (P50 = 0, e.g. a missing
     /// native dll) are skipped: dividing by their zero P50 gave +Infinity, which made JSON serialization throw after the whole run.
     /// </summary>
     internal static void ApplySpeedups(IReadOnlyList<GroupStatistics> groupStats, IEnumerable<int> widths)
     {
         foreach (var width in widths)
         {
-            var wpfStat = groupStats.FirstOrDefault(s => s.Backend == "Wpf" && s.TargetWidth == width);
-            if (wpfStat is not { P50Ms: > 0 }) continue;
+            var baselineStat = groupStats.FirstOrDefault(s => s.Backend == BaselineBackend && s.TargetWidth == width);
+            if (baselineStat is not { P50Ms: > 0 }) continue;
             foreach (var stat in groupStats.Where(s => s.TargetWidth == width && s.SuccessCount > 0 && s.P50Ms > 0))
             {
-                stat.SpeedupVsWpf = wpfStat.P50Ms / stat.P50Ms;
+                stat.SpeedupVsWicDirect = baselineStat.P50Ms / stat.P50Ms;
             }
         }
     }
@@ -129,7 +132,7 @@ public static class DecoderBenchmark
     {
         if (args.Length < 3)
         {
-            Console.Error.WriteLine("Usage: --decoder-bench <folder> <outDir> [backends=Wpf,WicDirect,TurboJpeg] [widths=0,1920,2560,3840] [iterations=5]");
+            Console.Error.WriteLine("Usage: --decoder-bench <folder> <outDir> [backends=WicDirect,TurboJpeg] [widths=0,1920,2560,3840] [iterations=5]");
             return 1;
         }
 
@@ -153,9 +156,8 @@ public static class DecoderBenchmark
         {
             IImageDecoder? decoder = backend switch
             {
-                DecoderBackend.Wpf => new PhotoReview.Imaging.Wpf.WpfBitmapImageDecoder(),
-                DecoderBackend.WicDirect => new PhotoReview.Imaging.Decoding.Wic.WicDirectDecoder(PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec.Instance),
-                DecoderBackend.TurboJpeg => new PhotoReview.Imaging.TurboJpeg.TurboJpegDecoder(PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec.Instance),
+                DecoderBackend.WicDirect => new PhotoReview.Imaging.Decoding.Wic.WicDirectDecoder(PixelBufferImageCodec.Instance),
+                DecoderBackend.TurboJpeg => new PhotoReview.Imaging.TurboJpeg.TurboJpegDecoder(PixelBufferImageCodec.Instance),
                 _ => null
             };
 
@@ -166,7 +168,7 @@ public static class DecoderBenchmark
             }
             else
             {
-                Console.WriteLine($"[DEC-BENCH] Skipped decoder backend: {backend} (not implemented yet)");
+                Console.WriteLine($"[DEC-BENCH] Skipped decoder backend: {backend} (not available in this build)");
             }
         }
 
@@ -198,7 +200,7 @@ public static class DecoderBenchmark
         {
             try
             {
-                _ = defaultDecoder.Decode(new DecodeRequest(file, TargetWidth: 0, ApplyOrientation: false));
+                Release(defaultDecoder.Decode(new DecodeRequest(file, TargetWidth: 0, ApplyOrientation: false)));
             }
             catch
             {
@@ -268,6 +270,7 @@ public static class DecoderBenchmark
 
                         records.Add(record);
                         completedDecodes++;
+                        if (decoded is not null) Release(decoded);
 
                         if (completedDecodes % Math.Max(1L, totalDecodes / 10) == 0 || completedDecodes == totalDecodes)
                         {
@@ -390,6 +393,8 @@ public static class DecoderBenchmark
         return 0;
     }
 
+    private static void Release(IDecodedImage image) => (image.PlatformImage as IDisposable)?.Dispose();
+
     private static double GetPercentile(List<double> sorted, double percentile)
     {
         if (sorted.Count == 0) return 0;
@@ -418,14 +423,14 @@ public static class DecoderBenchmark
         sb.AppendLine();
         sb.AppendLine("## Summary Table");
         sb.AppendLine();
-        sb.AppendLine("| Backend | Target Width | Failures | P50 (ms) | P95 (ms) | Mean (ms) | Max (ms) | Throughput (MP/s) | Avg Alloc | Speedup vs Wpf |");
+        sb.AppendLine("| Backend | Target Width | Failures | P50 (ms) | P95 (ms) | Mean (ms) | Max (ms) | Throughput (MP/s) | Avg Alloc | Speedup vs WicDirect |");
         sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
 
         foreach (var g in summary.Groups)
         {
             var widthStr = g.TargetWidth == 0 ? "Full (0)" : g.TargetWidth.ToString(CultureInfo.InvariantCulture);
             var allocStr = FormatBytes(g.AvgAllocatedBytes);
-            var speedupStr = FormatSpeedup(g.SpeedupVsWpf);
+            var speedupStr = FormatSpeedup(g.SpeedupVsWicDirect);
 
             sb.AppendLine(CultureInfo.InvariantCulture, $"| **{g.Backend}** | {widthStr} | {g.FailureCount}/{g.TotalRuns} | {g.P50Ms:F2} | {g.P95Ms:F2} | {g.MeanMs:F2} | {g.MaxMs:F2} | {g.ThroughputMegapixelsPerSec:F1} | {allocStr} | **{speedupStr}** |");
         }
@@ -443,7 +448,7 @@ public static class DecoderBenchmark
             if (statsForWidth.Count >= 2)
             {
                 var fastest = statsForWidth[0];
-                var baseline = statsForWidth.FirstOrDefault(g => g.Backend == "Wpf") ?? statsForWidth[^1];
+                var baseline = statsForWidth.FirstOrDefault(g => g.Backend == BaselineBackend) ?? statsForWidth[^1];
                 var diffPct = (baseline.P50Ms - fastest.P50Ms) / baseline.P50Ms * 100.0;
 
                 sb.AppendLine(CultureInfo.InvariantCulture, $"- **Fastest backend:** `{fastest.Backend}` (P50: {fastest.P50Ms:F2} ms, Throughput: {fastest.ThroughputMegapixelsPerSec:F1} MP/s).");
@@ -461,19 +466,19 @@ public static class DecoderBenchmark
     private static void PrintConsoleSummaryTable(BenchmarkSummary summary)
     {
         Console.WriteLine(string.Format(CultureInfo.InvariantCulture,
-            "{0,-12} | {1,-12} | {8,9} | {2,10} | {3,10} | {4,10} | {5,14} | {6,12} | {7,14}",
-            "Backend", "Target Width", "P50 (ms)", "P95 (ms)", "Max (ms)", "Throughput", "Avg Alloc", "Speedup vs Wpf", "Failures"));
-        Console.WriteLine(new string('-', 114));
+            "{0,-12} | {1,-12} | {8,9} | {2,10} | {3,10} | {4,10} | {5,14} | {6,12} | {7,20}",
+            "Backend", "Target Width", "P50 (ms)", "P95 (ms)", "Max (ms)", "Throughput", "Avg Alloc", "Speedup vs WicDirect", "Failures"));
+        Console.WriteLine(new string('-', 120));
 
         foreach (var g in summary.Groups)
         {
             var widthStr = g.TargetWidth == 0 ? "Full (0)" : g.TargetWidth.ToString(CultureInfo.InvariantCulture);
             var allocStr = FormatBytes(g.AvgAllocatedBytes);
             var tpStr = string.Create(CultureInfo.InvariantCulture, $"{g.ThroughputMegapixelsPerSec:F1} MP/s");
-            var speedupStr = FormatSpeedup(g.SpeedupVsWpf);
+            var speedupStr = FormatSpeedup(g.SpeedupVsWicDirect);
 
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture,
-                "{0,-12} | {1,-12} | {8,9} | {2,10:F2} | {3,10:F2} | {4,10:F2} | {5,14} | {6,12} | {7,14}",
+                "{0,-12} | {1,-12} | {8,9} | {2,10:F2} | {3,10:F2} | {4,10:F2} | {5,14} | {6,12} | {7,20}",
                 g.Backend, widthStr, g.P50Ms, g.P95Ms, g.MaxMs, tpStr, allocStr, speedupStr, $"{g.FailureCount}/{g.TotalRuns}"));
             if (g.FailureCount > 0 && g.FirstError is not null) Console.WriteLine($"    first error: {g.FirstError}");
         }
@@ -496,7 +501,7 @@ public static class DecoderBenchmark
         await ToolPathGuard.WriteReportFileAsync(path, sb.ToString());
     }
 
-    /// <summary>"1.25x", or "n/a" when there is no Wpf baseline for the width (a 0 speedup is "not computed", never "1.00x").</summary>
+    /// <summary>"1.25x", or "n/a" when there is no WicDirect baseline for the width (a 0 speedup is "not computed", never "1.00x").</summary>
     private static string FormatSpeedup(double speedup) =>
         speedup > 0 ? string.Create(CultureInfo.InvariantCulture, $"{speedup:F2}x") : "n/a";
 

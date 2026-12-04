@@ -6,7 +6,7 @@
   Per metric: outliers (MAD) removed on the bad side, median compared against max(5 %, absolute floor) AND a 95 % interval of the
   difference. Verdicts PASS / WARN / REGRESSION / INCONCLUSIVE (busy machine > 60 % CPU, high variance, too few samples, missing
   metric, different machine or parameters). Exit codes: 0 PASS/WARN, 1 REGRESSION, 2 usage/schema error, 3 INCONCLUSIVE.
-  Results come from `--startup-probe` (writes work/perf/*.json, git-ignored) or `--perf-export <perf-session dir>`.
+  Results come from `--startup-probe` (writes work/perf/*.json, git-ignored) or `--perf-export <dir>` (only folders recorded before WP-37).
   A committed baseline lives at tools/perf-baselines/<MACHINE>.json ONLY when the owner decided so.
 
 .EXAMPLE

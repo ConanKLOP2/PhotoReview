@@ -431,7 +431,7 @@ public sealed partial class FolderLoadCoordinatorTests
         var loadTask = coordinator.LoadAsync(folder);
         await scanEntered.Task.WaitAsync(Wait.DefaultTimeout);
 
-        coordinator.Dispose(); // what MainWindow.Window_Closed does via MainViewModel.CloseSession
+        coordinator.Dispose(); // what closing the main window does via MainViewModel.CloseSession
         releaseScan.Set();
         await loadTask.WaitAsync(Wait.DefaultTimeout);
 

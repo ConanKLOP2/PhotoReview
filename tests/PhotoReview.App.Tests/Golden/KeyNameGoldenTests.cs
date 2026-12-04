@@ -54,7 +54,7 @@ public sealed class KeyNameGoldenTests
     public void RecordKeyNames_WritesTheGoldenFromTheWpfBuild()
     {
         Assert.True(GoldenFile.IsRecordingEnabled,
-            $"Recording rewrites tests/Fixtures/golden. Set {GoldenFile.RecordEnvironmentVariable}=1 on purpose (tools/diag/record-golden.ps1).");
+            $"Recording rewrites tests/Fixtures/golden. Set {GoldenFile.RecordEnvironmentVariable}=1 on purpose.");
         var document = new GoldenDocument<GoldenKeyName>("key-names", 1, "PhotoReview.App.Tests.Golden.KeyNameGoldenTests (System.Windows.Input.Key)", Notes, Enumerate());
 
         GoldenFile.Write(GoldenFile.KeyNames, document, GoldenJsonContext.Default.GoldenKeyName);

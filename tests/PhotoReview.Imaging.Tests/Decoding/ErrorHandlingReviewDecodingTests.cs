@@ -15,41 +15,11 @@ public sealed class ErrorHandlingReviewDecodingTests : IDisposable
 
     public void Dispose() => _root.Dispose();
 
-    /// <summary>Throws an IOException on the first open (a downscale-fallbackable failure), then serves the real file.</summary>
-    private sealed class FailFirstOpenReader : ISourceReader
-    {
-        public int Opens { get; private set; }
-
-        public Stream OpenSource(string path, SourceReadPriority priority, int bufferSize = 1024 * 1024)
-        {
-            Opens++;
-            if (Opens == 1) throw new IOException("simulated transient failure of the downscaled attempt");
-            return PhysicalSourceReader.Instance.OpenSource(path, priority, bufferSize);
-        }
-    }
-
-    [Fact(DisplayName = "Wpf downscale retry keeps the caller's SourceOrientation (the retry must not rebuild the request)")]
-    public void DownscaleRetry_KeepsSourceOrientation()
-    {
-        // 64x48 stored, no EXIF orientation: the override (6 = rotate 90) is the only thing that can make the result portrait.
-        var path = FixtureGenerator.GenerateGradientJpeg(Path.Combine(_root.Path, "land.jpg"), 64, 48);
-        var reader = new FailFirstOpenReader();
-
-        var decoded = WpfBitmapImageDecoder.DecodeWithFallback(
-            new DecodeRequest(path, TargetWidth: 32, ApplyOrientation: true, SourceOrientation: 6), reader);
-
-        Assert.Equal(2, reader.Opens); // first attempt failed, the retry ran
-        Assert.False(decoded.Downscaled);
-        Assert.Equal(6, decoded.Orientation);
-        Assert.Equal(48, decoded.PixelWidth);
-        Assert.Equal(64, decoded.PixelHeight);
-    }
-
     [Fact(DisplayName = "TurboJpeg attaches the file bytes to a FALLBACKABLE failure only")]
     public void SourceBytes_AttachedOnlyForFallbackableFailure()
     {
         var notJpeg = _root.File("not.jpg", [1, 2, 3, 4, 5, 6, 7, 8]); // NotSupportedException: fallbackable
-        var ex = Assert.ThrowsAny<Exception>(() => new TurboJpegDecoder(WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest(notJpeg, TargetWidth: 0)));
+        var ex = Assert.ThrowsAny<Exception>(() => new TurboJpegDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(notJpeg, TargetWidth: 0)));
         Assert.True(FallbackImageDecoder.IsFallbackable(ex));
         Assert.True(DecodeFailureSourceBytes.TryGet(ex, out var bytes));
         Assert.Equal(8, bytes.Length);
@@ -69,7 +39,7 @@ public sealed class ErrorHandlingReviewDecodingTests : IDisposable
             break;
         }
         var path = _root.File("bomb2.jpg", jpeg);
-        var decoder = new TurboJpegDecoder(WpfBitmapSourceCodec.Instance) { MemoryInfo = () => throw new InvalidOperationException("probe failed") };
+        var decoder = new TurboJpegDecoder(PixelBufferImageCodec.Instance) { MemoryInfo = () => throw new InvalidOperationException("probe failed") };
 
         var ex = Assert.Throws<InvalidOperationException>(() => decoder.Decode(new DecodeRequest(path, TargetWidth: 0)));
 
@@ -86,7 +56,7 @@ public sealed class ErrorHandlingReviewDecodingTests : IDisposable
         // Available memory SMALLER than the file: only the source-size guard can produce this rejection (the all-zero file would
         // otherwise fail later in the decode with a different NotSupportedException).
         var probed = 0;
-        var decoder = new TurboJpegDecoder(WpfBitmapSourceCodec.Instance) { MemoryInfo = () => { probed++; return (MemoryHeadroom.GuardThresholdBytes / 2, 0); } };
+        var decoder = new TurboJpegDecoder(PixelBufferImageCodec.Instance) { MemoryInfo = () => { probed++; return (MemoryHeadroom.GuardThresholdBytes / 2, 0); } };
 
         var ex = Assert.Throws<NotSupportedException>(() => decoder.Decode(new DecodeRequest(path, TargetWidth: 0)));
 
@@ -123,8 +93,8 @@ public sealed class ErrorHandlingReviewDecodingTests : IDisposable
     {
         var path = FixtureGenerator.GenerateGradientJpeg(Path.Combine(_root.Path, "ok.jpg"), 64, 48);
 
-        var decoded = new WicDirectDecoder(WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest(path, TargetWidth: 0));
-        var info = new WicDirectDecoder(WpfBitmapSourceCodec.Instance).ReadInfo(path);
+        var decoded = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(path, TargetWidth: 0));
+        var info = new WicDirectDecoder(PixelBufferImageCodec.Instance).ReadInfo(path);
 
         Assert.Equal(64, decoded.PixelWidth);
         Assert.Equal(64, info.Width);
@@ -135,9 +105,9 @@ public sealed class ErrorHandlingReviewDecodingTests : IDisposable
     {
         var bitmap = FixtureGenerator.CreateGradientCheckerboard(32, 24);
 
-        var unknown = new WpfDecodedImage(bitmap, downscaled: true); // original defaults to 32x24
-        var known = new WpfDecodedImage(bitmap, downscaled: true, originalWidth: 640, originalHeight: 480);
-        var full = new WpfDecodedImage(bitmap, downscaled: false);
+        var unknown = TestBitmaps.Decoded(bitmap, downscaled: true); // original defaults to 32x24
+        var known = TestBitmaps.Decoded(bitmap, downscaled: true, originalWidth: 640, originalHeight: 480);
+        var full = TestBitmaps.Decoded(bitmap, downscaled: false);
 
         Assert.False(DecodedImageSize.HasKnownOriginal(unknown));
         Assert.True(DecodedImageSize.HasKnownOriginal(known));

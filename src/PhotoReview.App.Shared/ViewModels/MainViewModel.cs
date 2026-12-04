@@ -177,7 +177,7 @@ public sealed partial class MainViewModel : ObservableObject, IFolderLoadSink, I
 
     /// <summary>
     /// perf/startup-first-image: starts the viewer decode of the file the app was launched with as soon as the window
-    /// has its final size (MainWindow.Loaded), instead of after Show() returns and the folder catalog is presented
+    /// has its final size (the shell main window), instead of after Show() returns and the folder catalog is presented
     /// (measured: the decode began ~300 ms later, while the UI thread was still inside Show()). The presenter later asks
     /// for the same key and joins this in-flight decode (in-flight dedup), so the work is never done twice when the key
     /// matches; when it does not (a different decode box), this is one extra background decode, never a wrong image.
@@ -188,7 +188,7 @@ public sealed partial class MainViewModel : ObservableObject, IFolderLoadSink, I
     // _undoService is a required constructor parameter (no default) that is null-checked via
     // ArgumentNullException in the constructor, so it is never null once the object exists; the
     // field is annotated `UndoService?` only by convention shared with the other DI fields above,
-    // not because null is a legitimate post-construction state. All call sites (MainWindow.xaml.cs)
+    // not because null is a legitimate post-construction state. All call sites (the shell main window)
     // dereference this property unconditionally, confirming non-null is the real contract.
     public UndoService UndoService => _undoService!;
 
@@ -1122,7 +1122,7 @@ public sealed partial class MainViewModel : ObservableObject, IFolderLoadSink, I
     /// Marks every title this window renders with a "[label] " prefix, so a window created for
     /// automated tests or a manual/agent verification run is never mistaken for the user's real,
     /// everyday window. Null/empty (the default) leaves the title exactly as before this existed --
-    /// two seams set it: <c>TestAppHost.CreateMainWindow</c> (fixed test label, unconditional) and
+    /// two seams set it: the test host (<c>TestAppHost</c>, fixed test label, unconditional) and
     /// <c>PHOTOREVIEW_DIAG_INSTANCE_LABEL</c> read once at production startup
     /// (<see cref="PhotoReview.Core.Diagnostics.DiagOptions.InstanceLabel"/>). Both funnel through this
     /// one property so the prefix is applied in exactly one place (<see cref="ApplyInstanceLabel"/>).

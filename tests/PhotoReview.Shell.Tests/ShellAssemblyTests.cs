@@ -1,5 +1,8 @@
+using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Xml.Linq;
+using PhotoReview.App;
 using PhotoReview.Shell.Win32.Hosting;
 
 namespace PhotoReview.Shell.Tests;
@@ -18,6 +21,22 @@ public sealed partial class ShellAssemblyTests
     public void ShellAssembly_IsNamedPhotoReview()
     {
         Assert.Equal("PhotoReview", typeof(IShellWindow).Assembly.GetName().Name);
+    }
+
+    [Fact]
+    public void AppAssembly_IsStampedWithBuildTimeInLocalTimeWithOffset_SoTheVersionLineShowsIt()
+    {
+        var assembly = typeof(IShellWindow).Assembly;
+        var buildTime = assembly.GetCustomAttributes<AssemblyMetadataAttribute>().SingleOrDefault(a => a.Key == "BuildTime")?.Value;
+
+        Assert.NotNull(buildTime);
+        var parsed = DateTimeOffset.ParseExact(buildTime, "yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture);
+        Assert.Equal(TimeZoneInfo.Local.GetUtcOffset(parsed), parsed.Offset);
+
+        var text = BuildInfo.Describe(assembly); // version · build · commit
+        Assert.Contains("·", text, StringComparison.Ordinal);
+        Assert.Contains("build", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/", text, StringComparison.Ordinal); // dd/MM/yyyy HH:mm of the build
     }
 
     [Fact]

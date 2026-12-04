@@ -10,8 +10,7 @@ using PhotoReview.Imaging.Tests.Fixtures;
 namespace PhotoReview.Imaging.Tests.Decoding;
 
 /// <summary>
-/// Mutation-testing gap closers for the small decoding helpers: <see cref="ExifOrientation"/> range checks and freeze guards,
-/// <see cref="WpfDecodedImage"/> size estimate, <see cref="WpfImageAdapter.Materialize"/> on non byte-aligned rows,
+/// Mutation-testing gap closers for the small decoding helpers: the EXIF orientation range as WIC Direct reads it,
 /// <see cref="DecodedImageSize"/>, <see cref="EmbeddedThumbnailReader"/> pixel conversion and failure handling,
 /// <see cref="ManagedIStream"/> write side, <see cref="FallbackImageDecoder"/> identity and logging, the factory's provider list.
 /// </summary>
@@ -21,9 +20,9 @@ public sealed class DecodingHelpersMutationTests : IDisposable
 
     public void Dispose() => _root.Dispose();
 
-    // ---- ExifOrientation.Read ----
+    // ---- EXIF orientation range ----
 
-    private static BitmapMetadata? RoundTripMetadata(string container, ushort orientation)
+    private string WriteWithOrientation(string container, ushort orientation)
     {
         var source = FixtureGenerator.CreateGradientCheckerboard(16, 8);
         var metadata = new BitmapMetadata(container);
@@ -40,11 +39,10 @@ public sealed class DecodingHelpersMutationTests : IDisposable
         }
 
         encoder.Frames.Add(BitmapFrame.Create(source, null, metadata, null));
-        using var stream = new MemoryStream();
+        var path = _root.Combine($"{container}-o{orientation}.{container}");
+        using var stream = File.Create(path);
         encoder.Save(stream);
-        stream.Position = 0;
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-        return decoder.Frames[0].Metadata as BitmapMetadata;
+        return path;
     }
 
     [Theory]
@@ -59,153 +57,11 @@ public sealed class DecodingHelpersMutationTests : IDisposable
     [InlineData("tiff", 3, 3)]
     [InlineData("tiff", 8, 8)]
     [InlineData("tiff", 9, 1)]
-    public void Read_StoredOrientationTag_IsAcceptedOnlyInOneToEight(string container, int tag, int expected)
+    public void ReadInfo_StoredOrientationTag_IsAcceptedOnlyInOneToEight(string container, int tag, int expected)
     {
-        var metadata = RoundTripMetadata(container, (ushort)tag);
+        var path = WriteWithOrientation(container, (ushort)tag);
 
-        Assert.Equal(expected, WpfExifOrientation.Read(metadata));
-    }
-
-    [Fact]
-    public void Read_WithoutMetadata_IsOne()
-    {
-        Assert.Equal(1, WpfExifOrientation.Read(null));
-    }
-
-    // ---- freeze guards (a bitmap that cannot be frozen must be left alone, not throw) ----
-
-    private static WriteableBitmap LockedBitmap()
-    {
-        var bitmap = new WriteableBitmap(4, 3, 96, 96, PixelFormats.Bgra32, null);
-        bitmap.Lock();
-        Assert.False(bitmap.CanFreeze);
-        return bitmap;
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(9)]
-    public void Apply_UnfreezableSourceWithNoRotation_IsReturnedAsIs(int orientation)
-    {
-        var bitmap = LockedBitmap();
-
-        var result = WpfExifOrientation.Apply(bitmap, orientation);
-
-        Assert.Same(bitmap, result);
-        Assert.False(result.IsFrozen);
-    }
-
-    [Fact]
-    public void Apply_FreezableSourceWithNoRotation_ComesBackFrozen()
-    {
-        var bitmap = new WriteableBitmap(4, 3, 96, 96, PixelFormats.Bgra32, null);
-
-        var result = WpfExifOrientation.Apply(bitmap, 1);
-
-        Assert.Same(bitmap, result);
-        Assert.True(result.IsFrozen);
-    }
-
-    [Fact]
-    public void WpfDecodedImage_UnfreezableSource_IsWrappedWithoutFreezing()
-    {
-        var bitmap = LockedBitmap();
-
-        var image = new WpfDecodedImage(bitmap);
-
-        Assert.Same(bitmap, image.Source);
-        Assert.False(bitmap.IsFrozen);
-    }
-
-    [Fact]
-    public void WpfDecodedImage_FreezableSource_IsFrozen()
-    {
-        var bitmap = new WriteableBitmap(4, 3, 96, 96, PixelFormats.Bgra32, null);
-
-        _ = new WpfDecodedImage(bitmap);
-
-        Assert.True(bitmap.IsFrozen);
-    }
-
-    // ---- WpfDecodedImage.EstimatedBytes ----
-
-    private static BitmapSource Blank(PixelFormat format, int width, int height)
-    {
-        var stride = (width * format.BitsPerPixel + 7) / 8;
-        BitmapPalette? palette = format == PixelFormats.Indexed8 || format == PixelFormats.BlackWhite
-            ? (format == PixelFormats.BlackWhite ? BitmapPalettes.BlackAndWhite : BitmapPalettes.Gray256)
-            : null;
-        var bitmap = BitmapSource.Create(width, height, 96, 96, format, palette, new byte[stride * height], stride);
-        bitmap.Freeze();
-        return bitmap;
-    }
-
-    [Theory]
-    [InlineData(32, 4)]   // Bgra32
-    [InlineData(24, 4)]   // Bgr24: rounded up to the 4 bytes of the display format
-    [InlineData(8, 4)]    // Gray8
-    [InlineData(1, 4)]    // BlackWhite
-    [InlineData(48, 6)]   // Rgb48
-    [InlineData(64, 8)]   // Rgba64
-    [InlineData(128, 16)] // Prgba128Float
-    public void EstimatedBytes_UsesTheBytesPerPixelOfTheFormatWithAFloorOfFour(int bitsPerPixel, int bytesPerPixel)
-    {
-        var format = bitsPerPixel switch
-        {
-            32 => PixelFormats.Bgra32,
-            24 => PixelFormats.Bgr24,
-            8 => PixelFormats.Gray8,
-            1 => PixelFormats.BlackWhite,
-            48 => PixelFormats.Rgb48,
-            64 => PixelFormats.Rgba64,
-            _ => PixelFormats.Prgba128Float,
-        };
-        var image = new WpfDecodedImage(Blank(format, 5, 3));
-
-        Assert.Equal(5L * 3 * bytesPerPixel, image.EstimatedBytes);
-    }
-
-    // ---- WpfImageAdapter.Materialize on rows that are not byte aligned ----
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(8)]
-    [InlineData(24)]
-    [InlineData(48)]
-    public void Materialize_NonByteAlignedRows_KeepsEveryPixel(int bitsPerPixel)
-    {
-        var format = bitsPerPixel switch
-        {
-            1 => PixelFormats.BlackWhite,
-            8 => PixelFormats.Gray8,
-            24 => PixelFormats.Bgr24,
-            _ => PixelFormats.Rgb48,
-        };
-        const int width = 13, height = 5;
-        var stride = (width * format.BitsPerPixel + 7) / 8;
-        var data = new byte[stride * height];
-        new Random(bitsPerPixel).NextBytes(data);
-        BitmapPalette? palette = format == PixelFormats.BlackWhite ? BitmapPalettes.BlackAndWhite : null;
-        var source = BitmapSource.Create(width, height, 96, 96, format, palette, data, stride);
-
-        var result = WpfImageAdapter.Materialize(source);
-
-        Assert.True(result.IsFrozen);
-        Assert.Equal((width, height, format), (result.PixelWidth, result.PixelHeight, result.Format));
-        var copied = new byte[stride * height];
-        result.CopyPixels(copied, stride, 0);
-        if (format == PixelFormats.BlackWhite)
-        {
-            // Padding bits at the end of each row are not part of the image.
-            for (var y = 0; y < height; y++)
-                for (var x = 0; x < width; x++)
-                    Assert.Equal((data[(y * stride) + (x / 8)] >> (7 - (x % 8))) & 1, (copied[(y * stride) + (x / 8)] >> (7 - (x % 8))) & 1);
-        }
-        else
-        {
-            Assert.Equal(data, copied);
-        }
+        Assert.Equal(expected, new WicDirectDecoder(PixelBufferImageCodec.Instance).ReadInfo(path).Orientation);
     }
 
     // ---- DecodedImageSize.HasKnownOriginal ----
@@ -270,11 +126,11 @@ public sealed class DecodingHelpersMutationTests : IDisposable
     {
         var path = JpegWithThumbnail(orientation: null, thumbColor: Colors.Blue);
 
-        var image = EmbeddedThumbnailReader.TryRead(path, WpfBitmapSourceCodec.Instance);
+        var image = EmbeddedThumbnailReader.TryRead(path, PixelBufferImageCodec.Instance);
 
         Assert.NotNull(image);
-        var bitmap = Assert.IsAssignableFrom<BitmapSource>(image.PlatformImage);
-        // WP-03: premultiplied BGRA from the WIC reader (was straight Bgra32 from WPF); A = 255 so the bytes are the same.
+        var bitmap = image.ToBitmap();
+        // Premultiplied BGRA from the WIC reader.
         Assert.Equal(PixelFormats.Pbgra32, bitmap.Format);
         var px = new byte[4];
         bitmap.CopyPixels(new System.Windows.Int32Rect(8, 4, 1, 1), px, 4, 0);
@@ -289,7 +145,7 @@ public sealed class DecodingHelpersMutationTests : IDisposable
     {
         var path = JpegWithThumbnail(orientation: 6);
 
-        var image = EmbeddedThumbnailReader.TryRead(path, WpfBitmapSourceCodec.Instance);
+        var image = EmbeddedThumbnailReader.TryRead(path, PixelBufferImageCodec.Instance);
 
         Assert.NotNull(image);
         Assert.Equal((8, 16), (image.PixelWidth, image.PixelHeight));
@@ -304,19 +160,19 @@ public sealed class DecodingHelpersMutationTests : IDisposable
         var path = _root.Combine("plain.jpg");
         FixtureGenerator.GenerateGradientJpeg(path, 48, 32);
 
-        Assert.Null(EmbeddedThumbnailReader.TryRead(path, WpfBitmapSourceCodec.Instance));
+        Assert.Null(EmbeddedThumbnailReader.TryRead(path, PixelBufferImageCodec.Instance));
     }
 
     [Fact]
     public void TryRead_MissingFile_IsNull()
     {
-        Assert.Null(EmbeddedThumbnailReader.TryRead(_root.Combine("missing.jpg"), WpfBitmapSourceCodec.Instance));
+        Assert.Null(EmbeddedThumbnailReader.TryRead(_root.Combine("missing.jpg"), PixelBufferImageCodec.Instance));
     }
 
     [Fact]
     public void TryRead_PathOfADirectory_IsNull()
     {
-        Assert.Null(EmbeddedThumbnailReader.TryRead(_root.Dir("a-folder"), WpfBitmapSourceCodec.Instance));
+        Assert.Null(EmbeddedThumbnailReader.TryRead(_root.Dir("a-folder"), PixelBufferImageCodec.Instance));
     }
 
     [Fact]
@@ -326,9 +182,9 @@ public sealed class DecodingHelpersMutationTests : IDisposable
         var text = FixtureGenerator.GenerateTextFile(_root.Combine("text.jpg"));
         var empty = FixtureGenerator.GenerateZeroByteFile(_root.Combine("empty.jpg"));
 
-        Assert.Null(EmbeddedThumbnailReader.TryRead(garbage, WpfBitmapSourceCodec.Instance));
-        Assert.Null(EmbeddedThumbnailReader.TryRead(text, WpfBitmapSourceCodec.Instance));
-        Assert.Null(EmbeddedThumbnailReader.TryRead(empty, WpfBitmapSourceCodec.Instance));
+        Assert.Null(EmbeddedThumbnailReader.TryRead(garbage, PixelBufferImageCodec.Instance));
+        Assert.Null(EmbeddedThumbnailReader.TryRead(text, PixelBufferImageCodec.Instance));
+        Assert.Null(EmbeddedThumbnailReader.TryRead(empty, PixelBufferImageCodec.Instance));
     }
 
     [Fact]
@@ -340,7 +196,7 @@ public sealed class DecodingHelpersMutationTests : IDisposable
         for (var length = 0; length < bytes.Length; length += length < 700 ? 1 : 9)
         {
             File.WriteAllBytes(path, bytes.AsSpan(0, length).ToArray());
-            var result = EmbeddedThumbnailReader.TryRead(path, WpfBitmapSourceCodec.Instance); // null or an image, never an exception
+            var result = EmbeddedThumbnailReader.TryRead(path, PixelBufferImageCodec.Instance); // null or an image, never an exception
             if (length == 0) Assert.Null(result);
         }
     }
@@ -493,14 +349,14 @@ public sealed class DecodingHelpersMutationTests : IDisposable
     }
 
     [Fact]
-    public void Factory_UnregisteredBackend_WarnsThroughTheInjectedLogAndGivesWpf()
+    public void Factory_UnregisteredBackend_WarnsThroughTheInjectedLogAndGivesTheWpfSlot()
     {
         var log = new RecordingLog();
-        var factory = new ImageDecoderFactory([], log, wpfDecoderFactory: () => new WpfBitmapImageDecoder());
+        var factory = new ImageDecoderFactory([(DecoderBackend.WicDirect, () => new WicDirectDecoder(PixelBufferImageCodec.Instance))], log);
 
         var decoder = factory.Create(DecoderBackend.TurboJpeg);
 
-        Assert.IsType<WpfBitmapImageDecoder>(decoder);
+        Assert.IsType<WicDirectDecoder>(decoder); // the persisted Wpf slot is served by WIC Direct
         Assert.Contains(log.Warnings, w => w.Contains("not registered", StringComparison.Ordinal));
     }
 

@@ -7,9 +7,9 @@ namespace PhotoReview.Integration.Tests;
 /// R11 (full-code-review-2026-09-27): <see cref="BenchmarkPresenter.EnumerateImageFiles"/> is the folder-exists check,
 /// the top-level file listing (filtered to supported image types, then capped) that
 /// <see cref="BenchmarkPresenter.RunAsync"/> now runs on a background thread (via <c>Task.Run</c>) instead of
-/// synchronously on the dialog's dispatcher, so a large or slow/NAS folder no longer blocks the window while it
-/// scans. These tests exercise the extracted static logic directly (no WPF window/dispatcher needed) -- same
-/// production method the window calls.
+/// synchronously on the dialog's UI thread, so a large or slow/NAS folder no longer blocks the dialog while it
+/// scans. These tests exercise the extracted static logic directly (no dialog needed) -- same production method
+/// the dialog calls.
 /// </summary>
 public sealed class BenchmarkWindowEnumerateImageFilesTests : IDisposable
 {

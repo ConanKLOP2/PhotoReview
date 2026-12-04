@@ -110,7 +110,7 @@ public sealed class TestFilterDriftTests
     [Fact(DisplayName = "Rule WP-30 / RELEASE-SHELL-ONLY: CI and release.yml publish the shell-only package through tools/publish-release.ps1 and verify it with -Smoke")]
     public void CiAndRelease_PublishTheShellOnlyPackageTheSameWay()
     {
-        const string folder = "src/PhotoReview.App/bin/Release/net10.0-windows/publish";
+        const string folder = "src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish";
         foreach (var workflow in new[] { ".github/workflows/ci.yml", ".github/workflows/release.yml" })
         {
             var text = ReadRepoFile(workflow);
@@ -118,8 +118,6 @@ public sealed class TestFilterDriftTests
             Assert.Contains($"./tools/verify-release.ps1 -Smoke -ReleaseDirectory '{folder}'", text, StringComparison.Ordinal);
             // No workflow may publish a single project directly: only the script knows what the package holds.
             Assert.DoesNotContain("dotnet publish", text, StringComparison.Ordinal);
-            // RELEASE-SHELL-ONLY: the release package never carries the WPF app; -IncludeWpf is for local builds only.
-            Assert.DoesNotContain("-IncludeWpf", text, StringComparison.Ordinal);
         }
 
         var release = ReadRepoFile(".github/workflows/release.yml");
@@ -129,16 +127,16 @@ public sealed class TestFilterDriftTests
 
         var script = ReadRepoFile("tools/publish-release.ps1");
         Assert.Contains(@"src\PhotoReview.Shell.Win32\PhotoReview.Shell.Win32.csproj", script, StringComparison.Ordinal);
-        // The WPF project is published only behind -IncludeWpf: the default project list starts empty and is the shell alone.
-        Assert.Contains("[switch]$IncludeWpf", script, StringComparison.Ordinal);
-        Assert.Contains("if ($IncludeWpf) { $projects += 'src\\PhotoReview.App\\PhotoReview.App.csproj' }", script, StringComparison.Ordinal);
-        // The local gate publishes the same two projects.
+        // WP-37 (ADR 0011): there is no second application and no switch that would add one back.
+        Assert.DoesNotContain("IncludeWpf", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("PhotoReview.App.csproj", script, StringComparison.Ordinal);
+        // The local gate publishes the same project.
         var gate = ReadRepoFile("tools/verify-all.ps1");
         Assert.Contains("PhotoReview.Shell.Win32.csproj", gate, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "Rule WP-30 / RELEASE-SHELL-ONLY: verify-release.ps1 requires the shell and its libraries and forbids the WPF files unless -IncludeWpf")]
-    public void VerifyRelease_ListsTheShellFilesAndForbidsWpf()
+    [Fact(DisplayName = "Rule WP-30 / RELEASE-SHELL-ONLY: verify-release.ps1 requires the shell and its libraries and forbids the files of the removed WPF app")]
+    public void VerifyRelease_ListsTheShellFilesAndForbidsWpfLeftovers()
     {
         var script = ReadRepoFile("tools/verify-release.ps1");
         foreach (var file in new[]
@@ -148,17 +146,17 @@ public sealed class TestFilterDriftTests
         })
             Assert.Contains($"'{file}'", script, StringComparison.Ordinal);
 
-        // The WPF files are listed only inside $wpfFiles, which is required with -IncludeWpf and forbidden without it.
-        Assert.Contains("[switch]$IncludeWpf", script, StringComparison.Ordinal);
-        Assert.Contains("if ($IncludeWpf) { $required += $wpfFiles }", script, StringComparison.Ordinal);
+        // Leftover files of the removed WPF app are listed only inside $wpfFiles, whose presence fails the verification.
+        Assert.DoesNotContain("IncludeWpf", script, StringComparison.Ordinal);
         var wpfStart = script.IndexOf("$wpfFiles = @(", StringComparison.Ordinal);
         Assert.True(wpfStart >= 0, "$wpfFiles list not found in verify-release.ps1");
         var wpfBlock = script[wpfStart..script.IndexOf(')', wpfStart)];
-        foreach (var file in new[] { "PhotoReview.App.exe", "PhotoReview.Imaging.Wpf.dll", "PhotoReview.App.WpfWindows.dll" })
+        foreach (var file in new[] { "PhotoReview.App.exe", "PhotoReview.Imaging.Wpf.dll", "PhotoReview.App.WpfWindows.dll", "PhotoReview.Shell.WpfBridge.dll" })
             Assert.Contains($"'{file}'", wpfBlock, StringComparison.Ordinal);
+        Assert.Contains("if ($wpfPresent.Count -gt 0)", script, StringComparison.Ordinal);
         var requiredStart = script.IndexOf("$required = @(", StringComparison.Ordinal);
         var requiredBlock = script[requiredStart..wpfStart];
-        Assert.DoesNotContain("PhotoReview.App.exe", requiredBlock.Replace("# The legacy WPF app", ""), StringComparison.Ordinal);
+        Assert.DoesNotContain("PhotoReview.App.", requiredBlock.Replace("PhotoReview.App.Shared.dll", "", StringComparison.Ordinal), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "Rule WP-36 / RP-AOT-DEFAULT-01: Native AOT is a separate required CI job, the main executable of the release zip, with the framework-dependent build under fallback/")]

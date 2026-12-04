@@ -35,7 +35,6 @@ public sealed class LayerDependencyTests
             .HaveDependencyOnAny(
                 "PhotoReview.App",
                 "PhotoReview.Imaging.Raw",
-                "PhotoReview.Imaging.Wpf",
                 "PhotoReview.Platform.Windows",
                 "PresentationFramework",
                 "PresentationCore",
@@ -79,7 +78,6 @@ public sealed class LayerDependencyTests
                 "PhotoReview.Platform.Windows",
                 "PhotoReview.Benchmarking",
                 "PhotoReview.Imaging.LibRaw",
-                "PhotoReview.Imaging.Wpf",
                 "PresentationFramework",
                 "PresentationCore",
                 "WindowsBase",
@@ -104,7 +102,6 @@ public sealed class LayerDependencyTests
                 "PhotoReview.Platform.Windows",
                 "PhotoReview.Benchmarking",
                 "PhotoReview.Imaging.Raw",
-                "PhotoReview.Imaging.Wpf",
                 "PresentationFramework",
                 "PresentationCore",
                 "WindowsBase",
@@ -120,9 +117,9 @@ public sealed class LayerDependencyTests
     [Fact(DisplayName = "Reference allow-list check reports a forbidden assembly reference")]
     public void UnexpectedPhotoReviewReferences_AssemblyWithOtherReferences_ReportsThem()
     {
-        // The App assembly references far more than Core: the helper behind rules 9/10 must name them, so adding a
+        // App.Shared references far more than Core: the helper behind rules 9/10 must name them, so adding a
         // forbidden project reference to Imaging.Raw / Imaging.LibRaw makes those rules fail.
-        var unexpected = UnexpectedPhotoReviewReferences(typeof(PhotoReview.App.App).Assembly, "PhotoReview.Core");
+        var unexpected = UnexpectedPhotoReviewReferences(typeof(PhotoReview.App.ViewModels.MainViewModel).Assembly, "PhotoReview.Core");
 
         Assert.Contains("PhotoReview.Imaging", unexpected);
     }
@@ -171,14 +168,14 @@ public sealed class LayerDependencyTests
             $"Platform.Windows has late-bound dependencies: {string.Join(", ", result.FailingTypeNames ?? Enumerable.Empty<string>())}");
     }
 
-    [Fact(DisplayName = "Rule 7: Benchmarking does not depend on App, the WPF bridge or any WPF/WinForms assembly (WP-06)")]
+    [Fact(DisplayName = "Rule 7: Benchmarking does not depend on App or any WPF/WinForms assembly (WP-06)")]
     public void Benchmarking_DoesNotDependOn_App()
     {
         var types = Types.InAssembly(typeof(PhotoReview.Benchmarking.BenchmarkEngine).Assembly);
 
         var result = types
             .ShouldNot()
-            .HaveDependencyOnAny("PhotoReview.App", "PhotoReview.Imaging.Wpf", "System.Windows.Forms", "System.Windows",
+            .HaveDependencyOnAny("PhotoReview.App", "System.Windows.Forms", "System.Windows",
                 "PresentationFramework", "PresentationCore", "WindowsBase")
             .GetResult();
 
@@ -229,38 +226,18 @@ public sealed class LayerDependencyTests
         Assert.DoesNotContain("UseWindowsForms", text, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact(DisplayName = "Rule 12 (L-IMG): the WPF bridge is the only Imaging assembly with UseWPF and references only Core and Imaging")]
-    public void ImagingWpf_IsTheOnlyWpfImagingAssembly_AndDependsOnlyOnCoreAndImaging()
-    {
-        var wpfBridge = typeof(PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec).Assembly;
-
-        Assert.Equal("PhotoReview.Imaging.Wpf", wpfBridge.GetName().Name);
-        Assert.Contains(wpfBridge.GetReferencedAssemblies(), a => a.Name == "PresentationCore");
-        Assert.Empty(UnexpectedPhotoReviewReferences(wpfBridge, "PhotoReview.Core", "PhotoReview.Imaging"));
-        Assert.Contains("UseWPF", File.ReadAllText(Path.Combine(RepoScan.Root, "src/PhotoReview.Imaging.Wpf/PhotoReview.Imaging.Wpf.csproj")));
-    }
-
-    // WP-09 (NO-WPF-EXEC-PLAN L-SHARED): Rule 6 (K-2, "ViewModels do not use the System.Windows namespace") is replaced by a rule per
-    // assembly. The type-level check was both too weak (System.Windows.Input.ICommand is not WPF) and too narrow (only one namespace);
-    // L-SHARED (ShellRulesTests.AppShared_DoesNotReferenceWpfAppOrShell) forbids App.Shared any WPF assembly reference. This rule pins
-    // WHERE the WPF-free layers live, so none of them can drift back into the WPF assembly.
-    [Fact(DisplayName = "Rule 6 -> L-SHARED: ViewModels, Input and the coordinators live in App.Shared; only FullscreenWindowPlacer stays in App")]
+    // WP-09 (NO-WPF-EXEC-PLAN L-SHARED): the UI-framework-free layers live in App.Shared; the shell executable only hosts them.
+    [Fact(DisplayName = "Rule 6 -> L-SHARED: ViewModels, Input, the coordinators and the composition root live in App.Shared, not in the shell exe")]
     [Trait("Category", "Architecture")]
-    public void PureUiLayers_LiveInAppShared_NotInTheWpfAssembly()
+    public void PureUiLayers_LiveInAppShared_NotInTheShellAssembly()
     {
-        var wpfAppTypes = typeof(PhotoReview.App.App).Assembly.GetTypes()
+        var shellTypes = System.Reflection.Assembly.Load("PhotoReview").GetTypes()
             .Where(t => t.Namespace is "PhotoReview.App.ViewModels" or "PhotoReview.App.Input" or "PhotoReview.App.Coordinators"
                 or "PhotoReview.App.Composition")
             .Where(t => !t.Name.StartsWith('<'))
             .Select(t => $"{t.Namespace}.{t.Name}")
-            .Order(StringComparer.Ordinal)
             .ToArray();
-
-        // The only WPF-bound members of those namespaces: the fullscreen placement adapter (Win32 interop over a WPF Window)
-        // and AppHost (the WPF app's composition entry that calls App.ConfigureServices).
-        Assert.Equal(
-            ["PhotoReview.App.Composition.AppHost", "PhotoReview.App.Coordinators.FullscreenWindowPlacer"],
-            wpfAppTypes);
+        Assert.Empty(shellTypes);
 
         var sharedAssembly = typeof(PhotoReview.App.Input.PointD).Assembly;
         Assert.Equal("PhotoReview.App.Shared", sharedAssembly.GetName().Name);

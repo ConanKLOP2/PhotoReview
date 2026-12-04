@@ -1,14 +1,13 @@
 ﻿using PhotoReview.Core.Model;
 using PhotoReview.Imaging.LibRaw;
 using PhotoReview.Imaging.Pixels;
-using PhotoReview.Imaging.Tests.Raw;
 using PhotoReview.TestSupport.Windows;
 
 namespace PhotoReview.Imaging.Tests.Pixels;
 
 /// <summary>
 /// WP-05: the last step of LibRawDecoder (HandOff) and the PixelBuffer-backed BgraBuffer, without native LibRaw.
-/// The native decode body is covered by the Native corpus test at the end of this file.
+/// The native decode body is covered by the Native LibRaw tests under Raw/.
 /// </summary>
 [Collection("GlobalState")]
 [Trait("Category", "HotPath")]
@@ -26,24 +25,23 @@ public sealed class LibRawPixelBufferHandOffTests
     [InlineData(40, 30, 25, 20, 3)]  // bilinear
     [InlineData(90, 60, 30, 20, 3)]  // box average
     [InlineData(64, 48, 16, 12, 1)]  // monochrome sensor
-    public void HandOff_WithCodec_GivesTheSamePixelsAsTheWpfPath(int sw, int sh, int tw, int th, int channels)
+    public void HandOff_WithCodec_GivesTheResampledPixelsAndMetadata(int sw, int sh, int tw, int th, int channels)
     {
-        using var forWpf = Resampled(sw, sh, tw, th, channels);
+        using var forReference = Resampled(sw, sh, tw, th, channels);
+        using var reference = forReference.TakePixels();
         using var forCodec = Resampled(sw, sh, tw, th, channels);
-        var legacy = Assert.IsType<DecodedImage>(new LibRawDecoder(WpfBitmapSourceCodec.Instance).HandOff(forWpf, downscaled: true, sw, sh, () => true));
-        var legacySource = Assert.IsAssignableFrom<System.Windows.Media.Imaging.BitmapSource>(legacy.PlatformImage);
         var stages = new List<string>();
 
         var image = Assert.IsType<DecodedImage>(new LibRawDecoder(PixelBufferImageCodec.Instance, stages.Add).HandOff(forCodec, downscaled: true, sw, sh, () => true));
 
         var buffer = Assert.IsType<PixelBuffer>(image.PlatformImage);
-        PixelAssert.Equal(legacySource, buffer);
+        PixelAssert.Equal(reference, buffer);
         Assert.Equal((tw, th), (image.PixelWidth, image.PixelHeight));
         Assert.Equal((sw, sh), (image.OriginalWidth, image.OriginalHeight));
         Assert.Equal(DecoderBackend.LibRaw, image.ActualBackend);
         Assert.True(image.Downscaled);
         Assert.Equal(1, image.Orientation);
-        Assert.Equal(legacy.EstimatedBytes, image.EstimatedBytes);
+        Assert.Equal((long)tw * th * 4, image.EstimatedBytes);
         Assert.Equal(["source-released", "bitmap-created"], stages);
         buffer.Dispose();
     }
@@ -87,7 +85,7 @@ public sealed class LibRawPixelBufferHandOffTests
         var stages = new List<string>();
         using var staging = Resampled(4, 4, 4, 4, 3);
 
-        _ = new LibRawDecoder(WpfBitmapSourceCodec.Instance, stages.Add).HandOff(staging, false, 4, 4, () => false);
+        _ = new LibRawDecoder(PixelBufferImageCodec.Instance, stages.Add).HandOff(staging, false, 4, 4, () => false);
 
         Assert.Equal(["source-held", "bitmap-created"], stages);
     }
@@ -152,32 +150,5 @@ public sealed class LibRawPixelBufferHandOffTests
         public string Name => "throwing";
         public object FromPixels(PixelBuffer pixels) => throw new InvalidOperationException("codec failed");
         public PixelLease ToPixels(object platformImage) => throw new NotSupportedException();
-    }
-}
-
-/// <summary>Real LibRaw decode through both paths on a corpus sample (skipped, like the other corpus tests, when it is absent).</summary>
-[Collection(LibRawNativeDecodeGate.Name)]
-[Trait("Category", "Native")]
-public sealed class LibRawPixelBufferNativeParityTests
-{
-    private const string SampleName = "Canon - EOS 350D - RAW (3_2).CR2";
-
-    [Theory]
-    [InlineData(0, 0)]
-    [InlineData(320, 240)]
-    public void Decode_CodecPath_EqualsWpfPath_ByteForByte(int boxWidth, int boxHeight)
-    {
-        if (RawCorpus.TryGetFile(SampleName) is not { } path) return;
-        var box = boxWidth == 0 ? DecodeBox.Unbounded : new DecodeBox(boxWidth, boxHeight);
-        var request = new DecodeRequest(path, box);
-
-        var expected = Assert.IsType<WpfDecodedImage>(new LibRawDecoder(WpfBitmapSourceCodec.Instance).Decode(request));
-        var actual = Assert.IsType<DecodedImage>(new LibRawDecoder(PixelBufferImageCodec.Instance).Decode(request));
-
-        var buffer = Assert.IsType<PixelBuffer>(actual.PlatformImage);
-        PixelAssert.Equal(expected.Source, buffer);
-        Assert.Equal((expected.OriginalWidth, expected.OriginalHeight), (actual.OriginalWidth, actual.OriginalHeight));
-        Assert.Equal(expected.Downscaled, actual.Downscaled);
-        buffer.Dispose();
     }
 }

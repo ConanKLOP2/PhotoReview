@@ -1,5 +1,4 @@
 using PhotoReview.App.Presenters;
-using System.Windows.Media;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
 
@@ -13,8 +12,6 @@ namespace PhotoReview.App.Tests;
 public sealed class RecoveryPresenterCoverageTests
 {
     private static readonly DateTime Stamp = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-
-    private static Color ColorOf(Brush brush) => ((SolidColorBrush)brush).Color;
 
     private static RecoveryPathCheck PathCheck(RecoveryPathStatus status, long? size = 1, DateTime? writeUtc = null) =>
         new(@"C:\a.jpg", status, size, writeUtc ?? Stamp, true);
@@ -31,7 +28,7 @@ public sealed class RecoveryPresenterCoverageTests
     {
         var view = RecoveryPresentation.PathView("Source", PathCheck(status), Entry(), folderMissingNote: false);
 
-        Assert.Equal(Color.FromRgb(r, g, b), ColorOf(RecoveryBrushes.For(view.StatusTone)));
+        Assert.Equal((r, g, b), RecoveryPresentation.Rgb(view.StatusTone));
         Assert.Equal(Tr.RecoveryDetailStatus(RecoveryPresentation.PathStatusText(status)), view.StatusText);
         Assert.Equal("Source", view.Title);
         Assert.Equal(@"C:\a.jpg", view.Path);
@@ -71,10 +68,9 @@ public sealed class RecoveryPresenterCoverageTests
     }
 
     [Fact]
-    public void NeutralBrush_IsTheFrozenGrayUsedForUncoloredStates()
+    public void NeutralTone_IsTheGrayUsedForUncoloredStates()
     {
-        Assert.Equal(Color.FromRgb(0xB0, 0xB0, 0xB0), ColorOf(RecoveryBrushes.NeutralBrush));
-        Assert.True(RecoveryBrushes.NeutralBrush.IsFrozen);
+        Assert.Equal(((byte)0xB0, (byte)0xB0, (byte)0xB0), RecoveryPresentation.Rgb(RecoveryTone.Neutral));
     }
 
     [Theory]

@@ -2,8 +2,10 @@ using PhotoReview.Benchmark.Cli;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using System.Windows.Media.Imaging;
 using PhotoReview.Core.Catalog;
+using PhotoReview.Imaging.Caching;
+using PhotoReview.Imaging.Decoding.Wic;
+using PhotoReview.Imaging.Pixels;
 
 /// <summary>
 /// D05: <c>--io-decode-split &lt;folder&gt; &lt;outDir&gt; [widths] [max]</c> splits a preview
@@ -11,12 +13,10 @@ using PhotoReview.Core.Catalog;
 /// decode time") and H9 ("reading the PNG disk cache back is slower than re-decoding the JPEG
 /// source") can be checked with real numbers instead of a single fused decode measurement.
 ///
-/// For every supported file (up to <paramref name="max"/>, ordered by name like
-/// <see cref="LocalImageBenchmark"/>) this measures, three times each (run 1 = cold, P50 of runs 2-3
+/// For every supported file (up to <paramref name="max"/>, ordered by name) this measures, three times each (run 1 = cold, P50 of runs 2-3
 /// = warm): a full sequential read into RAM, a decode from that in-memory copy at each width, a
-/// decode straight from the file via a real <see cref="PhotoReview.Imaging.Wpf.WpfBitmapImageDecoder"/> instance at each
-/// width, a header-only <see cref="BitmapDecoder"/> read (DelayCreation, mirrors
-/// <c>GetOriginalDimensionsAsync</c>), and a PNG encode/decode round trip at width 2560 that stands
+/// decode straight from the file via a real <see cref="WicDirectDecoder"/> instance at each
+/// width, a header-only <see cref="WicDirectDecoder.ReadInfo"/> (opens the file, like the app), and a PNG encode/decode round trip at width 2560 that stands
 /// in for the on-disk preview cache. Nothing here mutates <see cref="DiagOptions"/> or reads
 /// PHOTOREVIEW_DIAG_* -- it exercises the always-on decode path directly, on a single thread, so the
 /// numbers are not skewed by preload contention or the diagnostics listener.
@@ -119,7 +119,7 @@ internal static class IoDecodeSplit
     private static FileResult MeasureFile(int index, string path, int[] widths, StringBuilder rawCsv)
     {
         var result = new FileResult { Index = index, SourceBytes = SafeLength(path) };
-        var imageDecoder = new PhotoReview.Imaging.Wpf.WpfBitmapImageDecoder();
+        var imageDecoder = new WicDirectDecoder(PixelBufferImageCodec.Instance);
 
         var readRuns = new double[3];
         byte[] bytes = [];
@@ -137,15 +137,10 @@ internal static class IoDecodeSplit
         for (var run = 0; run < 3; run++)
         {
             var sw = Stopwatch.StartNew();
-            using (var stream = new MemoryStream(bytes, writable: false))
-            {
-                // Same options GetOriginalDimensionsAsync uses: DelayCreation avoids decoding pixels
-                // just to read the header.
-                var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-                var frame = decoder.Frames[0];
-                result.OriginalWidth = frame.PixelWidth;
-                result.OriginalHeight = frame.PixelHeight;
-            }
+            // Header only: no pixels are decoded.
+            var info = imageDecoder.ReadInfo(path);
+            result.OriginalWidth = info.PixelWidth;
+            result.OriginalHeight = info.PixelHeight;
             sw.Stop();
             headerRuns[run] = sw.Elapsed.TotalMilliseconds;
             AppendRaw(rawCsv, index, "headerOnly", 0, run, headerRuns[run], 0);
@@ -155,13 +150,13 @@ internal static class IoDecodeSplit
         foreach (var width in widths)
         {
             result.DecodeFromMem[width] = TimeThree(rawCsv, index, "decodeFromMem", width,
-                () => DecodeFromMemory(bytes, width));
+                () => DecodeFromMemory(imageDecoder, path, bytes, width));
             result.DecodeFromFile[width] = TimeThree(rawCsv, index, "decodeFromFile", width,
                 () => imageDecoder.Decode(new DecodeRequest(path, width)));
         }
         result.Decode2560Mem = result.DecodeFromMem.TryGetValue(PngCompareWidth, out var existing)
             ? existing
-            : TimeThree(rawCsv, index, "decodeFromMem", PngCompareWidth, () => DecodeFromMemory(bytes, PngCompareWidth));
+            : TimeThree(rawCsv, index, "decodeFromMem", PngCompareWidth, () => DecodeFromMemory(imageDecoder, path, bytes, PngCompareWidth));
 
         var pngEncodeRuns = new double[3];
         var pngDecodeRuns = new double[3];
@@ -173,13 +168,13 @@ internal static class IoDecodeSplit
             {
                 // Decode is untimed here (already measured above via Decode2560Mem/DecodeFromMem);
                 // only encode and the disk-cache-simulating decode below are timed.
-                var previewBitmap = DecodeFromMemory(bytes, PngCompareWidth);
-                var swEncode = Stopwatch.StartNew();
-                var encoder = new PngBitmapEncoder();
-                encoder.Frames.Add(BitmapFrame.Create(previewBitmap));
+                var preview = DecodeFromMemory(imageDecoder, path, bytes, PngCompareWidth);
+                Stopwatch swEncode;
+                using (var pixels = (PixelBuffer)preview.PlatformImage)
                 using (var pngStream = new MemoryStream())
                 {
-                    encoder.Save(pngStream);
+                    swEncode = Stopwatch.StartNew();
+                    WicImageEncoder.EncodePng(pixels, pngStream);
                     swEncode.Stop();
                     pngBytes = pngStream.Length;
                     File.WriteAllBytes(tempPngPath, pngStream.ToArray());
@@ -188,8 +183,9 @@ internal static class IoDecodeSplit
                 AppendRaw(rawCsv, index, "pngEncode", PngCompareWidth, run, pngEncodeRuns[run], pngBytes);
 
                 var swDecode = Stopwatch.StartNew();
-                imageDecoder.Decode(new DecodeRequest(tempPngPath, 0));
+                var fromDisk = imageDecoder.Decode(new DecodeRequest(tempPngPath, 0));
                 swDecode.Stop();
+                Release(fromDisk);
                 pngDecodeRuns[run] = swDecode.Elapsed.TotalMilliseconds;
                 AppendRaw(rawCsv, index, "pngDecode", PngCompareWidth, run, pngDecodeRuns[run], pngBytes);
             }
@@ -204,14 +200,15 @@ internal static class IoDecodeSplit
         return result;
     }
 
-    private static Measurement TimeThree(StringBuilder rawCsv, int index, string metric, int width, Action action)
+    private static Measurement TimeThree(StringBuilder rawCsv, int index, string metric, int width, Func<IDecodedImage> decode)
     {
         var runs = new double[3];
         for (var run = 0; run < 3; run++)
         {
             var sw = Stopwatch.StartNew();
-            action();
+            var image = decode();
             sw.Stop();
+            Release(image);
             runs[run] = sw.Elapsed.TotalMilliseconds;
             AppendRaw(rawCsv, index, metric, width, run, runs[run], 0);
         }
@@ -230,15 +227,11 @@ internal static class IoDecodeSplit
         return buffer;
     }
 
-    private static BitmapImage DecodeFromMemory(byte[] bytes, int targetWidth)
-    {
-        using var stream = new MemoryStream(bytes, writable: false);
-        var bitmap = new BitmapImage();
-        bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        if (targetWidth > 0) bitmap.DecodePixelWidth = targetWidth;
-        bitmap.StreamSource = stream; bitmap.EndInit(); bitmap.Freeze();
-        return bitmap;
-    }
+    // Stored (not EXIF-rotated) orientation, from the in-memory copy: the file is not read again.
+    private static IDecodedImage DecodeFromMemory(WicDirectDecoder decoder, string path, byte[] bytes, int targetWidth) =>
+        decoder.Decode(new DecodeRequest(path, targetWidth, ApplyOrientation: false, Bytes: bytes));
+
+    private static void Release(IDecodedImage image) => (image.PlatformImage as IDisposable)?.Dispose();
 
     private static long SafeLength(string path)
     {

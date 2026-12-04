@@ -1,9 +1,8 @@
 namespace PhotoReview.Imaging.Tests.Fixtures;
 
 /// <summary>
-/// A JPEG that is well-framed (valid SOI/EOI, right dimensions) but carries a damaged EXIF (APP1) segment. WPF decodes such a
-/// file's pixels fine but fails in BitmapDecoder/EndInit with <see cref="ArgumentException"/> -- an exception type that the
-/// disk-cache read paths must treat as "corrupt entry" just like <see cref="System.IO.FileFormatException"/>.
+/// A JPEG that is well-framed (valid SOI/EOI, right dimensions) but carries a damaged EXIF (APP1) segment. The pixels are
+/// intact, so a disk-cache read that does not parse the metadata (the WIC reader) serves the entry.
 /// </summary>
 internal static class DamagedJpegFixture
 {

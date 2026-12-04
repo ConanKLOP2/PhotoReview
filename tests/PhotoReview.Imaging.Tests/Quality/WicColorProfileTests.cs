@@ -40,7 +40,7 @@ public sealed class WicColorProfileTests : IDisposable
     {
         var path = FixtureGenerator.GenerateJpegWithIcc(
             Path.Combine(_tempDir, $"p3-{targetWidth}.jpg"), 128, 96);
-        var decoder = new WicDirectDecoder(WpfBitmapSourceCodec.Instance);
+        var decoder = new WicDirectDecoder(PixelBufferImageCodec.Instance);
 
         foreach (var request in new[]
                  {
@@ -49,7 +49,7 @@ public sealed class WicColorProfileTests : IDisposable
                  })
         {
             var decoded = decoder.Decode(request);
-            var bitmap = Assert.IsAssignableFrom<BitmapSource>(decoded.PlatformImage);
+            var bitmap = decoded.ToBitmap();
             Assert.Equal(DecoderBackend.WicDirect, decoded.ActualBackend);
             Assert.Equal(expectedWidth, decoded.PixelWidth);
             Assert.Equal(expectedHeight, decoded.PixelHeight);
@@ -67,8 +67,8 @@ public sealed class WicColorProfileTests : IDisposable
         var path = FixtureGenerator.GenerateJpegWithIcc(
             Path.Combine(_tempDir, "p3-color.jpg"), 128, 96);
 
-        var wic = new WicDirectDecoder(WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest(path, 0));
-        var wpf = new WpfBitmapImageDecoder().Decode(new DecodeRequest(path, 0));
+        var wic = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(path, 0));
+        var wpf = WpfReference.Decode(new DecodeRequest(path, 0)).Bitmap;
         var untransformed = DecodeIgnoringColorProfile(path);
 
         double meanVsWpf = MeanAbsRgbDiff(ImageCompare.ToBgra32(wic), ImageCompare.ToBgra32(wpf));
@@ -89,7 +89,7 @@ public sealed class WicColorProfileTests : IDisposable
         var path = FixtureGenerator.GenerateJpegWithIcc(
             Path.Combine(_tempDir, $"nofallback-{targetWidth}.jpg"), 128, 96);
         var metrics = new ReviewMetrics();
-        var decoder = new ImageDecoderFactory([(DecoderBackend.WicDirect, () => new WicDirectDecoder(WpfBitmapSourceCodec.Instance))], metrics: metrics, wpfDecoderFactory: () => new WpfBitmapImageDecoder()).Create(DecoderBackend.WicDirect);
+        var decoder = new ImageDecoderFactory([(DecoderBackend.WicDirect, () => new WicDirectDecoder(PixelBufferImageCodec.Instance))], metrics: metrics, wpfDecoderFactory: () => new WicDirectDecoder(PixelBufferImageCodec.Instance)).Create(DecoderBackend.WicDirect);
         Assert.IsType<FallbackImageDecoder>(decoder);
 
         var decoded = decoder.Decode(new DecodeRequest(path, targetWidth));
@@ -106,10 +106,10 @@ public sealed class WicColorProfileTests : IDisposable
     {
         var path = FixtureGenerator.GeneratePngWithIcc(
             Path.Combine(_tempDir, "p3-alpha.png"), 32, 24);
-        var decoder = new ImageDecoderFactory([(DecoderBackend.WicDirect, () => new WicDirectDecoder(WpfBitmapSourceCodec.Instance))], wpfDecoderFactory: () => new WpfBitmapImageDecoder()).Create(DecoderBackend.WicDirect);
+        var decoder = new ImageDecoderFactory([(DecoderBackend.WicDirect, () => new WicDirectDecoder(PixelBufferImageCodec.Instance))], wpfDecoderFactory: () => new WicDirectDecoder(PixelBufferImageCodec.Instance)).Create(DecoderBackend.WicDirect);
 
         var decoded = decoder.Decode(new DecodeRequest(path, 0));
-        var bitmap = Assert.IsAssignableFrom<BitmapSource>(decoded.PlatformImage);
+        var bitmap = decoded.ToBitmap();
 
         Assert.Equal(DecoderBackend.WicDirect, decoded.ActualBackend);
         Assert.Equal(PixelFormats.Pbgra32, bitmap.Format);

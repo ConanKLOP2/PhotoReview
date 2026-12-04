@@ -1,16 +1,16 @@
-﻿using System.IO;
-using Microsoft.Extensions.DependencyInjection;
+using System.IO;
 using PhotoReview.App.Services;
 using PhotoReview.App.ViewModels;
 using PhotoReview.App.Composition;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Model;
+using PhotoReview.Imaging.Decoding.Wic;
 
 namespace PhotoReview.App.Tests;
 
 /// <summary>
-/// Stryker gap pins that need to observe the app log (what is and is not logged), the decoder provider list and the
-/// dialog service's early exits. All of them share the process-wide <see cref="AppLog.Instance"/>, hence GlobalState.
+/// Stryker gap pins that need to observe the app log (what is and is not logged) and the decoder provider list.
+/// All of them share the process-wide <see cref="AppLog.Instance"/>, hence GlobalState.
 /// </summary>
 [Trait("Category", "HotPath")]
 [Collection("GlobalState")]
@@ -61,7 +61,7 @@ public sealed class AppLogAndServiceGapTests
     private static List<(DecoderBackend Backend, Func<IImageDecoder> Factory)> CreateProviders(
         DecoderProviders.TurboJpegProbe turboJpeg, DecoderProviders.LibRawProbe libRaw, Func<bool>? libRawNeeded,
         List<(string Message, Exception Error)> forced, List<string> info) =>
-        DecoderProviders.Create(null!, WpfBitmapSourceCodec.Instance, () => new WpfBitmapImageDecoder(PhysicalSourceReader.Instance),
+        DecoderProviders.Create(null!, PixelBufferImageCodec.Instance, () => new WicDirectDecoder(PixelBufferImageCodec.Instance, PhysicalSourceReader.Instance),
             libRawNeeded, libRaw, turboJpeg,
             (message, error) => forced.Add((message, error)), info.Add);
 
@@ -123,23 +123,5 @@ public sealed class AppLogAndServiceGapTests
 
         var entry = Assert.Single(forced, f => f.Message.Contains("LibRaw", StringComparison.Ordinal));
         Assert.Equal("LibRaw probe failed.", entry.Error.Message);
-    }
-
-    // ---- WpfDialogService: windows that need an absent service are not opened ----
-
-    [Fact]
-    public void ShowRecovery_WithoutAnOperationJournalService_DoesNothing()
-    {
-        using var services = new ServiceCollection().BuildServiceProvider();
-
-        Assert.Null(Record.Exception(() => new WpfDialogService(services).ShowRecovery()));
-    }
-
-    [Fact]
-    public void ShowSettings_WithoutASettingsStoreService_ReportsNoChange()
-    {
-        using var services = new ServiceCollection().BuildServiceProvider();
-
-        Assert.False(new WpfDialogService(services).ShowSettings());
     }
 }

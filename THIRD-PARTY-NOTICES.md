@@ -64,7 +64,7 @@ POSSIBILITY OF SUCH DAMAGE.
 - **Project URL:** https://www.libraw.org
 - **Version:** 0.22.2 (official Windows x64 release), shipped unmodified as `libraw.dll` and loaded dynamically at runtime.
 - **License:** GNU Lesser General Public License v2.1 **or** Common Development and Distribution License v1.0 (dual license, at the recipient's choice). Full texts ship as `LibRaw-LICENSE.LGPL` and `LibRaw-LICENSE.CDDL` (sources: `native/libraw/LICENSE.LGPL`, `native/libraw/LICENSE.CDDL`).
-- **Source availability:** the official LibRaw 0.22.2 package, including the complete source code and build files, ships next to the binary as `LibRaw-SOURCE.zip` (SHA-256 pinned in `native/libraw.package.sha256`). A compatible modified `libraw.dll` placed beside `PhotoReview.App.exe` is loaded in place of the bundled one.
+- **Source availability:** the official LibRaw 0.22.2 package, including the complete source code and build files, ships next to the binary as `LibRaw-SOURCE.zip` (SHA-256 pinned in `native/libraw.package.sha256`). A compatible modified `libraw.dll` placed beside `PhotoReview.exe` is loaded in place of the bundled one.
 - **Use:** full-resolution RAW demosaic (zoom decode) and embedded-thumbnail extraction.
 - **Notice file:** `LibRaw-NOTICE.txt` (source: `native/libraw/NOTICE.txt`).
 

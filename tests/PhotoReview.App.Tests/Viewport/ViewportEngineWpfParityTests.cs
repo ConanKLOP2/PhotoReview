@@ -1,9 +1,8 @@
-using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using PhotoReview.App.Converters;
 using PhotoReview.App.ViewModels;
 using PhotoReview.App.Viewport;
 using Xunit.Abstractions;
@@ -11,13 +10,12 @@ using Xunit.Abstractions;
 namespace PhotoReview.App.Tests.Viewport;
 
 /// <summary>
-/// WP-16: <see cref="ViewportLayoutEngine"/> so với layout WPF THẬT của cặp <c>ImageScroll</c>/<c>MainImage</c> - cùng
-/// <c>Themes/DarkScrollBars.xaml</c> (thanh cuộn 10 DIP, lưới 2x2), cùng <see cref="ViewerStretchModeConverter"/>, cùng các
-/// thuộc tính mà MainWindow.xaml bind từ <see cref="ViewerState"/> (Stretch, MaxWidth/MaxHeight, Width/Height, Source). Mỗi ca
-/// dựng một ScrollViewer tách rời trên luồng STA (không cửa sổ, không desktop), Measure/Arrange ở kích thước client rồi đọc
-/// ViewportWidth/Height, ExtentWidth/Height, ComputedScrollBarVisibility, ScrollableWidth/Height, TranslatePoint và
-/// ActualWidth/Height của ảnh - đúng các trường của <see cref="ViewportLayout"/>. Đây là đối chứng tại chỗ trong khi chờ golden
-/// G-VIEW (WP-10, ghi từ MainWindow thật); nó không thay golden.
+/// WP-16: <see cref="ViewportLayoutEngine"/> so với layout THẬT của WPF làm đối chứng (oracle): một ScrollViewer(Auto/Auto,
+/// Stretch) chứa Image, thanh cuộn 10 DIP (lưới 2x2) khai trong style của test, ảnh được gắn các thuộc tính lấy từ
+/// <see cref="ViewerState"/> (Stretch, MaxWidth/MaxHeight, Width/Height, Source). Mỗi ca dựng một ScrollViewer tách rời trên
+/// luồng STA (không cửa sổ, không desktop), Measure/Arrange ở kích thước client rồi đọc ViewportWidth/Height,
+/// ExtentWidth/Height, ComputedScrollBarVisibility, ScrollableWidth/Height, TranslatePoint và ActualWidth/Height của ảnh -
+/// đúng các trường của <see cref="ViewportLayout"/>. Nó không thay golden G-VIEW (WP-10).
 /// Lưới: 7 client x 4 DPI x 5 ảnh x (Fit, FitWidth, FitHeight, 16 mức zoom 25..400 %) + ca biên của thanh cuộn thứ hai
 /// + bitmap DPI khác 96 (C-07 mục 10). Sai số chấp nhận 0,5 DIP (C-08); thực đo được in ra.
 /// </summary>
@@ -25,7 +23,7 @@ namespace PhotoReview.App.Tests.Viewport;
 public sealed class ViewportEngineWpfParityTests(ITestOutputHelper output)
 {
     private const double Tolerance = 0.5;
-    private const double ScrollBarThickness = 10; // Themes/DarkScrollBars.xaml: ScrollBar Width/Height = 10
+    private const double ScrollBarThickness = 10; // see ScrollBarResources
 
     private static readonly (double W, double H)[] Clients =
         [(800, 600), (1280, 720), (1920, 1080), (1366, 728), (3840, 2160), (300, 200), (15, 15)];
@@ -84,7 +82,7 @@ public sealed class ViewportEngineWpfParityTests(ITestOutputHelper output)
     {
         StaUi.Run(() =>
         {
-            var resources = LoadTheme();
+            var resources = ScrollBarResources();
             foreach (var input in new[]
             {
                 Input(1000, 600, ViewerStretchMode.None, 3000, 2000, double.PositiveInfinity, double.PositiveInfinity, 3000, 2000),
@@ -113,7 +111,7 @@ public sealed class ViewportEngineWpfParityTests(ITestOutputHelper output)
         // ScrollContentPresenter giữ offset được yêu cầu và chỉ kẹp offset hiệu lực: ViewportState mô hình hoá điều này.
         StaUi.Run(() =>
         {
-            var resources = LoadTheme();
+            var resources = ScrollBarResources();
             var content = Input(1000, 600, ViewerStretchMode.None, 3000, 2000, double.PositiveInfinity, double.PositiveInfinity, 3000, 2000);
             var (scroll, root) = Layout(resources, content, 96);
             var state = new ViewportState();
@@ -143,13 +141,16 @@ public sealed class ViewportEngineWpfParityTests(ITestOutputHelper output)
 
     private static readonly double[] ShrinkThenRegrow = [1500.0, 1000.0];
 
+    // The full grid lays out several thousand real WPF trees: on a fully loaded machine that alone can pass StaUi's default bound.
+    private static readonly TimeSpan GridHangBound = TimeSpan.FromSeconds(110);
+
     private static (string Name, double Deviation) RunAll(IReadOnlyList<Case> cases)
     {
         var failures = new List<string>();
         (string Name, double Deviation) worst = ("-", 0);
         StaUi.Run(() =>
         {
-            var resources = LoadTheme();
+            var resources = ScrollBarResources();
             foreach (var c in cases)
             {
                 var (scroll, _) = Layout(resources, c.Input, c.BitmapDpi);
@@ -160,7 +161,7 @@ public sealed class ViewportEngineWpfParityTests(ITestOutputHelper output)
                 if (deviation > Tolerance || wpf.HorizontalBarVisible != engine.HorizontalBarVisible || wpf.VerticalBarVisible != engine.VerticalBarVisible)
                     failures.Add($"{c.Name}: WPF {wpf} / engine {engine}");
             }
-        });
+        }, GridHangBound);
         Assert.True(failures.Count == 0, $"{failures.Count}/{cases.Count} ca lệch:\n" + string.Join("\n", failures.Take(25)));
         return worst;
     }
@@ -189,7 +190,7 @@ public sealed class ViewportEngineWpfParityTests(ITestOutputHelper output)
                 }
     }
 
-    /// <summary>Input dựng từ <see cref="ViewerState"/> thật, như MainWindow bind (bitmap = bản preview 1/4 cạnh, 96 DPI).</summary>
+    /// <summary>Input dựng từ <see cref="ViewerState"/> thật (bitmap = bản preview 1/4 cạnh, 96 DPI).</summary>
     private static Case FromViewer(string name, double cw, double ch, double dpi, int iw, int ih, Mode mode, double zoom)
     {
         var viewer = new ViewerState { DpiScale = dpi };
@@ -237,14 +238,14 @@ public sealed class ViewportEngineWpfParityTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// MainWindow.xaml: Border > ScrollViewer(Auto/Auto, Stretch) > Image. Bitmap có kích thước DIP = input.BitmapWidth/Height
+    /// Border > ScrollViewer(Auto/Auto, Stretch) > Image. Bitmap có kích thước DIP = input.BitmapWidth/Height
     /// ở <paramref name="bitmapDpi"/> (pixel = DIP x DPI / 96, làm tròn - ca grid chọn số chia hết).
     /// </summary>
     private static (ScrollViewer Scroll, Border Root) Layout(ResourceDictionary theme, ViewportInput input, double bitmapDpi)
     {
         var image = new Image
         {
-            Stretch = (Stretch)new ViewerStretchModeConverter().Convert(input.Stretch, typeof(Stretch), null!, System.Globalization.CultureInfo.InvariantCulture),
+            Stretch = input.Stretch == ViewerStretchMode.Uniform ? Stretch.Uniform : Stretch.Fill,
             MaxWidth = input.MaxImageWidth,
             MaxHeight = input.MaxImageHeight,
             Width = input.ImageWidth,
@@ -276,53 +277,22 @@ public sealed class ViewportEngineWpfParityTests(ITestOutputHelper output)
         return (scroll, root);
     }
 
-    // ---- nạp Themes/DarkScrollBars.xaml thật (cùng cách DarkScrollBarRenderingTests) ----
-
-    private static ResourceDictionary LoadTheme()
+    /// <summary>The viewer's scroll bar metrics: both bars are 10 DIP thick; everything else is the default WPF template.</summary>
+    private static ResourceDictionary ScrollBarResources()
     {
-        if (Application.Current is null)
+        var style = new Style(typeof(ScrollBar));
+        foreach (var (orientation, size, minimum) in new[]
         {
-            try
-            {
-                _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            }
-            catch (InvalidOperationException)
-            {
-                // Một test khác vừa tạo Application trước: dùng chung là đủ (xem DarkScrollBarRenderingTests).
-            }
-        }
-        RedirectPackUriResourceAssembly();
-        return new ResourceDictionary { Source = new Uri("/PhotoReview.App.WpfWindows;component/Themes/DarkScrollBars.xaml", UriKind.Relative) };
-    }
-
-    /// <summary>Bản sao của DarkScrollBarRenderingTests.RedirectPackUriResourceAssembly (private ở đó; xem lý do trong file ấy).</summary>
-    private static void RedirectPackUriResourceAssembly()
-    {
-        var app = typeof(MainWindow).Assembly;
-        try
+            (Orientation.Vertical, FrameworkElement.WidthProperty, FrameworkElement.MinWidthProperty),
+            (Orientation.Horizontal, FrameworkElement.HeightProperty, FrameworkElement.MinHeightProperty),
+        })
         {
-            Application.ResourceAssembly = app;
-            return;
-        }
-        catch (InvalidOperationException)
-        {
-            // Đã bị chốt bởi test trước trên luồng khác: ép qua reflection bên dưới.
+            var trigger = new Trigger { Property = ScrollBar.OrientationProperty, Value = orientation };
+            trigger.Setters.Add(new Setter(size, ScrollBarThickness));
+            trigger.Setters.Add(new Setter(minimum, ScrollBarThickness));
+            style.Triggers.Add(trigger);
         }
 
-        const BindingFlags AnyStatic = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
-        typeof(Application).GetField("_resourceAssembly", AnyStatic)?.SetValue(null, app);
-        var baseUriHelper = AppDomain.CurrentDomain.GetAssemblies()
-            .Select(a => a.GetType("MS.Internal.BaseUriHelper", throwOnError: false))
-            .FirstOrDefault(t => t is not null);
-        if (baseUriHelper is not null)
-        {
-            var property = baseUriHelper.GetProperty("ResourceAssembly", AnyStatic);
-            if (property?.SetMethod is not null) property.SetValue(null, app);
-            else baseUriHelper.GetField("_resourceAssembly", AnyStatic)?.SetValue(null, app);
-        }
-        AppDomain.CurrentDomain.GetAssemblies()
-            .Select(a => a.GetType("MS.Internal.AppModel.ResourceContainer", throwOnError: false))
-            .FirstOrDefault(t => t is not null)
-            ?.GetField("_resourceManagerWrapper", AnyStatic)?.SetValue(null, null);
+        return new ResourceDictionary { { typeof(ScrollBar), style } };
     }
 }

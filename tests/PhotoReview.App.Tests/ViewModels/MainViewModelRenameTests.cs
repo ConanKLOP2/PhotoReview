@@ -42,7 +42,7 @@ public sealed class MainViewModelRenameTests : IDisposable
         _sessionStore = new SessionStore(appPaths, _fileSystem);
         _settingsStore = new SettingsStore(appPaths, _fileSystem, new NullLog());
         _settingsStore.Save(_settings);
-        _thumbnailCache = new ThumbnailCache(WpfBitmapSourceCodec.Instance,
+        _thumbnailCache = new ThumbnailCache(PixelBufferImageCodec.Instance,
             diskDirectory: Path.Combine(_tempDir, "thumbs"), maxRamBytes: 16 * 1024 * 1024);
     }
 
@@ -69,7 +69,7 @@ public sealed class MainViewModelRenameTests : IDisposable
         var compare = new CompareViewModel();
         var hashService = new FileHashService();
         var previewService = new PreviewImageService(
-            metrics, () => false, () => new DecodeBox(1920, 1080), WpfBitmapSourceCodec.Instance,
+            metrics, () => false, () => new DecodeBox(1920, 1080), PixelBufferImageCodec.Instance,
             capacityBytes: 512L * 1024 * 1024, disableDiskCacheOverride: true,
             decoder: _decoder, currentBackend: () => DecoderBackend.Wpf);
         _services.Add(previewService);
@@ -101,8 +101,7 @@ public sealed class MainViewModelRenameTests : IDisposable
     private async Task<SessionState> LoadSettledSessionAsync(string folder)
     {
         var writer = _writers[0];
-        await writer.FlushAsync();
-        await writer.WhenIdleAsync();
+        await writer.SettleAsync();
         return _sessionStore.Load(folder);
     }
 

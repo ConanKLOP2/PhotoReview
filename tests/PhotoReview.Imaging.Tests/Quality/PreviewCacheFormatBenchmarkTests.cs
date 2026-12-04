@@ -11,7 +11,7 @@ namespace PhotoReview.Imaging.Tests.Quality;
 /// perf(cache) format decision: measures JPEG (q=92/95, 4:4:4) vs. raw Bgr32 for the preview
 /// disk-cache payload on a synthetic "photo-like" 2190x1460 image (a downscaled decode of a
 /// synthetic ~24 MP gradient+noise JPEG, matching the real pipeline: encode a large source once,
-/// then decode-with-downscale like <c>WpfBitmapImageDecoder</c> does for a real photo).
+/// then decode-with-downscale as the product decoder does for a real photo).
 /// Manual only (excluded by the "Category!=Manual" test gate filter): prints a table to the
 /// console; run with
 /// `dotnet test --filter "FullyQualifiedName~PreviewCacheFormatBenchmarkTests"` to see it.

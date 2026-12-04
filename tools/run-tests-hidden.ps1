@@ -17,7 +17,7 @@ param(
 
 <#
 .SYNOPSIS
-    Runs `dotnet test` (including Category=UI real-WPF tests) on a private, non-interactive Win32 desktop
+    Runs `dotnet test` (including Category=UI real-window tests) on a private, non-interactive Win32 desktop
     so no window is ever visible on the caller's desktop and nothing steals focus.
 
 .DESCRIPTION
@@ -29,9 +29,9 @@ param(
       1. CreateDesktop()s a new, private desktop ("PhotoReviewTests" by default) on the caller's own
          window station.
       2. CreateProcess()es `dotnet test ...` with STARTUPINFO.lpDesktop pointing at that desktop's name.
-         Every window a child process (dotnet -> vstest.console -> testhost -> the app's own STA/WPF
+         Every window a child process (dotnet -> vstest.console -> testhost -> the app's own STA/UI
          threads) creates inherits the desktop of the thread that created it, which is ultimately the
-         process's initial thread -- so the whole test host tree, and any real WPF Window/MessageBox it
+         process's initial thread -- so the whole test host tree, and any real window/MessageBox it
          pops, renders on the hidden desktop instead of the interactive one.
       3. Waits for the process to exit, relays its stdout/stderr (redirected to a log file, then tailed
          to the console) and exit code.

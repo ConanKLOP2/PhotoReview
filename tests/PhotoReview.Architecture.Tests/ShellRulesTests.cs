@@ -6,8 +6,8 @@ namespace PhotoReview.Architecture.Tests;
 
 /// <summary>
 /// NO-WPF-EXEC-PLAN mục 3.3 (WP-01): luật kiến trúc của các project mới, kiểm trên assembly đã build (reflection):
-/// L-SHELL (Shell.* không WPF/WinForms/App WPF và, từ WP-35 GĐ5, không tham chiếu Shell.WpfBridge), L-SHARED (App.Shared không
-/// WPF, không App/Shell), L-AOT (IsAotCompatible, không [ComImport], P/Invoke chỉ qua LibraryImport, không dynamic).
+/// L-SHELL (Shell.* không WPF/WinForms), L-SHARED (App.Shared không WPF, không Shell), L-WPF (từ WP-37: không project sản phẩm
+/// nào bật WPF), L-AOT (IsAotCompatible, không [ComImport], P/Invoke chỉ qua LibraryImport, không dynamic).
 /// </summary>
 public sealed class ShellRulesTests
 {
@@ -16,12 +16,9 @@ public sealed class ShellRulesTests
     private static readonly Assembly ShellRendering = typeof(PhotoReview.Shell.Rendering.IRenderSurface).Assembly;
     private static readonly Assembly ShellWin32 = typeof(PhotoReview.Shell.Win32.Hosting.IShellWindow).Assembly;
 
-    /// <summary>Assembly WPF/WinForms và các assembly phía WPF của PhotoReview (mục 3.1).</summary>
+    /// <summary>Assembly WPF/WinForms (mục 3.1).</summary>
     private static readonly string[] WpfSideAssemblies =
-    [
-        "PresentationCore", "PresentationFramework", "WindowsBase", "System.Xaml", "System.Windows.Forms",
-        "PhotoReview.App", "PhotoReview.App.WpfWindows", "PhotoReview.Imaging.Wpf",
-    ];
+        ["PresentationCore", "PresentationFramework", "WindowsBase", "System.Xaml", "System.Windows.Forms"];
 
     public static TheoryData<string> ShellAssemblyNames => new() { "PhotoReview.Shell.Interop", "PhotoReview.Shell.Rendering", "PhotoReview" };
 
@@ -33,76 +30,46 @@ public sealed class ShellRulesTests
     private static string[] ReferencedNames(Assembly assembly) =>
         assembly.GetReferencedAssemblies().Select(r => r.Name ?? string.Empty).ToArray();
 
-    [Theory(DisplayName = "L-SHELL: Shell.Interop/Rendering/Win32 reference no WPF, WinForms, App WPF or Shell.WpfBridge assembly (WP-35 GĐ5: the bridge is unplugged)")]
+    [Theory(DisplayName = "L-SHELL: Shell.Interop/Rendering/Win32 reference no WPF or WinForms assembly")]
     [MemberData(nameof(ShellAssemblyNames))]
     [Trait("Category", "Architecture")]
     public void ShellAssembly_DoesNotReferenceWpfSide(string assemblyName)
     {
         var assembly = ByName(assemblyName);
-        string[] forbidden = [.. WpfSideAssemblies, "PhotoReview.Shell.WpfBridge"];
 
-        Assert.Empty(ReferencedNames(assembly).Intersect(forbidden, StringComparer.Ordinal));
+        Assert.Empty(ReferencedNames(assembly).Intersect(WpfSideAssemblies, StringComparer.Ordinal));
     }
 
-    [Fact(DisplayName = "L-SHELL (WP-35 GĐ5): no Shell.Win32 type depends on PhotoReview.Shell.WpfBridge and its project file has no reference to it")]
+    private static readonly string[] ProductDirectories = ["src", "tools"];
+
+    [Fact(DisplayName = "L-WPF (WP-37): no project under src/ or tools/ enables UseWPF or UseWindowsForms")]
     [Trait("Category", "Architecture")]
-    public void ShellWin32_DoesNotDependOnWpfBridge()
+    public void NoProductOrToolProjectUsesWpf()
     {
-        var result = Types.InAssembly(ShellWin32)
-            .ShouldNot().HaveDependencyOn("PhotoReview.Shell.WpfBridge")
-            .GetResult();
+        var projects = ProductDirectories
+            .SelectMany(dir => Directory.GetFiles(Path.Combine(RepoScan.Root, dir), "*.csproj", SearchOption.AllDirectories))
+            .ToList();
+        Assert.NotEmpty(projects);
 
-        Assert.True(result.IsSuccessful,
-            "Shell.Win32 must not touch the WPF bridge any more (every secondary window is a native Win32 dialog): " +
-            string.Join(", ", result.FailingTypeNames ?? []));
-        Assert.DoesNotContain(ShellWin32.GetTypes(), t => t.Name == "WpfBridgeLoader");
-
-        var project = File.ReadAllText(Path.Combine(RepoScan.Root, "src/PhotoReview.Shell.Win32/PhotoReview.Shell.Win32.csproj"));
-        Assert.DoesNotContain("PhotoReview.Shell.WpfBridge.csproj", project, StringComparison.Ordinal);
-        Assert.DoesNotContain("PhotoReview.App.WpfWindows.csproj", project, StringComparison.Ordinal);
-    }
-
-    private static readonly Assembly WpfBridge = typeof(PhotoReview.Shell.WpfBridge.ISecondaryWindowHost).Assembly;
-    private static readonly Assembly WpfWindows = typeof(PhotoReview.App.Services.SecondaryWindowFactory).Assembly;
-
-    [Fact(DisplayName = "L-WPF: only App, App.WpfWindows, Imaging.Wpf and Shell.WpfBridge projects (and test projects) enable UseWPF")]
-    [Trait("Category", "Architecture")]
-    public void OnlyTheWpfSideProjectsUseWpf()
-    {
-        var allowed = new[] { "PhotoReview.App", "PhotoReview.App.WpfWindows", "PhotoReview.Imaging.Wpf", "PhotoReview.Shell.WpfBridge" };
-        var withWpf = Directory.GetFiles(Path.Combine(RepoScan.Root, "src"), "*.csproj", SearchOption.AllDirectories)
-            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"<UseWPF>\s*true\s*</UseWPF>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            .Select(f => Path.GetFileNameWithoutExtension(f))
+        var offenders = projects
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"<Use(WPF|WindowsForms)>\s*true\s*</Use(WPF|WindowsForms)>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            .Select(RepoScan.Relative)
             .ToList();
 
-        Assert.Equal(allowed.Order(StringComparer.Ordinal), withWpf.Order(StringComparer.Ordinal));
+        Assert.True(offenders.Count == 0, "The WPF app was removed (ADR 0011); these projects bring WPF/WinForms back:\n" + string.Join("\n", offenders));
     }
 
-    [Fact(DisplayName = "L-WPF: Shell.WpfBridge and App.WpfWindows reference neither the WPF app, other Shell.* assemblies nor each other backwards")]
-    [Trait("Category", "Architecture")]
-    public void WpfBridgeAndWpfWindows_FollowTheLayerDirection()
-    {
-        var bridge = ReferencedNames(WpfBridge);
-        var windows = ReferencedNames(WpfWindows);
-
-        Assert.Contains("PhotoReview.App.WpfWindows", bridge);               // WpfBridge -> WpfWindows (nothing in Shell.Win32 points at the bridge any more)
-        Assert.DoesNotContain(bridge, r => r is "PhotoReview" or "PhotoReview.App" or "PhotoReview.Shell.Win32"
-            or "PhotoReview.Shell.Rendering" or "PhotoReview.Shell.Interop");
-        Assert.DoesNotContain(windows, r => r is "PhotoReview" or "PhotoReview.App" or "PhotoReview.Shell.WpfBridge"
-            || r.StartsWith("PhotoReview.Shell.", StringComparison.Ordinal));
-    }
-
-    [Fact(DisplayName = "L-SHARED: the App.Shared project file enables no WPF/WinForms and references no App, Shell.* or Imaging.Wpf project")]
+    [Fact(DisplayName = "L-SHARED: the App.Shared project file enables no WPF/WinForms and references no Shell.* project")]
     [Trait("Category", "Architecture")]
     public void AppShared_ProjectFile_HasNoWpfOrAppReference()
     {
         var text = File.ReadAllText(Path.Combine(RepoScan.Root, "src/PhotoReview.App.Shared/PhotoReview.App.Shared.csproj"));
 
-        foreach (var forbidden in new[] { "UseWPF", "UseWindowsForms", "PhotoReview.App.csproj", "PhotoReview.Shell.", "PhotoReview.Imaging.Wpf" })
+        foreach (var forbidden in new[] { "UseWPF", "UseWindowsForms", "PhotoReview.Shell." })
             Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact(DisplayName = "L-SHARED: PhotoReview.App.Shared references no WPF assembly, PhotoReview.App or PhotoReview.Shell.*")]
+    [Fact(DisplayName = "L-SHARED: PhotoReview.App.Shared references no WPF assembly or PhotoReview.Shell.*")]
     [Trait("Category", "Architecture")]
     public void AppShared_DoesNotReferenceWpfAppOrShell()
     {

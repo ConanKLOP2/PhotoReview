@@ -10,7 +10,6 @@ using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Model;
 using PhotoReview.Imaging.LibRaw;
 using PhotoReview.Imaging.Raw;
-using PhotoReview.TestSupport.Windows;
 
 namespace PhotoReview.App.Tests;
 
@@ -18,12 +17,10 @@ namespace PhotoReview.App.Tests;
 public class CompositionRootTests
 {
     [Fact]
-    public async Task ConfigureServices_RecoveryRetryTakesTheFileActionGate()
+    public async Task SharedGraph_RecoveryRetryTakesTheFileActionGate()
     {
         // RV-C08: the Recovery retry must share the app's INV-4 gate, not run alongside a Move/Copy/Delete/Undo.
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
         var gate = provider.GetRequiredService<FileActionService>();
         var retry = provider.GetRequiredService<RecoveryRetryService>();
         var lease = gate.TryBegin();
@@ -44,11 +41,9 @@ public class CompositionRootTests
     }
 
     [Fact]
-    public void ConfigureServices_RegistersAllExpectedCoreServices()
+    public void SharedGraph_RegistersAllExpectedCoreServices()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
 
         // 1. Core Abstractions
         Assert.NotNull(provider.GetRequiredService<IAppPaths>());
@@ -87,9 +82,9 @@ public class CompositionRootTests
     }
 
     [Fact]
-    public void AppHost_DecoderFactoryRoutesEveryBackendThroughRawSupportGate()
+    public void SharedGraph_DecoderFactoryRoutesEveryBackendThroughRawSupportGate()
     {
-        using var provider = AppHost.BuildServices();
+        using var provider = SharedTestHost.Build();
         var factory = provider.GetRequiredService<IImageDecoderFactory>();
 
         Assert.IsType<FormatRoutingDecoder>(factory.Create(DecoderBackend.Wpf));
@@ -98,9 +93,9 @@ public class CompositionRootTests
 
     [Fact]
     [Trait("Category", "Native")]
-    public void AppHost_DecoderFactoryRegistersLibRawOnlyWhenNativeProbeSucceeds()
+    public void SharedGraph_DecoderFactoryRegistersLibRawOnlyWhenNativeProbeSucceeds()
     {
-        using var provider = AppHost.BuildServices();
+        using var provider = SharedTestHost.Build();
         var factory = provider.GetRequiredService<IImageDecoderFactory>();
         var available = LibRawAvailability.Probe(out var reason);
 
@@ -115,22 +110,21 @@ public class CompositionRootTests
         }
     }
 
-    // AR02a step 1: AppHost is the single entry point App.App_Startup, Benchmark.Cli (AR02c) and
-    // integration tests (AR02b) build the container from.
+    // AR02a step 1: the shared graph must be able to build the view model.
     [Fact]
-    public void AppHost_BuildServices_ResolvesMainViewModel()
+    public void SharedGraph_ResolvesMainViewModel()
     {
-        using var provider = AppHost.BuildServices();
+        using var provider = SharedTestHost.Build();
 
         Assert.NotNull(provider.GetRequiredService<PhotoReview.App.ViewModels.MainViewModel>());
     }
 
-    // MainViewModel.Metrics (read by Benchmark.Cli through MainWindow.Metrics) must be the
+    // MainViewModel.Metrics (read by the benchmark and diagnostics reports) must be the
     // ReviewMetrics singleton the presenter/preview services record into, not a private empty one.
     [Fact]
-    public void AppHost_BuildServices_MainViewModelMetrics_IsSharedReviewMetricsSingleton()
+    public void SharedGraph_MainViewModelMetrics_IsSharedReviewMetricsSingleton()
     {
-        using var provider = AppHost.BuildServices();
+        using var provider = SharedTestHost.Build();
 
         var vm = provider.GetRequiredService<PhotoReview.App.ViewModels.MainViewModel>();
 
@@ -140,9 +134,9 @@ public class CompositionRootTests
     // Q-R27: the app's journal must hold its live markers in the cross-process (named kernel object) registry; the
     // in-process default would let another PhotoReview's startup reconcile fail an operation still running here.
     [Fact]
-    public void AppHost_BuildServices_JournalUsesWindowsLiveOperationRegistry()
+    public void SharedGraph_JournalUsesWindowsLiveOperationRegistry()
     {
-        using var provider = AppHost.BuildServices();
+        using var provider = SharedTestHost.Build();
 
         var registry = provider.GetRequiredService<ILiveOperationRegistry>();
 
@@ -150,24 +144,13 @@ public class CompositionRootTests
         Assert.Same(registry, provider.GetRequiredService<OperationJournal>().LiveOperations);
     }
 
-    [Fact]
-    public void AppHost_BuildServices_AppliesOverridesAfterConfigureServices()
-    {
-        var sentinel = NullPresentationObserver.Instance;
-        using var provider = AppHost.BuildServices(s => s.AddSingleton<IPresentationObserver>(sentinel));
-
-        Assert.Same(sentinel, provider.GetRequiredService<IPresentationObserver>());
-    }
-
     // AR02a step 2 (F4): ThumbnailCache/PreviewImageService must read their disk directory from
     // IAppPaths instead of duplicating the hard-coded %LOCALAPPDATA%\PhotoReview\{cache,thumbnails}
     // default independently -- otherwise IAppPaths and the imaging services can silently disagree.
     [Fact]
-    public void ConfigureServices_ThumbnailCacheAndPreviewImageService_UseAppPathsDiskDirectories()
+    public void SharedGraph_ThumbnailCacheAndPreviewImageService_UseAppPathsDiskDirectories()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
 
         var paths = provider.GetRequiredService<IAppPaths>();
         var thumbnailCache = provider.GetRequiredService<ThumbnailCache>();
@@ -203,13 +186,11 @@ public class CompositionRootTests
     public sealed class CacheDirectoriesFollowAppPathsUnderDataRootOverride
     {
         [Fact]
-        public void ConfigureServices_WithDataRootOverride_ThumbnailCacheDiskDirectory_MatchesAppPaths()
+        public void SharedGraph_WithDataRootOverride_ThumbnailCacheDiskDirectory_MatchesAppPaths()
         {
             using var dataRoot = new DataRootFixture();
 
-            var services = new ServiceCollection();
-            App.ConfigureServices(services);
-            using var provider = services.BuildServiceProvider();
+            using var provider = SharedTestHost.Build();
 
             var paths = provider.GetRequiredService<IAppPaths>();
             var thumbnailCache = provider.GetRequiredService<ThumbnailCache>();
@@ -221,11 +202,9 @@ public class CompositionRootTests
     // AR02a step 3 (F3): default ViewportSizeSource.Get returns (0, 0), matching the old
     // hard-coded behavior, until something rewires it.
     [Fact]
-    public void ConfigureServices_ViewportSizeSource_DefaultsToZeroZero()
+    public void SharedGraph_ViewportSizeSource_DefaultsToZeroZero()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
 
         var (w, h) = provider.GetRequiredService<ViewportSizeSource>().Get();
 
@@ -233,83 +212,11 @@ public class CompositionRootTests
         Assert.Equal(0, h);
     }
 
-    // AR02a step 3 (F3): MainWindow's DI constructor must rewire ViewportSizeSource.Get to its
-    // own GetViewportSize right after InitializeComponent(), so ApplyInitialViewMode (via
-    // MainViewModelCompositionRoot) sees the real viewport instead of (0, 0).
+    // AR02a step 4: the default presentation observer does nothing until a host or a test registers its own.
     [Fact]
-    public void ConfigureServices_ResolvingMainWindow_WiresViewportSizeSourceToWindowViewport()
+    public void SharedGraph_DefaultPresentationObserver_IsNullPresentationObserver()
     {
-        Exception? threadException = null;
-        var thread = new Thread(() =>
-        {
-            using var guard = Win32DialogGuard.InstallOnCurrentThread();
-            try
-            {
-                // Check-then-create is not atomic: DarkScrollBarRenderingTests (a parallel collection) creates the
-                // process-wide Application the same way, and losing that race throws "Cannot create more than one
-                // Application instance in the same AppDomain" (see docs/refactoring/decisions/FLAKY-FolderLoad.md).
-                // Losing is harmless: the other test's Application is all this test needs.
-                // Deliberately NOT [Collection("GlobalState")]: the race above is already proven harmless
-                // (both tests only need SOME Application, not their own), so serializing against every other
-                // GlobalState test would slow the suite for a race that doesn't need fixing (2026-09-27).
-                if (System.Windows.Application.Current is null)
-                {
-                    try { _ = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown }; }
-                    catch (InvalidOperationException) when (System.Windows.Application.Current is not null) { }
-                }
-                try
-                {
-                    System.Windows.Application.ResourceAssembly = typeof(MainWindow).Assembly;
-                }
-                catch
-                {
-                    var appField = typeof(System.Windows.Application).GetField("_resourceAssembly", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
-                    appField?.SetValue(null, typeof(MainWindow).Assembly);
-                }
-
-                var services = new ServiceCollection();
-                App.ConfigureServices(services);
-                using var provider = services.BuildServiceProvider();
-
-                var viewport = provider.GetRequiredService<ViewportSizeSource>();
-                var window = provider.GetRequiredService<MainWindow>();
-                var getViewportSizeMethod = typeof(MainWindow).GetMethod("GetViewportSize", BindingFlags.Instance | BindingFlags.NonPublic);
-
-                Assert.NotNull(getViewportSizeMethod);
-                Assert.Equal(getViewportSizeMethod, viewport.Get.Method);
-                Assert.Same(window, viewport.Get.Target);
-
-                // The window also publishes the preview decode box (width lost in T46d, so Preview
-                // decoded at full size; height added by perf(decode)); PreviewImageService reads it
-                // through PreviewStateContext.
-                var box = viewport.TargetDecodeBox;
-                Assert.InRange(box.Width, PhotoReview.Imaging.AdaptivePreviewPolicy.BoxQuantum, PhotoReview.Imaging.AdaptivePreviewPolicy.MaximumBoxSide);
-                Assert.InRange(box.Height, PhotoReview.Imaging.AdaptivePreviewPolicy.BoxQuantum, PhotoReview.Imaging.AdaptivePreviewPolicy.MaximumBoxSide);
-                Assert.True(Math.Max(box.Width, box.Height) >= PhotoReview.Imaging.AdaptivePreviewPolicy.MinimumBoxLongSide);
-                _ = provider.GetRequiredService<PhotoReview.Imaging.Caching.PreviewImageService>();
-                Assert.Equal(box, provider.GetRequiredService<PreviewStateContext>().TargetDecodeBox());
-            }
-            catch (Exception ex) { threadException = ex; }
-            var dialogError = guard.CreateException();
-            if (dialogError is not null) threadException = dialogError;
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-
-        thread.IsBackground = true; // a real hang must fail the test, not keep the test host alive
-        thread.Start();
-        Wait.JoinOrFail(thread, "STA MainWindow resolution");
-        Assert.Null(threadException);
-    }
-
-    // AR02a step 4: production wires WpfPresentationSink's onPresented to the registered
-    // IPresentationObserver (replacing MainWindowTestHooks.OnPresented).
-    [Fact]
-    public void ConfigureServices_DefaultPresentationObserver_IsNullPresentationObserver()
-    {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
 
         Assert.Same(NullPresentationObserver.Instance, provider.GetRequiredService<IPresentationObserver>());
     }
@@ -317,13 +224,10 @@ public class CompositionRootTests
     // AR02a step 5: registering an IPreloadController override must suppress the real
     // PreloadScheduler entirely -- MainViewModelCompositionRoot must not create one it never uses.
     [Fact]
-    public void ConfigureServices_WithRegisteredPreloadControllerOverride_MainViewModel_UsesOverrideInstead()
+    public void SharedGraph_WithRegisteredPreloadControllerOverride_MainViewModel_UsesOverrideInstead()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
         var fake = new FakePreloadController();
-        services.AddSingleton<IPreloadController>(fake);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build(s => s.AddSingleton<IPreloadController>(fake));
 
         var viewModel = provider.GetRequiredService<PhotoReview.App.ViewModels.MainViewModel>();
 
@@ -342,11 +246,9 @@ public class CompositionRootTests
     // AR02a step 6: with no IMoveOverride registered, FileActionService/UndoService receive a
     // null moveOverride (production moves files for real).
     [Fact]
-    public void ConfigureServices_WithNoMoveOverrideRegistered_FileActionServiceAndUndoService_HaveNullMoveOverride()
+    public void SharedGraph_WithNoMoveOverrideRegistered_FileActionServiceAndUndoService_HaveNullMoveOverride()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
 
         var fileActions = provider.GetRequiredService<FileActionService>();
         var undo = provider.GetRequiredService<UndoService>();
@@ -364,13 +266,10 @@ public class CompositionRootTests
 
     // A registered IMoveOverride must reach both services as their moveOverride delegate.
     [Fact]
-    public void ConfigureServices_WithMoveOverrideRegistered_FileActionServiceAndUndoService_UseIt()
+    public void SharedGraph_WithMoveOverrideRegistered_FileActionServiceAndUndoService_UseIt()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
         var fake = new FakeMoveOverride();
-        services.AddSingleton<IMoveOverride>(fake);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build(s => s.AddSingleton<IMoveOverride>(fake));
 
         var fileActions = provider.GetRequiredService<FileActionService>();
         var undo = provider.GetRequiredService<UndoService>();
@@ -394,11 +293,9 @@ public class CompositionRootTests
     }
 
     [Fact]
-    public void ConfigureServices_SourceBytesCachePolicy_DisabledWhenSettingOff()
+    public void SharedGraph_SourceBytesCachePolicy_DisabledWhenSettingOff()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
 
         var settingsStore = provider.GetRequiredService<SettingsStore>();
         settingsStore.Current.UseSourceBytesCache = false;
@@ -411,11 +308,9 @@ public class CompositionRootTests
     // Lost in T46d together with the decode width: PreviewStateContext.IsOriginalLoadingMode stayed
     // at its default (false), so LoadingMode.Original still produced downscaled previews.
     [Fact]
-    public void ConfigureServices_PreviewStateContext_IsOriginalLoadingMode_FollowsSettings()
+    public void SharedGraph_PreviewStateContext_IsOriginalLoadingMode_FollowsSettings()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
 
         var settingsStore = provider.GetRequiredService<SettingsStore>();
         _ = provider.GetRequiredService<PreviewImageService>();
@@ -428,11 +323,9 @@ public class CompositionRootTests
     }
 
     [Fact]
-    public void ConfigureServices_SourceBytesCachePolicy_EnabledSharesSameCacheAcrossConsumers()
+    public void SharedGraph_SourceBytesCachePolicy_EnabledSharesSameCacheAcrossConsumers()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
 
         var settingsStore = provider.GetRequiredService<SettingsStore>();
         settingsStore.Current.UseSourceBytesCache = true;
@@ -455,11 +348,9 @@ public class CompositionRootTests
     }
 
     [Fact]
-    public void ConfigureServices_SingletonsReturnSameInstance()
+    public void SharedGraph_SingletonsReturnSameInstance()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
 
         var store1 = provider.GetRequiredService<SettingsStore>();
         var store2 = provider.GetRequiredService<SettingsStore>();
@@ -475,11 +366,9 @@ public class CompositionRootTests
     }
 
     [Fact]
-    public void ConfigureServices_PreloadSchedulerFactory_ProducesValidScheduler()
+    public void SharedGraph_PreloadSchedulerFactory_ProducesValidScheduler()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
 
         var factory = provider.GetRequiredService<Func<Func<CatalogEntry[]>, Func<int>, PreloadScheduler>>();
         var scheduler = factory(() => [new CatalogEntry("image1.jpg")], () => 0);
@@ -491,11 +380,9 @@ public class CompositionRootTests
     }
 
     [Fact]
-    public void ConfigureServices_MainViewModel_UsesRealSchedulerWithRegisteredMemoryProbe()
+    public void SharedGraph_MainViewModel_UsesRealSchedulerWithRegisteredMemoryProbe()
     {
-        var services = new ServiceCollection();
-        App.ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = SharedTestHost.Build();
 
         var viewModel = provider.GetRequiredService<PhotoReview.App.ViewModels.MainViewModel>();
         var controller = Assert.IsType<PreloadControllerAdapter>(viewModel.PreloadController);
@@ -506,62 +393,20 @@ public class CompositionRootTests
         controller.Dispose();
     }
 
+    // The window disposes the view model's preload controller when it closes: that must reach the production scheduler.
     [Fact]
-    public void MainWindowClosed_DisposesProductionPreloadScheduler()
+    public void SharedGraph_DisposingTheViewModelsPreloadController_DisposesTheProductionPreloadScheduler()
     {
-        Exception? threadException = null;
-        var thread = new Thread(() =>
-        {
-            using var guard = Win32DialogGuard.InstallOnCurrentThread();
-            try
-            {
-                // Check-then-create is not atomic: DarkScrollBarRenderingTests (a parallel collection) creates the
-                // process-wide Application the same way, and losing that race throws "Cannot create more than one
-                // Application instance in the same AppDomain" (see docs/refactoring/decisions/FLAKY-FolderLoad.md).
-                // Losing is harmless: the other test's Application is all this test needs.
-                // Deliberately NOT [Collection("GlobalState")]: the race above is already proven harmless
-                // (both tests only need SOME Application, not their own), so serializing against every other
-                // GlobalState test would slow the suite for a race that doesn't need fixing (2026-09-27).
-                if (System.Windows.Application.Current is null)
-                {
-                    try { _ = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown }; }
-                    catch (InvalidOperationException) when (System.Windows.Application.Current is not null) { }
-                }
-                try
-                {
-                    System.Windows.Application.ResourceAssembly = typeof(MainWindow).Assembly;
-                }
-                catch
-                {
-                    var appField = typeof(System.Windows.Application).GetField("_resourceAssembly", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
-                    appField?.SetValue(null, typeof(MainWindow).Assembly);
-                }
+        using var provider = SharedTestHost.Build();
+        var viewModel = provider.GetRequiredService<PhotoReview.App.ViewModels.MainViewModel>();
+        var controller = Assert.IsType<PreloadControllerAdapter>(viewModel.PreloadController);
+        var scheduler = GetScheduler(controller);
 
-                var services = new ServiceCollection();
-                App.ConfigureServices(services);
-                var provider = services.BuildServiceProvider();
-                var window = provider.GetRequiredService<MainWindow>();
-                var controller = Assert.IsType<PreloadControllerAdapter>(window.ViewModel.PreloadController);
-                var scheduler = GetScheduler(controller);
+        (viewModel.PreloadController as IDisposable)?.Dispose();
 
-                typeof(MainWindow).GetMethod("Window_Closed", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .Invoke(window, [null, EventArgs.Empty]);
-
-                var disposedField = typeof(PreloadScheduler).GetField("_disposed", BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.True((bool)disposedField!.GetValue(scheduler)!);
-                Assert.True(scheduler.PreloadAroundAsync(0).IsCompletedSuccessfully);
-            }
-            catch (Exception ex) { threadException = ex; }
-            var dialogError = guard.CreateException();
-            if (dialogError is not null) threadException = dialogError;
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-
-        thread.IsBackground = true; // a real hang must fail the test, not keep the test host alive
-        thread.Start();
-        Wait.JoinOrFail(thread, "STA window-close test");
-        Assert.Null(threadException);
+        var disposedField = typeof(PreloadScheduler).GetField("_disposed", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.True((bool)disposedField!.GetValue(scheduler)!);
+        Assert.True(scheduler.PreloadAroundAsync(0).IsCompletedSuccessfully);
     }
 
     private static PreloadScheduler GetScheduler(PreloadControllerAdapter controller)
@@ -569,109 +414,4 @@ public class CompositionRootTests
         var factoryField = typeof(PreloadControllerAdapter).GetField("_getScheduler", BindingFlags.Instance | BindingFlags.NonPublic);
         return ((Func<PreloadScheduler>)factoryField!.GetValue(controller)!)();
     }
-
-    [Fact(DisplayName = "R7-11: MainWindow's window-placement file comes from IAppPaths, not a hard-coded %LOCALAPPDATA% path")]
-    public void ConfigureServices_MainWindowPlacementFile_ComesFromAppPaths()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "PhotoReview_Placement_" + Guid.NewGuid().ToString("N"));
-        var paths = new PhotoReview.Core.AppPaths(root);
-        string? placementFile = null;
-        Exception? threadException = null;
-        var thread = new Thread(() =>
-        {
-            using var guard = Win32DialogGuard.InstallOnCurrentThread();
-            try
-            {
-                // Check-then-create is not atomic: DarkScrollBarRenderingTests (a parallel collection) creates the
-                // process-wide Application the same way, and losing that race throws "Cannot create more than one
-                // Application instance in the same AppDomain" (see docs/refactoring/decisions/FLAKY-FolderLoad.md).
-                // Losing is harmless: the other test's Application is all this test needs.
-                // Deliberately NOT [Collection("GlobalState")]: the race above is already proven harmless
-                // (both tests only need SOME Application, not their own), so serializing against every other
-                // GlobalState test would slow the suite for a race that doesn't need fixing (2026-09-27).
-                if (System.Windows.Application.Current is null)
-                {
-                    try { _ = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown }; }
-                    catch (InvalidOperationException) when (System.Windows.Application.Current is not null) { }
-                }
-                try
-                {
-                    System.Windows.Application.ResourceAssembly = typeof(MainWindow).Assembly;
-                }
-                catch
-                {
-                    var appField = typeof(System.Windows.Application).GetField("_resourceAssembly", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
-                    appField?.SetValue(null, typeof(MainWindow).Assembly);
-                }
-
-                var services = new ServiceCollection();
-                App.ConfigureServices(services);
-                services.AddSingleton<IAppPaths>(paths);
-                using var provider = services.BuildServiceProvider();
-                placementFile = provider.GetRequiredService<MainWindow>().PlacementFile;
-            }
-            catch (Exception ex) { threadException = ex; }
-            var dialogError = guard.CreateException();
-            if (dialogError is not null) threadException = dialogError;
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-
-        thread.IsBackground = true; // a real hang must fail the test, not keep the test host alive
-        thread.Start();
-        Wait.JoinOrFail(thread, "STA MainWindow resolution");
-        Assert.Null(threadException);
-        Assert.Equal(paths.WindowPlacementFile, placementFile);
-        Assert.StartsWith(root, placementFile, StringComparison.OrdinalIgnoreCase);
-        try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch (IOException) { }
-    }
-
-    [Fact]
-    public void ConfigureServices_ResolvesMainWindow_OnStaThread()
-    {
-        Exception? threadException = null;
-        var thread = new Thread(() =>
-        {
-            using var guard = Win32DialogGuard.InstallOnCurrentThread();
-            try
-            {
-                if (System.Windows.Application.Current is null)
-                {
-                    _ = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
-                }
-
-                try
-                {
-                    System.Windows.Application.ResourceAssembly = typeof(MainWindow).Assembly;
-                }
-                catch
-                {
-                    var appField = typeof(System.Windows.Application).GetField("_resourceAssembly", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                    appField?.SetValue(null, typeof(MainWindow).Assembly);
-                }
-
-                var services = new ServiceCollection();
-                App.ConfigureServices(services);
-                using var provider = services.BuildServiceProvider();
-
-                var window = provider.GetRequiredService<MainWindow>();
-                Assert.NotNull(window);
-            }
-            catch (Exception ex)
-            {
-                threadException = ex;
-            }
-            var dialogError = guard.CreateException();
-            if (dialogError is not null) threadException = dialogError;
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-
-        thread.IsBackground = true; // a real hang must fail the test, not keep the test host alive
-        thread.Start();
-        Wait.JoinOrFail(thread, "The STA MainWindow resolution thread");
-
-        Assert.Null(threadException);
-    }
 }
-

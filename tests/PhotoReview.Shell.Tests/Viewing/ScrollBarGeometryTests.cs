@@ -7,8 +7,8 @@ namespace PhotoReview.Shell.Tests.Viewing;
 
 /// <summary>
 /// WP-26: hình học thuần của thanh cuộn (<see cref="ScrollBarGeometry"/>): số đo của <c>DarkScrollBars.xaml</c>, kích thước và vị
-/// trí con trượt, ẩn khi vừa khung, ô góc, ánh xạ con trượt -> offset và hit-test. Đối chiếu với WPF thật nằm ở
-/// <c>ScrollBarWpfParityTests</c> (Shell.WpfBridge.Tests).
+/// trí con trượt, ẩn khi vừa khung, ô góc, ánh xạ con trượt -> offset và hit-test. Số đo đã đối chiếu với
+/// theme WPF trước khi app WPF bị xoá (ADR 0011).
 /// </summary>
 public sealed class ScrollBarGeometryTests
 {

@@ -7,11 +7,10 @@ using PhotoReview.Imaging.Tests.Fixtures;
 namespace PhotoReview.Imaging.Tests.Decoding;
 
 /// <summary>
-/// WP-03 copy count (thẻ: "đường WIC -> PixelBuffer -> BitmapSource đúng 2 copy (như cũ)"). A counting codec sees every
-/// buffer the decoder produces: exactly one <see cref="PixelBuffer"/> per decode, already at the final (scaled, oriented) size,
-/// filled by WIC's single <c>CopyPixels</c>. With the WPF codec that buffer is copied once more into the BitmapSource and freed
-/// (2 copies, as before); with the pixel codec it IS the result (1 copy). Native pixel memory is counted process-wide, so the
-/// class runs in the non-parallel GlobalState collection.
+/// WP-03 copy count (WIC -> PixelBuffer, one copy). A counting codec sees every buffer the decoder produces: exactly one
+/// <see cref="PixelBuffer"/> per decode, already at the final (scaled, oriented) size, filled by WIC's single <c>CopyPixels</c>,
+/// and with the pixel codec it IS the result. Native pixel memory is counted process-wide, so the class runs in the
+/// non-parallel GlobalState collection.
 /// </summary>
 [Collection("GlobalState")]
 public sealed class WicDirectDecoderCopyCountTests : IDisposable
@@ -50,24 +49,6 @@ public sealed class WicDirectDecoderCopyCountTests : IDisposable
     [InlineData(6, false)]
     [InlineData(6, true)]
     [InlineData(3, true)]
-    public void WpfCodec_OneBufferPerDecode_CopiedIntoTheBitmapAndFreed(ushort orientation, bool downscale)
-    {
-        var path = FixtureGenerator.GenerateJpegWithOrientation(_root.Combine("w" + orientation + downscale + ".jpg"), 120, 80, orientation);
-        var codec = new CountingCodec(WpfBitmapSourceCodec.Instance);
-        var before = SettledLiveCount();
-
-        var decoded = new WicDirectDecoder(codec).Decode(new DecodeRequest(path, downscale ? new DecodeBox(50, 50) : new DecodeBox(0, 0)));
-
-        var received = Assert.Single(codec.Received);
-        Assert.Equal((decoded.PixelWidth, decoded.PixelHeight), (received.Width, received.Height));
-        Assert.Equal(PixelLayout.Bgr32, received.Layout);
-        Assert.True(received.Buffer.IsDisposed); // copy 2 went into MIL; the scratch buffer is gone
-        Assert.IsAssignableFrom<BitmapSource>(decoded.PlatformImage);
-        Assert.Equal(before, NativePixelMemory.LiveCount); // nothing else allocated and left behind
-    }
-
-    [Theory]
-    [InlineData(1, false)]
     [InlineData(8, true)]
     public void PixelCodec_TheDecodedImageIsTheVeryBufferWicFilled(ushort orientation, bool downscale)
     {
@@ -79,6 +60,8 @@ public sealed class WicDirectDecoderCopyCountTests : IDisposable
 
         var received = Assert.Single(codec.Received);
         Assert.Same(received.Buffer, decoded.PlatformImage);
+        Assert.Equal((decoded.PixelWidth, decoded.PixelHeight), (received.Width, received.Height));
+        Assert.Equal(PixelLayout.Bgr32, received.Layout);
         Assert.False(received.Buffer.IsDisposed);
         Assert.Equal(before + 1, NativePixelMemory.LiveCount);
         received.Buffer.Dispose();
@@ -111,7 +94,7 @@ public sealed class WicDirectDecoderCopyCountTests : IDisposable
     [Theory]
     [InlineData(1)]
     [InlineData(5)]
-    public void EmbeddedThumbnail_WpfCodec_LeavesNoNativeBufferBehind(int orientation)
+    public void EmbeddedThumbnail_LeavesOnlyTheResultBufferBehind(int orientation)
     {
         var path = _root.Combine("thumb" + orientation + ".jpg");
         var metadata = new BitmapMetadata("jpg");
@@ -123,10 +106,12 @@ public sealed class WicDirectDecoderCopyCountTests : IDisposable
         var before = SettledLiveCount();
 
         // Scratch buffer and (orientation 5) the pre-rotation buffer ApplyOrientation replaced are both freed.
-        var image = EmbeddedThumbnailReader.TryRead(path, WpfBitmapSourceCodec.Instance);
+        var image = EmbeddedThumbnailReader.TryRead(path, PixelBufferImageCodec.Instance);
 
         Assert.NotNull(image);
-        Assert.IsAssignableFrom<BitmapSource>(image.PlatformImage);
+        var pixels = Assert.IsType<PixelBuffer>(image.PlatformImage);
+        Assert.Equal(before + 1, NativePixelMemory.LiveCount);
+        pixels.Dispose();
         Assert.Equal(before, NativePixelMemory.LiveCount);
     }
 

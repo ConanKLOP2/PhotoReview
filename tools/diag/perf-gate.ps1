@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  OPTIONAL local perf gate (verify-all.ps1 -PerfGate): measure the published exes with `--startup-probe` and compare with the
+  OPTIONAL local perf gate (verify-all.ps1 -PerfGate): measure the published PhotoReview.exe with `--startup-probe` and compare with the
   machine baseline tools/perf-baselines/<COMPUTERNAME>.json. Off by default: CI runners are too noisy and have no baseline.
 
 .DESCRIPTION
@@ -35,8 +35,7 @@ if (-not $hasBaseline -and -not $UpdateBaseline) {
 }
 
 $shell = Join-Path $ReleaseDirectory 'PhotoReview.exe'
-$wpf = Join-Path $ReleaseDirectory 'PhotoReview.App.exe'
-foreach ($exe in @($shell, $wpf)) { if (-not (Test-Path -LiteralPath $exe)) { throw "published exe not found: $exe" } }
+if (-not (Test-Path -LiteralPath $shell)) { throw "published exe not found: $shell" }
 if (-not (Test-Path -LiteralPath $Source)) { throw "perf fixture folder not found: $Source (set -Source or PHOTOREVIEW_PERF_SOURCE)" }
 
 $project = Join-Path $repo 'tools\PhotoReview.Benchmark.Cli\PhotoReview.Benchmark.Cli.csproj'
@@ -50,7 +49,7 @@ $outDir = Join-Path $repo "work\perf\gate-$stamp"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $current = Join-Path $outDir 'perf-result.json'
 
-& $cli --startup-probe --shell $shell --wpf $wpf --source $Source --count $Count --rounds $Rounds --warmup $Warmup --keys $Keys --out $outDir --perf-json $current
+& $cli --startup-probe --shell $shell --source $Source --count $Count --rounds $Rounds --warmup $Warmup --keys $Keys --out $outDir --perf-json $current
 if ($LASTEXITCODE -ne 0) { Write-Host "[FAIL] startup-probe exit $LASTEXITCODE"; exit 1 }
 
 if ($UpdateBaseline) {

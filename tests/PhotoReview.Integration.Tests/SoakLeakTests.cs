@@ -7,19 +7,20 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
-using PhotoReview.App;
 using PhotoReview.App.Composition;
+using PhotoReview.App.Services;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Model;
-using PhotoReview.Imaging.Raw;
+using PhotoReview.Imaging;
+using PhotoReview.Imaging.Decoding;
 using PhotoReview.Integration.Tests.Infrastructure;
 using Xunit.Abstractions;
 
 namespace PhotoReview.Integration.Tests;
 
 /// <summary>
-/// Soak / leak tests: the real production graph (<see cref="AppHost.BuildServices"/> -> <see cref="MainWindow"/>,
-/// shown off-screen, no OS input) is driven thousands of times over a generated folder of mid-size JPEGs while the
+/// Soak / leak tests: the shared production graph and its real <see cref="PhotoReview.App.ViewModels.MainViewModel"/>
+/// (<see cref="TestAppHost"/>, no window, no OS input) is driven thousands of times over a generated folder of mid-size JPEGs while the
 /// process is sampled (managed heap after a forced collection, working set, private bytes, handles, GDI/USER objects,
 /// threads, cache bytes, live decoded images). Each test asserts a plateau (growth over the measured window below a
 /// threshold with margin) and that the caches stay inside their configured budgets, and prints the measured series.
@@ -43,9 +44,9 @@ public sealed class SoakLeakTests(SoakFolderFixture folder, ITestOutputHelper ou
         {
             await StaTestHost.RunAsync(async () =>
             {
-                session = SoakSession.Create(folder.Dir);
+                session = SoakSession.Create();
                 await session.OpenAsync(folder.Dir);
-                var vm = session.Window.ViewModel;
+                var vm = session.ViewModel;
                 var rng = new Random(12345);
                 var count = vm.TotalFiles;
                 Assert.Equal(SoakFolderFixture.FileCount, count);
@@ -60,7 +61,7 @@ public sealed class SoakLeakTests(SoakFolderFixture folder, ITestOutputHelper ou
                 {
                     for (var i = 0; i < 100; i++) await StepForwardAsync(vm);
                     for (var i = 0; i < 60; i++) await vm.PreviousAsync();
-                    for (var i = 0; i < 40; i++) await session.Window.ShowImageAsync(rng.Next(count));
+                    for (var i = 0; i < 40; i++) await session.ViewModel.Presenter.PresentAsync(rng.Next(count));
                     await vm.FirstAsync();
                     await vm.LastAsync();
                     // Rapid key-repeat shape: several navigations queued without awaiting each one.
@@ -86,7 +87,7 @@ public sealed class SoakLeakTests(SoakFolderFixture folder, ITestOutputHelper ou
     {
         await RunCycleSoakAsync("open-folder cycles", async (session, _) =>
         {
-            var vm = session.Window.ViewModel;
+            var vm = session.ViewModel;
             for (var i = 0; i < 4; i++)
             {
                 await session.OpenAsync(folder.SmallDir);
@@ -104,8 +105,8 @@ public sealed class SoakLeakTests(SoakFolderFixture folder, ITestOutputHelper ou
         var toggles = 0;
         await RunCycleSoakAsync("compare cycles", async (session, _) =>
         {
-            var vm = session.Window.ViewModel;
-            await session.Window.ShowImageAsync(SoakFolderFixture.PairIndex(vm));
+            var vm = session.ViewModel;
+            await session.ViewModel.Presenter.PresentAsync(SoakFolderFixture.PairIndex(vm));
             for (var i = 0; i < 12; i++)
             {
                 vm.ToggleCompare();
@@ -125,10 +126,10 @@ public sealed class SoakLeakTests(SoakFolderFixture folder, ITestOutputHelper ou
         using var scratch = new TempRoot("soak-undo");
         await RunCycleSoakAsync("move+undo cycles", async (session, destination) =>
         {
-            var vm = session.Window.ViewModel;
+            var vm = session.ViewModel;
             for (var i = 0; i < 8; i++)
             {
-                await session.Window.ShowImageAsync(i * 3);
+                await session.ViewModel.Presenter.PresentAsync(i * 3);
                 var before = vm.TotalFiles;
                 await vm.RunActionAsync(0);
                 await vm.WhenFileActionIdleAsync();
@@ -152,9 +153,9 @@ public sealed class SoakLeakTests(SoakFolderFixture folder, ITestOutputHelper ou
         {
             await StaTestHost.RunAsync(async () =>
             {
-                session = SoakSession.Create(folder.Dir);
+                session = SoakSession.Create();
                 await session.OpenAsync(folder.Dir);
-                var vm = session.Window.ViewModel;
+                var vm = session.ViewModel;
                 if (destination is not null) session.InstallMoveAction(destination);
                 // Two full passes: the cache must have turned over completely (decoder-built images replaced by the
                 // disk-cache-restored ones, which changes the managed/native split) before the baseline is taken.
@@ -179,7 +180,7 @@ public sealed class SoakLeakTests(SoakFolderFixture folder, ITestOutputHelper ou
         }
     }
 
-    [Fact(DisplayName = "Soak: 12 MainWindow create/open/navigate/close cycles leave nothing alive and plateau")]
+    [Fact(DisplayName = "Soak: 12 app graph create/open/navigate/close cycles leave nothing alive and plateau")]
     public async Task WindowLifecycle_Soak_ReleasesEverything()
     {
         using var dataRoot = new DataRootFixture();
@@ -191,7 +192,7 @@ public sealed class SoakLeakTests(SoakFolderFixture folder, ITestOutputHelper ou
             var probe = new SoakSession.Probe();
             for (var cycle = 0; cycle <= cycles; cycle++)
             {
-                var weak = await RunOneWindowAsync(folder.SmallDir);
+                var weak = await RunOneSessionAsync(folder.SmallDir);
                 await StaTestHost.DrainAsync(TimeSpan.FromMilliseconds(250));
                 SoakSession.ForceFullGc();
                 var alive = weak.Where(w => w.Value.TryGetTarget(out _)).Select(w => w.Key).ToList();
@@ -200,15 +201,16 @@ public sealed class SoakLeakTests(SoakFolderFixture folder, ITestOutputHelper ou
             }
         }, HostTimeout);
         Report("window lifecycle soak", series);
-        // Every cycle's window, view model, preview service and preload scheduler must be collectable after Close().
-        Assert.True(survivors.Count == 0, "Objects still alive after Close() + forced GC: " + string.Join("; ", survivors));
+        // Every cycle's view model, preview service and preload scheduler must be collectable after close. USER/GDI handle
+        // leaks of the real window are covered by PhotoReview.Shell.Integration.Tests (ShellWindowLifecycleLeakTests).
+        Assert.True(survivors.Count == 0, "Objects still alive after close + forced GC: " + string.Join("; ", survivors));
         SoakAsserts.AssertPlateau(series, SoakLimits.WindowLifecycle);
 
-        async Task<Dictionary<string, WeakReference<object>>> RunOneWindowAsync(string dir)
+        async Task<Dictionary<string, WeakReference<object>>> RunOneSessionAsync(string dir)
         {
-            var session = SoakSession.Create(dir);
+            var session = SoakSession.Create();
             await session.OpenAsync(dir);
-            for (var i = 0; i < 12; i++) await StepForwardAsync(session.Window.ViewModel);
+            for (var i = 0; i < 12; i++) await StepForwardAsync(session.ViewModel);
             await session.SettleAsync();
             var weak = session.WeakHandles();
             await session.CloseAsync();
@@ -365,6 +367,17 @@ internal sealed class SoakDecodeTracker
     }
 }
 
+internal sealed class SoakTrackingDecoderFactory(PhotoReview.Imaging.Decoding.IImageDecoderFactory inner, SoakDecodeTracker tracker)
+    : PhotoReview.Imaging.Decoding.IImageDecoderFactory
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<DecoderBackend, PhotoReview.Imaging.Decoding.IImageDecoder> _wrapped = new();
+
+    public PhotoReview.Imaging.Decoding.IImageDecoder Create(DecoderBackend backend) =>
+        _wrapped.GetOrAdd(backend, b => new SoakTrackingDecoder(inner.Create(b), tracker));
+
+    public bool IsRegistered(DecoderBackend backend) => inner.IsRegistered(backend);
+}
+
 internal sealed class SoakTrackingDecoder(PhotoReview.Imaging.Decoding.IImageDecoder inner, SoakDecodeTracker tracker) : PhotoReview.Imaging.Decoding.IImageDecoder
 {
     public PhotoReview.Imaging.Decoding.IDecodedImage Decode(PhotoReview.Imaging.Decoding.DecodeRequest request)
@@ -377,7 +390,7 @@ internal sealed class SoakTrackingDecoder(PhotoReview.Imaging.Decoding.IImageDec
     public PhotoReview.Imaging.Decoding.ImageInfo ReadInfo(string path) => inner.ReadInfo(path);
 }
 
-/// <summary>One production window + DI graph with the preview cache squeezed so the soak actually evicts.</summary>
+/// <summary>One production DI graph and view model with the preview cache squeezed so the soak actually evicts.</summary>
 internal sealed partial class SoakSession
 {
     internal sealed class Probe;
@@ -385,75 +398,44 @@ internal sealed partial class SoakSession
     [LibraryImport("user32.dll")]
     internal static partial uint GetGuiResources(nint hProcess, uint flags);
 
-    private ServiceProvider _sp = null!;
+    private TestApp? _app;
     private SoakDecodeTracker _tracker = null!;
-    private bool _closed;
 
-    public MainWindow Window { get; private set; } = null!;
+    public PhotoReview.App.ViewModels.MainViewModel ViewModel => _app!.ViewModel;
     public PhotoReview.Imaging.Caching.PreviewImageService Preview { get; private set; } = null!;
     private PhotoReview.Imaging.Caching.SourceBytesCache? SourceBytes { get; set; }
 
-    public static SoakSession Create(string initialFolder)
+    public static SoakSession Create()
     {
-        _ = initialFolder;
         var tracker = new SoakDecodeTracker();
-        var sp = AppHost.BuildServices(services =>
+        var app = TestAppHost.Create(null, new TestHostHooks
         {
-            // Never the real Recycle Bin (these tests never delete; Move+Undo only).
-            services.AddSingleton(ThrowingRecycleBin.Instance);
-            // The production factory (App.ConfigureServices), plus a weak-reference tracker around every decode.
-            services.AddSingleton<IImageDecoderFactory>(p =>
+            // A small RAM share, clamped up by the app to the preload-window floor (window images x a fixed minimum box x
+            // 4 bytes). The default window (41 images) puts that floor at ~1.3 GB, which a machine with a small decode box
+            // never fills with 200 photos, so the soak silently stopped exercising eviction. A small window (6 images) makes
+            // the budget a few hundred MB, so the 200-photo folder always overflows the cache and the soak always evicts.
+            InitialSettings = settings =>
             {
-                var sourceReader = p.GetRequiredService<ISourceReader>();
-                var settingsStore = p.GetRequiredService<SettingsStore>();
-                var sourceBytesCache = p.GetRequiredService<SourceBytesCachePolicy>().Cache;
-                return new ImageDecoderFactory(
-                    DecoderProviders.Create(sourceReader, WpfBitmapSourceCodec.Instance, () => new WpfBitmapImageDecoder(sourceReader),
-                        () => settingsStore.Current.RawSupportEnabled || settingsStore.Current.DecoderBackend == DecoderBackend.LibRaw),
-                    p.GetService<ILog>(),
-                    p.GetService<PhotoReview.Core.Diagnostics.ReviewMetrics>(),
-                    (_, standardDecoder) => new SoakTrackingDecoder(
-                        new FormatRoutingDecoder(
-                            standardDecoder,
-                            ServiceFactories.CreateRawDecoder(standardDecoder, sourceReader, sourceBytesCache, WpfBitmapSourceCodec.Instance),
-                            () => settingsStore.Current.RawSupportEnabled),
-                        tracker));
-            });
+                settings.ImageCacheRamPercent = 1;
+                settings.PreloadForwardCount = 4;
+                settings.PreloadBackwardCount = 1;
+            },
+            // The production decoder factory, plus a weak-reference tracker around every decode.
+            Configure = services =>
+            {
+                var production = services.Last(d => d.ServiceType == typeof(IImageDecoderFactory)).ImplementationFactory!;
+                services.AddSingleton<IImageDecoderFactory>(p => new SoakTrackingDecoderFactory((IImageDecoderFactory)production(p), tracker));
+            },
         });
-
-        // Before anything reads the budgets: a small RAM share, clamped up by the app to the preload-window floor
-        // (window images x a fixed minimum box x 4 bytes). The default window (41 images) puts that floor at ~1.3 GB, which a
-        // machine with a small screen (CI runner: smaller decode box, ~4 MB per preview) never fills with 200 photos, so the
-        // soak silently stopped exercising eviction. A small window (6 images) makes the budget a few hundred MB on any
-        // screen/RAM, so the 200-photo folder always overflows the cache and the soak always evicts.
-        var store = sp.GetRequiredService<SettingsStore>();
-        var settings = store.Current;
-        settings.ImageCacheRamPercent = 1;
-        settings.PreloadForwardCount = 4;
-        settings.PreloadBackwardCount = 1;
-        store.Save(settings);
-
-        var window = sp.GetRequiredService<MainWindow>();
-        window.ViewModel.InstanceLabel = TestAppHost.TestInstanceLabel;
-        window.SuppressWindowPlacement();
-        window.Closed += (_, _) => sp.Dispose();
-        // Off-screen, not activated, not in the taskbar: no OS input is ever sent.
-        window.ShowInTaskbar = false;
-        window.ShowActivated = false;
-        window.WindowStartupLocation = WindowStartupLocation.Manual;
-        window.Left = -32000;
-        window.Top = -32000;
-        window.Width = 1920;
-        window.Height = 1080;
-        window.Show();
-        window.InitializeWithInitialPath(null);
+        // No window: a fixed 1280x720 preview box stands in for the viewport the shell would report (small enough that the
+        // 3000-navigation soak stays inside the hang guard, large enough that 200 previews overflow the cache budget).
+        app.Services.GetRequiredService<ViewportSizeSource>().TargetDecodeBox = new DecodeBox(1280, 720);
         return new SoakSession
         {
-            _sp = sp,
+            _app = app,
             _tracker = tracker,
-            Window = window,
-            Preview = sp.GetRequiredService<PhotoReview.Imaging.Caching.PreviewImageService>(),
-            SourceBytes = sp.GetRequiredService<SourceBytesCachePolicy>().Cache,
+            Preview = app.Services.GetRequiredService<PhotoReview.Imaging.Caching.PreviewImageService>(),
+            SourceBytes = app.Services.GetRequiredService<SourceBytesCachePolicy>().Cache,
         };
     }
 
@@ -461,51 +443,47 @@ internal sealed partial class SoakSession
     {
         // The folder reopens at the position the session remembers, which can be a compare pair (no single CurrentImage),
         // so "presented" is the metrics counter moving, not CurrentImage being set.
-        var before = Window.Metrics.Snapshot().PresentedImages;
-        await Window.LoadFolderAsync(folder);
+        var vm = ViewModel;
+        var before = vm.Metrics.Snapshot().PresentedImages;
+        await vm.OpenFolderAsync(folder, null);
         Assert.True(
             await StaTestHost.WaitForAsync(() =>
-                Window.ViewModel.TotalFiles > 0
-                && string.Equals(Path.GetDirectoryName(Window.Files[0]), folder, StringComparison.OrdinalIgnoreCase)
-                && Window.Metrics.Snapshot().PresentedImages > before, TimeSpan.FromSeconds(30)),
-            $"folder never presented. StatusText={Window.StatusText.Text}");
+                vm.TotalFiles > 0
+                && string.Equals(Path.GetDirectoryName(vm.Catalog.Paths[0]), folder, StringComparison.OrdinalIgnoreCase)
+                && vm.Metrics.Snapshot().PresentedImages > before, TimeSpan.FromSeconds(30)),
+            $"folder never presented. StatusText={vm.StatusText}");
     }
 
     /// <summary>Lets the background preload finish so samples are taken at rest (bounded; never required to be idle).</summary>
     public async Task SettleAsync()
     {
-        var idle = Window.ViewModel.PreloadController;
+        var idle = ViewModel.PreloadController;
         await StaTestHost.WaitForAsync(() => idle?.IsIdle ?? true, TimeSpan.FromSeconds(20));
         await StaTestHost.DrainAsync(TimeSpan.FromMilliseconds(150));
     }
 
     public SoakSample Sample(string label) => SoakSample.Take(label, Preview, SourceBytes, _tracker, new Probe());
 
-    public void InstallMoveAction(string destination)
-    {
-        var store = _sp.GetRequiredService<SettingsStore>();
-        var settings = store.Current;
-        settings.Actions =
-        [
-            new ReviewAction { Name = "Soak", Shortcut = "F3", Operation = FileOperationType.Move, Destination = destination, Confirm = false },
-        ];
-        store.Save(settings);
-    }
+    public void InstallMoveAction(string destination) => _app!.SaveSettings(settings => settings.Actions =
+    [
+        new ReviewAction { Name = "Soak", Shortcut = "F3", Operation = FileOperationType.Move, Destination = destination, Confirm = false },
+    ]);
 
     public Dictionary<string, WeakReference<object>> WeakHandles() => new()
     {
-        ["MainWindow"] = new WeakReference<object>(Window),
-        ["MainViewModel"] = new WeakReference<object>(Window.ViewModel),
+        ["MainViewModel"] = new WeakReference<object>(ViewModel),
         ["PreviewImageService"] = new WeakReference<object>(Preview),
-        ["PreloadController"] = new WeakReference<object>((object?)Window.ViewModel.PreloadController ?? Preview),
+        ["PreloadController"] = new WeakReference<object>((object?)ViewModel.PreloadController ?? Preview),
     };
 
+    /// <summary>Closes the session as the shell does and drops every reference to the graph. STA thread only.</summary>
     public Task CloseAsync()
     {
-        if (_closed) return Task.CompletedTask;
-        _closed = true;
-        // A never-activated window can refuse Close(); failing the test over cleanup is not wanted.
-        try { Window.Close(); } catch (InvalidOperationException) { }
+        var app = Interlocked.Exchange(ref _app, null);
+        if (app is null) return Task.CompletedTask;
+        app.Dispose();
+        Preview = null!;
+        SourceBytes = null;
         return Task.CompletedTask;
     }
 

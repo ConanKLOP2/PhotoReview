@@ -8,7 +8,7 @@ namespace PhotoReview.App.Tests.Viewport;
 /// <summary>
 /// WP-16 (adapter test): <see cref="IImageSurface"/> + <see cref="IFitSurface"/> trên <see cref="ViewportState"/> - engine thuần
 /// đứng thay ScrollViewer + Image để chạy <see cref="FitViewController"/> và <see cref="PointerInputController"/> THẬT, không sửa.
-/// Bắt chước đúng các nối của MainWindow/WpfImageSurface:
+/// Mirrors the wiring of the first (WPF) window and image surface, on which the G-INPUT golden was recorded:
 /// <list type="bullet">
 /// <item>binding: input layout đọc lại từ <see cref="ViewerState"/> ở mỗi lượt layout (Stretch, Width/Height, MaxWidth/MaxHeight);</item>
 /// <item><c>UpdateLayout</c> lặp tới khi sạch, gồm <c>MainImage_SizeChanged</c> -> <c>UpdateFitSize</c> khi đang Fit

@@ -4,12 +4,7 @@ param(
     [string]$OutputDirectory = '',
     # CI restores the whole solution once; pass this so the publish does not restore again.
     [switch]$NoRestore,
-    # RELEASE-SHELL-ONLY: ALSO publish the legacy WPF app (PhotoReview.App.exe + its WPF-only libraries) into the same folder.
-    # Off by default: the release package holds ONE product, the Win32 + Direct2D shell (PhotoReview.exe). Pass it only to build
-    # a WPF-bearing package yourself (and pass -IncludeWpf to verify-release.ps1 as well).
-    [switch]$IncludeWpf,
-    # WP-36: ALSO publish the OPTIONAL Native AOT variant of PhotoReview.exe (no WPF bridge; since WP-35 GD5 (#500) every
-    # secondary window is a Win32 dialog, so the AOT build opens Settings/Diagnostics/Recovery too) into its own folder. Needs the MSVC C++ build tools; without them the AOT step is skipped with a
+    # WP-36: ALSO publish the OPTIONAL Native AOT variant of PhotoReview.exe into its own folder. Needs the MSVC C++ build tools; without them the AOT step is skipped with a
     # warning and the normal publish is untouched. The default release (framework-dependent R2R hybrid) never changes.
     [switch]$Aot,
     # Same as -Aot, but missing MSVC or a failed AOT publish FAILS the script (the CI job whose only purpose is the AOT artifact).
@@ -22,23 +17,19 @@ param(
     [switch]$AotOnly
 )
 
-# RELEASE-SHELL-ONLY (supersedes the two-executable package of NO-WPF WP-30): the release package holds ONE product, the
-# Win32 + Direct2D shell (PhotoReview.exe). Framework-dependent ReadyToRun (PublishReadyToRun is set in the csproj), not
-# self-contained. The WPF app (PhotoReview.App.exe) is NOT published unless -IncludeWpf is passed; the WPF code stays in the
-# repository (its removal is WP-37). With -IncludeWpf the App is published FIRST and the shell second into the same folder:
-# the shared libraries are byte-identical in both publishes (R2R is deterministic).
+# RELEASE-SHELL-ONLY: the release package holds ONE product, the Win32 + Direct2D shell (PhotoReview.exe). Framework-dependent
+# ReadyToRun (PublishReadyToRun is set in the csproj), not self-contained. The legacy WPF app was removed by WP-37 (ADR 0011).
 # One script for ci.yml and release.yml so the two workflows cannot drift on what is shipped.
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
-    $OutputDirectory = Join-Path $repoRoot 'src\PhotoReview.App\bin\Release\net10.0-windows\publish'
+    $OutputDirectory = Join-Path $repoRoot 'src\PhotoReview.Shell.Win32\bin\Release\net10.0-windows\publish'
 }
 $out = [IO.Path]::GetFullPath($OutputDirectory)
 if ($AotOnly -and -not ($Aot -or $RequireAot)) { throw '-AotOnly needs -Aot or -RequireAot.' }
 
-# NO-WPF WP-36: PhotoReview.exe as Native AOT (-p:ShellAot=true in Shell.Win32.csproj: PublishAot + EventSourceSupport, no WPF
-# bridge). It is an OPTIONAL second artifact, never part of the normal release folder: the default release stays the framework-dependent
+# NO-WPF WP-36: PhotoReview.exe as Native AOT (-p:ShellAot=true in Shell.Win32.csproj: PublishAot + EventSourceSupport). It is an OPTIONAL second artifact, never part of the normal release folder: the default release stays the framework-dependent
 # R2R build, never AOT.
 function Find-VsWhere {
     if ($VsWherePath) {
@@ -80,8 +71,8 @@ function Publish-AotVariant {
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish (AOT) failed (exit $LASTEXITCODE)" }
     }
     finally {
-        # The AOT restore drops the WPF bridge from project.assets.json; put the default graph back so a later normal
-        # build/publish/test in this checkout is not poisoned.
+        # The AOT restore is RID-specific; put the default graph back so a later normal build/publish/test in this checkout
+        # is not poisoned.
         & dotnet restore $shellProject -v q /nodeReuse:false | Out-Null
     }
     # The native symbols are ~50 MB: not part of the artifact.
@@ -92,26 +83,16 @@ function Publish-AotVariant {
 }
 
 if (-not $AotOnly) {
-    $projects = @()
-    if ($IncludeWpf) { $projects += 'src\PhotoReview.App\PhotoReview.App.csproj' }
-    $projects += 'src\PhotoReview.Shell.Win32\PhotoReview.Shell.Win32.csproj'
+    $project = 'src\PhotoReview.Shell.Win32\PhotoReview.Shell.Win32.csproj'
+    $publishArgs = @('publish', (Join-Path $repoRoot $project), '-c', 'Release', '--self-contained', 'false', '-o', $out)
+    if ($NoRestore) { $publishArgs += '--no-restore' }
+    Write-Output "dotnet $($publishArgs -join ' ')"
+    & dotnet @publishArgs
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $project (exit $LASTEXITCODE)" }
 
-    foreach ($project in $projects) {
-        $projectPath = Join-Path $repoRoot $project
-        $publishArgs = @('publish', $projectPath, '-c', 'Release', '--self-contained', 'false', '-o', $out)
-        if ($NoRestore) { $publishArgs += '--no-restore' }
-        Write-Output "dotnet $($publishArgs -join ' ')"
-        & dotnet @publishArgs
-        if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $project (exit $LASTEXITCODE)" }
-    }
-
-    $executables = @('PhotoReview.exe')
-    if ($IncludeWpf) { $executables = @('PhotoReview.App.exe') + $executables }
-    foreach ($exe in $executables) {
-        if (-not (Test-Path -LiteralPath (Join-Path $out $exe) -PathType Leaf)) { throw "$exe is missing from $out after publish." }
-    }
+    if (-not (Test-Path -LiteralPath (Join-Path $out 'PhotoReview.exe') -PathType Leaf)) { throw "PhotoReview.exe is missing from $out after publish." }
     $bytes = (Get-ChildItem -LiteralPath $out -Recurse -File | Measure-Object -Property Length -Sum).Sum
-    Write-Output ('PASS: {0} published to {1} ({2:N1} MB)' -f ($executables -join ' + '), $out, ($bytes / 1MB))
+    Write-Output ('PASS: PhotoReview.exe published to {0} ({1:N1} MB)' -f $out, ($bytes / 1MB))
 }
 
 # Last on purpose: its restore is RID-specific and must not precede the normal --no-restore publishes above.

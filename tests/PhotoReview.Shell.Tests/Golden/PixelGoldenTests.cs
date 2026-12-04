@@ -39,7 +39,7 @@ public sealed class PixelGoldenTests(ITestOutputHelper output)
     internal static PixelFrame ReadGolden(string name)
     {
         var path = PixelGoldenFiles.PathOf(name);
-        Assert.True(File.Exists(path), $"Missing golden {path}: record it with tools/diag/record-golden.ps1 (PixelGoldenRecordTests).");
+        Assert.True(File.Exists(path), $"Missing golden {path}: the pixel goldens are frozen (recorded from the removed WPF window, ADR 0011): restore it from git.");
         return PngFile.Read(path);
     }
 

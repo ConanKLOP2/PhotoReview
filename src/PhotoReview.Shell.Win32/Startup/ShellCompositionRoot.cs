@@ -45,10 +45,10 @@ internal static class ShellCompositionRoot
         services.AddSingleton(sp => new FolderPicker(sp.GetService<IShellFolderDialog>() ?? UnwiredShellFolderDialog.Instance, host.OwnerWindow));
         services.AddSingleton<IFolderPicker, ShellFolderPickerAdapter>();
         // WP-35 GĐ1/GĐ5: cổng cửa sổ phụ = SecondaryWindowRouter. Mọi cửa sổ phụ (Settings, Recovery, Diagnostics, Benchmark, SkippedFiles,
-        // BatchReview, ZoomPrompt, ActionProfiles) mở bằng Win32SecondaryWindowPort (hộp thoại Win32 gốc, không WPF, cùng bản cho hybrid và
+        // BatchReview, ZoomPrompt, ActionProfiles) mở bằng Win32SecondaryWindowPort (hộp thoại Win32 gốc, cùng bản cho hybrid và
         // Native AOT); cửa sổ nào cổng không làm được (Settings khi catalog thiếu trang) rơi về cổng tạm SecondaryWindowFallback.
         // ISecondaryWindowPort đăng ký sẵn (test) thắng tất cả. Chủ sở hữu duy nhất của cổng = SecondaryWindowPortHost (Dispose đóng
-        // hộp thoại còn mở). Shell.Win32 KHÔNG còn phụ thuộc Shell.WpfBridge.
+        // hộp thoại còn mở).
         // Cổng tạm: Settings mở config.json, cửa sổ khác báo "không có trong bản này"
         // qua dòng trạng thái của view model thật (ShellNoticeSink: MainViewModel là transient, không resolve lại được).
         services.AddSingleton(sp => new SecondaryWindowFallback(sp.GetRequiredService<IAppPaths>(),

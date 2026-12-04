@@ -143,7 +143,7 @@ public sealed class RafPreviewRangeTests
         var path = temp.File("truncated.raf", Build(160, 0x7FFF_FFFF, Full));
         var full = new RecordingFullDecoder(File.ReadAllBytes(jpegPath));
 
-        var decoded = new RawDecoder(new WpfBitmapImageDecoder(), noPreviewDecoder: full)
+        var decoded = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), noPreviewDecoder: full)
             .Decode(new DecodeRequest(path, DecodeBox.Unbounded));
 
         Assert.Equal(1, full.CallCount);
@@ -158,7 +158,7 @@ public sealed class RafPreviewRangeTests
         public IDecodedImage Decode(DecodeRequest request)
         {
             CallCount++;
-            return new WpfBitmapImageDecoder().Decode(request with { Bytes = jpeg });
+            return new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(request with { Bytes = jpeg });
         }
     }
 }

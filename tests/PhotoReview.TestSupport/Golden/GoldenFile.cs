@@ -56,7 +56,7 @@ public static class GoldenFile
     public static void Write<T>(string fileName, GoldenDocument<T> document, JsonTypeInfo<T> itemInfo)
     {
         if (!IsRecordingEnabled)
-            throw new InvalidOperationException($"Writing golden files needs {RecordEnvironmentVariable}=1 (tools/diag/record-golden.ps1).");
+            throw new InvalidOperationException($"Writing golden files needs {RecordEnvironmentVariable}=1, set on purpose.");
         System.IO.Directory.CreateDirectory(Directory);
         File.WriteAllText(PathOf(fileName), Render(document, itemInfo), new UTF8Encoding(false));
     }

@@ -23,7 +23,7 @@ public sealed class PreviewImageServiceDegradedFallbackTests : IDisposable
 
     private sealed class FlaggingDecoder(bool degraded, ManualResetEventSlim? gate = null) : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _inner = new();
+        private readonly WicDirectDecoder _inner = new(PixelBufferImageCodec.Instance);
         private int _calls;
         public int Calls => Volatile.Read(ref _calls);
 
@@ -50,7 +50,7 @@ public sealed class PreviewImageServiceDegradedFallbackTests : IDisposable
     }
 
     private static PreviewImageService NewService(string diskDir, IImageDecoder decoder) =>
-        new(new ReviewMetrics(), () => false, () => 32, WpfBitmapSourceCodec.Instance, capacityBytes: 64L * 1024 * 1024, diskCacheDirectory: diskDir, decoder: decoder);
+        new(new ReviewMetrics(), () => false, () => 32, PixelBufferImageCodec.Instance, capacityBytes: 64L * 1024 * 1024, diskCacheDirectory: diskDir, decoder: decoder);
 
     [Fact]
     public async Task GetPreviewAsync_DegradedFallback_IsReturnedButNotCachedInRamOrOnDisk()

@@ -57,6 +57,35 @@ public sealed class SecondaryDialogPresenterTests
         Assert.True(action.Confirm);
     }
 
+    [Theory(DisplayName = "SaveCurrent maps the operation combo index to the operation, and Open maps it back")]
+    [InlineData(0, FileOperationType.Move)]
+    [InlineData(1, FileOperationType.Copy)]
+    [InlineData(2, FileOperationType.Recycle)]
+    public void ActionProfiles_OperationIndexRoundTrips(int index, FileOperationType expected)
+    {
+        var presenter = new ActionProfilesPresenter([Action("A", "F6", index == 0 ? FileOperationType.Copy : FileOperationType.Move)]);
+        presenter.Open(presenter.Actions[0]);
+
+        presenter.SaveCurrent(new ActionProfileForm("A", "F6", index, "Out", false));
+
+        Assert.Equal(expected, presenter.Actions[0].Operation);
+        Assert.Equal(index, presenter.Open(presenter.Actions[0])!.OperationIndex);
+    }
+
+    [Fact(DisplayName = "SaveCurrent stores a padded key alias under its canonical name, and only in the open row")]
+    public void ActionProfiles_SaveCurrentCanonicalizesAnAlias()
+    {
+        var presenter = new ActionProfilesPresenter([Action("A", "F6"), Action("B", "F7")]);
+        presenter.Open(presenter.Actions[0]);
+
+        presenter.SaveCurrent(new ActionProfileForm("  Renamed  ", " Return ", 1, "  Elsewhere ", false));
+        var next = presenter.Open(presenter.Actions[1]);
+
+        var saved = presenter.Actions[0];
+        Assert.Equal(("Renamed", "Enter", "Elsewhere", false, FileOperationType.Copy),
+            (saved.Name, saved.Shortcut, saved.Destination, saved.Confirm, saved.Operation));
+        Assert.Equal("B", next!.Name);
+    }
     [Fact(DisplayName = "A removed row that is still 'open' is never written back")]
     public void ActionProfiles_RemovedRowIsNotWrittenBack()
     {

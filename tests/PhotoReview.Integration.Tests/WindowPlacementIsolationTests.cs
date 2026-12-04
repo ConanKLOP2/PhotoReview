@@ -1,23 +1,23 @@
 using System.IO;
 using Microsoft.Extensions.DependencyInjection;
-using PhotoReview.App;
-using PhotoReview.App.Composition;
+using PhotoReview.App.Windowing;
 using PhotoReview.Core;
+using PhotoReview.Core.Abstractions;
 using PhotoReview.Integration.Tests.Infrastructure;
 
 namespace PhotoReview.Integration.Tests;
 
 /// <summary>
-/// Regression: a test window that is really closed (Save placement) must write window-placement.json under the
-/// test data root, never under the user's %LOCALAPPDATA%\PhotoReview. The real file is never read or written here:
-/// the assertions compare resolved paths and inspect only the temp root.
+/// Regression: the window placement file of a test graph must resolve under the test data root, never under the user's
+/// %LOCALAPPDATA%\PhotoReview. The real file is never read or written here: the assertions compare resolved paths and
+/// inspect only the temp root. The shell's close path itself is covered by PhotoReview.Shell.Integration.Tests.
 /// </summary>
 [Trait("Category", "UI")]
 [Collection("GlobalState")]
 public sealed class WindowPlacementIsolationTests
 {
     [Fact]
-    public async Task ClosingAMainWindowFromTheProductionGraph_WritesPlacementUnderTheTestDataRoot()
+    public async Task PlacementSavedThroughTheProductionGraphPaths_LandsUnderTheTestDataRoot()
     {
         using var dataRoot = new DataRootFixture();
         var realFile = Path.Combine(
@@ -27,20 +27,18 @@ public sealed class WindowPlacementIsolationTests
         Assert.NotEqual(realFile, expected, StringComparer.OrdinalIgnoreCase);
         Assert.StartsWith(dataRoot.Path, expected, StringComparison.OrdinalIgnoreCase);
 
-        string? windowPlacementFile = null;
+        string? graphFile = null;
         await StaTestHost.RunAsync(() =>
         {
-            // Standard production composition; no SuppressWindowPlacement, so Window_Closing really saves.
-            using var sp = AppHost.BuildServices(s => s.AddSingleton(ThrowingRecycleBin.Instance));
-            var window = sp.GetRequiredService<MainWindow>();
-            windowPlacementFile = window.PlacementFile;
-            window.Show();
-            window.Close();
+            // The shell saves its placement to IAppPaths.WindowPlacementFile of this graph.
+            using var app = TestAppHost.Create(null);
+            graphFile = app.Services.GetRequiredService<IAppPaths>().WindowPlacementFile;
+            new JsonWindowPlacementStore().Save(graphFile, new WindowPlacementData(44, 0, 1, -1, -1, -1, -1, 120, 90, 920, 590));
             return Task.CompletedTask;
         });
 
-        Assert.Equal(expected, windowPlacementFile, ignoreCase: true);
-        Assert.True(File.Exists(expected), "Closing the window did not write window-placement.json under the test data root.");
+        Assert.Equal(expected, graphFile, ignoreCase: true);
+        Assert.True(File.Exists(expected), "Saving did not write window-placement.json under the test data root.");
     }
 
     [Fact]

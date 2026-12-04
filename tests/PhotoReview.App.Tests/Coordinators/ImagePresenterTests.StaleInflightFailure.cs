@@ -2,6 +2,7 @@ using System.IO;
 using PhotoReview.App.Coordinators;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Model;
+using PhotoReview.Imaging.Decoding.Wic;
 
 namespace PhotoReview.App.Tests.Coordinators;
 
@@ -20,7 +21,7 @@ public sealed partial class ImagePresenterTests
     /// </summary>
     private sealed class HoldFirstFailureDecoder(string watchedPath) : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _inner = new();
+        private readonly WicDirectDecoder _inner = new(PixelBufferImageCodec.Instance);
         private int _held;
 
         public TaskCompletionSource Failed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -47,7 +48,7 @@ public sealed partial class ImagePresenterTests
     /// <summary>A member whose first decode fails with FileNotFound (stale, the file is on disk) and whose retry fails with a generic error.</summary>
     private sealed class StaleThenBrokenDecoder(string memberPath) : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _inner = new();
+        private readonly WicDirectDecoder _inner = new(PixelBufferImageCodec.Instance);
         private int _memberCalls;
 
         public IDecodedImage Decode(DecodeRequest request)
@@ -64,7 +65,7 @@ public sealed partial class ImagePresenterTests
     /// <summary>Every decode of the member fails with FileNotFound although the file is on disk: failures that all joined an older failed decode.</summary>
     private sealed class AlwaysStaleDecoder(string memberPath) : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _inner = new();
+        private readonly WicDirectDecoder _inner = new(PixelBufferImageCodec.Instance);
         public int MemberCalls;
 
         public IDecodedImage Decode(DecodeRequest request)
@@ -86,7 +87,7 @@ public sealed partial class ImagePresenterTests
         var service = new PreviewImageService(
             _metrics,
             () => false,
-            (Func<DecodeBox>)(() => new DecodeBox(1920, 0)), WpfBitmapSourceCodec.Instance,
+            (Func<DecodeBox>)(() => new DecodeBox(1920, 0)), PixelBufferImageCodec.Instance,
             capacityBytes: 64 * 1024 * 1024,
             currentBackend: () => DecoderBackend.Wpf,
             disableDiskCacheOverride: true,
@@ -111,7 +112,7 @@ public sealed partial class ImagePresenterTests
         var service = new PreviewImageService(
             _metrics,
             () => false,
-            (Func<DecodeBox>)(() => new DecodeBox(1920, 0)), WpfBitmapSourceCodec.Instance,
+            (Func<DecodeBox>)(() => new DecodeBox(1920, 0)), PixelBufferImageCodec.Instance,
             capacityBytes: 64 * 1024 * 1024,
             currentBackend: () => DecoderBackend.Wpf,
             disableDiskCacheOverride: true,
@@ -138,7 +139,7 @@ public sealed partial class ImagePresenterTests
         var service = new PreviewImageService(
             _metrics,
             () => false,
-            (Func<DecodeBox>)(() => new DecodeBox(1920, 0)), WpfBitmapSourceCodec.Instance,
+            (Func<DecodeBox>)(() => new DecodeBox(1920, 0)), PixelBufferImageCodec.Instance,
             capacityBytes: 64 * 1024 * 1024,
             currentBackend: () => DecoderBackend.Wpf,
             disableDiskCacheOverride: true,

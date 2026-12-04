@@ -5,7 +5,11 @@ using PhotoReview.App.Services;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
+using PhotoReview.Core.Model;
 using PhotoReview.Imaging.Caching;
+using PhotoReview.Imaging.Decoding;
+using PhotoReview.Imaging.LibRaw;
+using PhotoReview.Imaging.TurboJpeg;
 using PhotoReview.Shell.Win32.Dialogs;
 using PhotoReview.Shell.Win32.Hosting;
 using PhotoReview.Shell.Win32.Startup;
@@ -71,6 +75,30 @@ public sealed class ShellCompositionRootTests : IDisposable
         Assert.IsType<Win32PresentationSink>(viewModel.Presenter.Sink);
         // Hai MainViewModel khác nhau chia sẻ cùng dịch vụ singleton (cache, settings), không chia sẻ trạng thái.
         Assert.Same(provider.GetRequiredService<PreviewImageService>(), provider.GetRequiredService<PreviewImageService>());
+    }
+
+    [Fact]
+    public void ImageDecoderFactory_OfTheRealShellGraph_RegistersTheShellBackends()
+    {
+        using var provider = Build();
+
+        var factory = provider.GetRequiredService<IImageDecoderFactory>();
+
+        // The optional native backends are registered exactly when their library loads next to the app.
+        var expected = new List<DecoderBackend> { DecoderBackend.Wpf, DecoderBackend.WicDirect };
+        if (TurboJpegAvailability.Probe(out _))
+        {
+            expected.Add(DecoderBackend.TurboJpeg);
+        }
+
+        if (LibRawAvailability.Probe(out _))
+        {
+            expected.Add(DecoderBackend.LibRaw);
+        }
+
+        Assert.Equal(expected, Enum.GetValues<DecoderBackend>().Where(factory.IsRegistered));
+        // A saved "Wpf" setting has no WPF decoder behind it: it must still build (NE-8: served by WicDirect).
+        Assert.NotNull(factory.Create(DecoderBackend.Wpf));
     }
 
     [Fact]

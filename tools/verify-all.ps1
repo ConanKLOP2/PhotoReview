@@ -22,7 +22,7 @@ param(
 # ./verify-all.ps1 -All                # Everything (CI+local exhaustive)
 # ./verify-all.ps1 -TestReport         # Print test timing report (requires running tests)
 # ./verify-all.ps1 -Hidden             # Route the xUnit test step(s) through tools/run-tests-hidden.ps1
-#                                       # (a private, non-interactive desktop) so Category=UI real-WPF
+#                                       # (a private, non-interactive desktop) so Category=UI real
 #                                       # windows/MessageBoxes never appear on your desktop. Combine with
 #                                       # -Parallel freely (each project gets its own private desktop name).
 # ./verify-all.ps1 -PerfGate           # OPTIONAL local perf gate: --startup-probe on the published exes vs
@@ -32,7 +32,7 @@ param(
 #                                       # roughly in half (measured 170s -> 81s on the default filter across
 #                                       # the 5 projects); each project is still a separate OS process, so this
 #                                       # does not change xUnit's own within-assembly [Collection("GlobalState")]
-#                                       # serialization. NOTE: Integration.Tests spins real WPF windows/dialogs
+#                                       # serialization. NOTE: Integration.Tests spins real windows/dialogs
 #                                       # (Category=UI); running it alongside another worktree's own Integration
 #                                       # test run on the same machine can pop a real, visible MessageBox on the
 #                                       # shared desktop (both are separate processes, so nothing serializes them
@@ -42,10 +42,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $solution = Join-Path $root 'PhotoReview.slnx'
-$appProject = Join-Path $root 'src\PhotoReview.App\PhotoReview.App.csproj'
 $shellProject = Join-Path $root 'src\PhotoReview.Shell.Win32\PhotoReview.Shell.Win32.csproj'
 . (Join-Path $PSScriptRoot 'Publish-Guard.ps1')
-$approvedPublishRoots = @((Join-Path $root 'src\PhotoReview.App\bin'), (Join-Path $root 'outputs\release'))
+$approvedPublishRoots = @((Join-Path $root 'src\PhotoReview.Shell.Win32\bin'), (Join-Path $root 'outputs\release'))
 
 # Build filter string dynamically
 # NOTE: This filter is verified to match TEST_FILTER in .github/workflows/ci.yml and AGENTS.md > Tests.
@@ -58,11 +57,11 @@ if (-not $All) {
 }
 if ([string]::IsNullOrWhiteSpace($ReleaseDirectory)) {
     # Matches the framework-dependent artifact path documented in README.md/AGENTS.md
-    # (src/PhotoReview.App/bin/Release/net10.0-windows/publish for -Configuration Release),
+    # (src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish for -Configuration Release),
     # so running this gate with no override actually populates the documented location.
-    [xml]$appProjectXml = Get-Content -LiteralPath $appProject
-    $targetFramework = $appProjectXml.SelectSingleNode('//TargetFramework').InnerText
-    $ReleaseDirectory = Join-Path $root "src\PhotoReview.App\bin\$Configuration\$targetFramework\publish"
+    [xml]$shellProjectXml = Get-Content -LiteralPath $shellProject
+    $targetFramework = $shellProjectXml.SelectSingleNode('//TargetFramework').InnerText
+    $ReleaseDirectory = Join-Path $root "src\PhotoReview.Shell.Win32\bin\$Configuration\$targetFramework\publish"
 }
 
 function Publish-ReleaseDirectory([string]$Directory, [bool]$SelfContained) {
@@ -75,15 +74,11 @@ function Publish-ReleaseDirectory([string]$Directory, [bool]$SelfContained) {
     # carry the marker a previous publish wrote (see tools/Publish-Guard.ps1).
     Assert-ReleaseDirectoryOwned -Directory $Directory -ApprovedRoots $approvedPublishRoots
     if (Test-Path -LiteralPath $Directory) { Remove-Item -LiteralPath $Directory -Recurse -Force }
-    # NO-WPF WP-30: both executables (PhotoReview.App.exe, PhotoReview.exe) go into the same folder (same order as
-    # tools/publish-release.ps1, which CI and release.yml use).
-    foreach ($project in @($appProject, $shellProject)) {
-        $publishArgs = @($project, '-c', $Configuration, '-o', $Directory, '--nologo')
-        if ($SelfContained) { $publishArgs += @('--self-contained', 'true', '-r', 'win-x64') }
-        else { $publishArgs += @('--self-contained', 'false') }
-        dotnet publish @publishArgs
-        if ($LASTEXITCODE -ne 0) { return }
-    }
+    $publishArgs = @($shellProject, '-c', $Configuration, '-o', $Directory, '--nologo')
+    if ($SelfContained) { $publishArgs += @('--self-contained', 'true', '-r', 'win-x64') }
+    else { $publishArgs += @('--self-contained', 'false') }
+    dotnet publish @publishArgs
+    if ($LASTEXITCODE -ne 0) { return }
     Set-ReleaseDirectoryMarker $Directory
 }
 
@@ -258,8 +253,7 @@ $testProjects = @(
     'PhotoReview.Integration.Tests',
     'PhotoReview.App.Tests',
     'PhotoReview.Shell.Tests',
-    'PhotoReview.Shell.Integration.Tests',
-    'PhotoReview.Shell.WpfBridge.Tests'
+    'PhotoReview.Shell.Integration.Tests'
 )
 
 function Get-XunitTestArgs([string]$TestProject) {
@@ -282,7 +276,7 @@ function Get-XunitTestArgs([string]$TestProject) {
 $hiddenRunner = Join-Path $PSScriptRoot 'run-tests-hidden.ps1'
 
 # -Hidden: run `dotnet test` on a private, non-interactive desktop (tools/run-tests-hidden.ps1) instead of
-# directly, so Category=UI real-WPF windows/MessageBoxes never appear on the caller's desktop. $DesktopTag
+# directly, so Category=UI real windows/MessageBoxes never appear on the caller's desktop. $DesktopTag
 # gives each concurrent project (-Parallel) its own desktop name so they don't collide.
 function Invoke-XunitTestArgs([string[]]$TestArgs, [string]$DesktopTag) {
     if ($Hidden) {

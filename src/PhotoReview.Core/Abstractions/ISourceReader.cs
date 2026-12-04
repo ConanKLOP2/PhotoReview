@@ -18,7 +18,7 @@ public enum SourceReadPriority
 /// <summary>
 /// Q-R29 option C-2: the single choke point every source-image byte read goes through --
 /// <see cref="PhotoReview.Imaging.Caching.SourceBytesCache"/>, the decoders
-/// (<c>WicDirectDecoder</c>, <c>WpfBitmapImageDecoder</c>), and <c>PreviewImageService</c>'s
+/// (<c>WicDirectDecoder</c>, TurboJPEG), and <c>PreviewImageService</c>'s
 /// diagnostic pre-read all open the source file through this seam instead of their own
 /// <see cref="FileStream"/> construction. The default implementation
 /// (<see cref="PhysicalSourceReader"/>) is byte-for-byte the flags every one of those call sites used

@@ -13,8 +13,8 @@ public sealed class RecycleBinContractTests
 {
     private static readonly string[] AssemblyNames =
     [
-        "PhotoReview.Core", "PhotoReview.Platform.Windows", "PhotoReview.App", "PhotoReview.App.Shared",
-        "PhotoReview.Shell.Win32", "PhotoReview.Shell.Rendering", "PhotoReview.Shell.Interop", "PhotoReview.Shell.WpfBridge",
+        "PhotoReview.Core", "PhotoReview.Platform.Windows", "PhotoReview.App.Shared",
+        "PhotoReview", "PhotoReview.Shell.Rendering", "PhotoReview.Shell.Interop",
         "PhotoReview.Imaging", "PhotoReview.Benchmarking",
     ];
 

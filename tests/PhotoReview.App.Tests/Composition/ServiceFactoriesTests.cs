@@ -11,7 +11,7 @@ using PhotoReview.Imaging.Raw;
 
 namespace PhotoReview.App.Tests.Composition;
 
-/// <summary>Guards the two DI wirings of App.xaml.cs that no other test observes (both went through <see cref="ServiceFactories"/>).</summary>
+/// <summary>Guards the two DI wirings of the shared registration that no other test observes (both went through <see cref="ServiceFactories"/>).</summary>
 public sealed class ServiceFactoriesTests
 {
     private static readonly DateTime Stamp = new(2026, 9, 29, 0, 0, 0, DateTimeKind.Utc);
@@ -194,7 +194,7 @@ public sealed class ServiceFactoriesTests
         var paths = new AppPaths(root.Combine("data"));
         var store = new SettingsStore(paths, new PhysicalFileSystem(), NullLog.Instance);
         store.Save(new AppSettings { WebpHeicSupportEnabled = false });
-        using var provider = AppHost.BuildServices(s => s.AddSingleton(store));
+        using var provider = SharedTestHost.Build(s => s.AddSingleton(store));
         var decoder = provider.GetRequiredService<IImageDecoderFactory>().Create(backend);
 
         // Refused before any read (the file does not exist), with the localized "turned off" sentence, not a file-not-found.

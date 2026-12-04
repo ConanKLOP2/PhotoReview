@@ -4,8 +4,8 @@ using PhotoReview.TestSupport.Windows;
 namespace PhotoReview.Imaging.Tests.Pixels;
 
 /// <summary>
-/// WP-02 / C-03: <see cref="PixelOps.ApplyOrientation"/> giống từng byte đường WPF hiện tại (<see cref="ExifOrientation.Apply"/>,
-/// tức TransformedBitmap) trên 8 orientation, cả ảnh lẻ 1x1/1xN/Nx1 và kích thước cắt ngang ô chuyển vị 32x32; quyền sở hữu src;
+/// WP-02 / C-03: <see cref="PixelOps.ApplyOrientation"/> giống từng byte TransformedBitmap của WPF
+/// (<see cref="WpfReference.ApplyOrientation"/>) trên 8 orientation, cả ảnh lẻ 1x1/1xN/Nx1 và kích thước cắt ngang ô chuyển vị 32x32; quyền sở hữu src;
 /// và tính chất "áp orientation rồi nghịch đảo = gốc".
 /// </summary>
 public sealed class PixelOpsOrientationTests
@@ -25,7 +25,7 @@ public sealed class PixelOpsOrientationTests
     public void ApplyOrientation_MatchesWpfTransformedBitmap_ByteForByte(int orientation, int width, int height, PixelLayout layout)
     {
         using var original = PixelAssert.CreatePattern(width, height, layout, seed: (orientation * 1000) + width + height);
-        var reference = WpfExifOrientation.Apply(PixelAssert.ToBitmapSource(original), orientation);
+        var reference = WpfReference.ApplyOrientation(PixelAssert.ToBitmapSource(original), orientation);
 
         using var actual = PixelOps.ApplyOrientation(PixelAssert.Clone(original), orientation);
 

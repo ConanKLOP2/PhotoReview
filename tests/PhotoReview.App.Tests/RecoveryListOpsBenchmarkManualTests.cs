@@ -4,8 +4,8 @@ using Xunit.Abstractions;
 namespace PhotoReview.App.Tests;
 
 /// <summary>
-/// Manual micro-benchmark for the list operations RecoveryWindow.Dismiss/RefreshEntries use on a large journal
-/// (measures the collection pattern in isolation, not the WPF window): List.RemoveAll(other.Contains) versus a
+/// Manual micro-benchmark for the list operations the Recovery window's dismiss/refresh use on a large journal
+/// (measures the collection pattern in isolation, not the window): List.RemoveAll(other.Contains) versus a
 /// HashSet lookup. Run: dotnet test -c Release --filter "Category=Manual&amp;FullyQualifiedName~RecoveryListOps".
 /// </summary>
 [Trait("Category", "Manual")]

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using PhotoReview.App.Composition;
 using PhotoReview.Core.Model;
 using PhotoReview.Imaging.Decoding;
 
@@ -6,17 +7,21 @@ namespace PhotoReview.Architecture.Tests;
 
 /// <summary>
 /// AR01: locks the boundary between "backend offered in Settings" and "backend actually wired up
-/// in the App's DI graph". Before AR01, ImageDecoderFactory used Type.GetType/Activator.CreateInstance
-/// to opportunistically pick up PhotoReview.Imaging.TurboJpeg, which silently produced a WPF fallback
-/// in release because App.csproj never referenced that assembly.
+/// in the shared DI graph". Before AR01, ImageDecoderFactory used Type.GetType/Activator.CreateInstance
+/// to opportunistically pick up PhotoReview.Imaging.TurboJpeg, which silently produced a fallback
+/// decoder in release because the application project never referenced that assembly.
 /// </summary>
 public sealed class DecoderRegistrationTests
 {
-    [Fact(DisplayName = "AR01: App.ConfigureServices registers every DecoderBackend offered in Settings")]
+    [Fact(DisplayName = "AR01: AddPhotoReviewShared registers every DecoderBackend offered in Settings")]
     public void Release_RegistersEveryBackendOfferedInSettings()
     {
         var services = new ServiceCollection();
-        PhotoReview.App.App.ConfigureServices(services);
+        // The options the Win32 shell passes (ShellCompositionRoot): pixel-buffer codec, no WPF fallback decoder.
+        services.AddPhotoReviewShared(new SharedServiceOptions(
+            PixelBufferImageCodec.Instance,
+            WpfFallbackDecoder: null,
+            ThumbnailDecoder: _ => new PhotoReview.Imaging.Decoding.Wic.WicDirectDecoder(PixelBufferImageCodec.Instance)));
         using var provider = services.BuildServiceProvider();
 
         var factory = provider.GetRequiredService<IImageDecoderFactory>();
@@ -27,7 +32,7 @@ public sealed class DecoderRegistrationTests
 
         Assert.True(
             unregistered.Count == 0,
-            $"DecoderBackend values not registered in the App's IImageDecoderFactory: {string.Join(", ", unregistered)}");
+            $"DecoderBackend values not registered in the shared IImageDecoderFactory: {string.Join(", ", unregistered)}");
     }
 
     [Fact(DisplayName = "AR01: ImageDecoderFactory no longer resolves backends via reflection")]

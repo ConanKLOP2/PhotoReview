@@ -14,7 +14,7 @@
     -KeepFrames is given. Never commit or share them.
 
 .EXAMPLE
-  .\fullscreen-capture.ps1 -Exe C:\...\PhotoReview.App.exe -Photos C:\photos -Out $env:TEMP\f11 -Scenarios DISPLAY4:Max,DISPLAY4:Normal,DISPLAY1:Max,DISPLAY1:Normal
+  .\fullscreen-capture.ps1 -Exe C:\...\PhotoReview.exe -Photos C:\photos -Out $env:TEMP\f11 -Scenarios DISPLAY4:Max,DISPLAY4:Normal,DISPLAY1:Max,DISPLAY1:Normal
 #>
 param(
   [Parameter(Mandatory)][string]$Exe,

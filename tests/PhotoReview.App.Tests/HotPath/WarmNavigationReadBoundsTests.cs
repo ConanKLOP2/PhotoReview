@@ -110,12 +110,12 @@ public sealed class WarmNavigationReadBoundsTests : IAsyncLifetime
         var previewService = new PreviewImageService(
             metrics,
             () => previewContext.IsOriginalLoadingMode(),
-            () => previewContext.TargetDecodeWidth(), WpfBitmapSourceCodec.Instance,
+            () => previewContext.TargetDecodeWidth(), PixelBufferImageCodec.Instance,
             capacityBytes: 64 * 1024 * 1024,
             currentBackend: () => previewContext.CurrentBackend(),
             disableDiskCacheOverride: true);
 
-        var thumbnailCache = new ThumbnailCache(WpfBitmapSourceCodec.Instance,
+        var thumbnailCache = new ThumbnailCache(PixelBufferImageCodec.Instance,
             diskDirectory: Path.Combine(tempDir, "thumbs"),
             maxRamBytes: 16 * 1024 * 1024);
 

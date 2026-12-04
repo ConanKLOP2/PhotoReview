@@ -79,7 +79,7 @@ public sealed class RawDecoderTests
         var tiff = SyntheticRawBuilder.BuildTiff(littleEndian: true, jpegBytes: jpeg, orientation: 6);
 
         var reader = new TrackingSourceReader(tiff);
-        var innerDecoder = new WpfBitmapImageDecoder(reader);
+        var innerDecoder = new WicDirectDecoder(PixelBufferImageCodec.Instance, reader);
         var decoder = new RawDecoder(innerDecoder, reader);
 
         var info = decoder.ReadInfo("test.dng");
@@ -98,7 +98,7 @@ public sealed class RawDecoderTests
     {
         var reader = new TrackingSourceReader(new byte[128]);
         var containerReader = new CountingContainerReader();
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder(reader), reader,
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance, reader), reader,
             new RawContainerReaderRegistry([containerReader]));
 
         var first = decoder.ReadInfo("virtual.dng");
@@ -120,7 +120,7 @@ public sealed class RawDecoderTests
         Array.Copy(tiff, largeFile, tiff.Length);
 
         var trackingReader = new TrackingSourceReader(largeFile);
-        var innerDecoder = new WpfBitmapImageDecoder(trackingReader);
+        var innerDecoder = new WicDirectDecoder(PixelBufferImageCodec.Instance, trackingReader);
         var decoder = new RawDecoder(innerDecoder, trackingReader);
 
         var request = new DecodeRequest("large.dng", new DecodeBox(300, 300));
@@ -150,7 +150,7 @@ public sealed class RawDecoderTests
         {
             var reader = new TrackingSourceReader(largeFile);
             var cache = new SourceBytesCache(2 * 1024 * 1024, reader);
-            var decoder = new RawDecoder(new WpfBitmapImageDecoder(reader), reader, sourceBytesCache: cache);
+            var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance, reader), reader, sourceBytesCache: cache);
             var request = new DecodeRequest(path, new DecodeBox(320, 240), priority: SourceReadPriority.Preload);
 
             decoder.Decode(request);
@@ -182,10 +182,10 @@ public sealed class RawDecoderTests
         File.WriteAllBytes(path, largeFile);
         var bytesCache = new SourceBytesCache(16 * 1024 * 1024);
         var metrics = new ReviewMetrics();
-        var service = new PreviewImageService(metrics, () => false, () => new DecodeBox(320, 240), WpfBitmapSourceCodec.Instance,
+        var service = new PreviewImageService(metrics, () => false, () => new DecodeBox(320, 240), PixelBufferImageCodec.Instance,
             capacityBytes: 64 * 1024 * 1024, diskCacheDirectory: Path.Combine(root, "preview-cache"),
             diskCacheCapacityBytes: 0, disableDiskCacheOverride: true,
-            decoder: new RawDecoder(new WpfBitmapImageDecoder(), sourceBytesCache: bytesCache), sourceBytesCache: bytesCache);
+            decoder: new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), sourceBytesCache: bytesCache), sourceBytesCache: bytesCache);
         try
         {
             Assert.Equal(1, service.GetCurrentCacheKey(path).SourceKind);
@@ -220,14 +220,14 @@ public sealed class RawDecoderTests
         var tiff = SyntheticRawBuilder.BuildTiff(littleEndian: true, jpegBytes: jpeg, orientation: orientation);
 
         var reader = new TrackingSourceReader(tiff);
-        var innerDecoder = new WpfBitmapImageDecoder(reader);
+        var innerDecoder = new WicDirectDecoder(PixelBufferImageCodec.Instance, reader);
         var decoder = new RawDecoder(innerDecoder, reader);
 
         var request = new DecodeRequest("test.dng", DecodeBox.Unbounded, applyOrientation: true);
         var result = decoder.Decode(request);
 
         Assert.Equal(orientation, result.Orientation);
-        var bitmap = Assert.IsAssignableFrom<BitmapSource>(result.PlatformImage);
+        var bitmap = result.ToBitmap();
         Assert.Equal(System.Windows.Media.PixelFormats.Bgr32, bitmap.Format);
         if (expectTransposed)
         {
@@ -263,7 +263,7 @@ public sealed class RawDecoderTests
             File.WriteAllBytes(taggedPath, taggedJpeg);
             File.WriteAllBytes(rawPath, SyntheticRawBuilder.BuildTiff(littleEndian: true, jpegBytes: untaggedPreview));
 
-            var wic = new WicDirectDecoder(WpfBitmapSourceCodec.Instance);
+            var wic = new WicDirectDecoder(PixelBufferImageCodec.Instance);
             var expected = wic.Decode(new DecodeRequest(taggedPath, DecodeBox.Unbounded));
             var actual = new RawDecoder(wic).Decode(new DecodeRequest(rawPath, DecodeBox.Unbounded));
             var comparison = ImageCompare.Compare(expected, actual);
@@ -302,14 +302,14 @@ public sealed class RawDecoderTests
     public void Decode_TruncatedRawContainerOrEmbeddedPreview_FailsWithTypedErrors()
     {
         var truncatedContainerReader = new TrackingSourceReader([0x49, 0x49, 0x2A]);
-        var truncatedContainerDecoder = new RawDecoder(new WpfBitmapImageDecoder(truncatedContainerReader), truncatedContainerReader);
+        var truncatedContainerDecoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance, truncatedContainerReader), truncatedContainerReader);
         Assert.ThrowsAny<NotSupportedException>(() => truncatedContainerDecoder.Decode(new DecodeRequest("broken.dng", DecodeBox.Unbounded)));
 
         var jpeg = SyntheticRawBuilder.CreateMinimalJpeg(320, 240);
         var complete = SyntheticRawBuilder.BuildTiff(littleEndian: true, jpegBytes: jpeg);
         var truncated = complete.AsSpan(0, complete.Length - 8).ToArray();
         var truncatedPreviewReader = new TrackingSourceReader(truncated);
-        var truncatedPreviewDecoder = new RawDecoder(new WpfBitmapImageDecoder(truncatedPreviewReader), truncatedPreviewReader);
+        var truncatedPreviewDecoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance, truncatedPreviewReader), truncatedPreviewReader);
         Assert.Throws<InvalidDataException>(() => truncatedPreviewDecoder.Decode(new DecodeRequest("broken.dng", DecodeBox.Unbounded)));
     }
 
@@ -317,7 +317,7 @@ public sealed class RawDecoderTests
     public void Decode_UnsupportedRawContainer_CarriesTheLocalizedUnsupportedSentence()
     {
         var reader = new TrackingSourceReader([0x49, 0x49, 0x2A]);
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder(reader), reader);
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance, reader), reader);
 
         var ex = Assert.ThrowsAny<NotSupportedException>(() => decoder.Decode(new DecodeRequest("broken.dng", DecodeBox.Unbounded)));
 
@@ -332,7 +332,7 @@ public sealed class RawDecoderTests
         var bytes = new byte[12];
         bytes[0] = 0x49; bytes[1] = 0x49; bytes[2] = 0x2A; bytes[3] = 0x00;
         var reader = new TrackingSourceReader(bytes);
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder(reader), reader);
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance, reader), reader);
 
         var ex = Assert.Throws<InvalidDataException>(() => decoder.Decode(new DecodeRequest("broken.dng", DecodeBox.Unbounded)));
 
@@ -351,7 +351,7 @@ public sealed class RawDecoderTests
         {
             FixtureGenerator.GenerateGradientJpeg(jpegPath, 80, 60);
             File.WriteAllBytes(path, SyntheticRawBuilder.BuildTiff(true, File.ReadAllBytes(jpegPath)));
-            var decoded = new RawDecoder(new WpfBitmapImageDecoder()).Decode(new DecodeRequest(path, DecodeBox.Unbounded));
+            var decoded = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance)).Decode(new DecodeRequest(path, DecodeBox.Unbounded));
             Assert.True(decoded.PixelWidth > 0 && decoded.PixelHeight > 0);
             File.Delete(path);
             Assert.False(File.Exists(path));
@@ -409,13 +409,13 @@ public sealed class RawDecoderTests
         var tiff = SyntheticRawBuilder.BuildTiff(littleEndian: true, jpegBytes: jpeg, orientation: 1);
         var reader = new TrackingSourceReader(tiff);
 
-        var wpfDecoder = new WpfBitmapImageDecoder(reader);
-        var rawDecoder = new RawDecoder(wpfDecoder, reader);
+        var standardDecoder = new WicDirectDecoder(PixelBufferImageCodec.Instance, reader);
+        var rawDecoder = new RawDecoder(standardDecoder, reader);
 
         bool rawEnabled = false;
-        var router = new FormatRoutingDecoder(wpfDecoder, rawDecoder, () => rawEnabled);
+        var router = new FormatRoutingDecoder(standardDecoder, rawDecoder, () => rawEnabled);
 
-        // 1. When disabled, RAW extension throws or delegates to standard decoder (WPF fails on RAW container)
+        // 1. When disabled, RAW extension throws or delegates to standard decoder (the standard decoder fails on a RAW container)
         Assert.ThrowsAny<Exception>(() => router.ReadInfo("test.dng"));
 
         // 2. When enabled, RAW extension routes to rawDecoder and succeeds
@@ -452,7 +452,7 @@ public sealed class RawDecoderTests
         var orf = SyntheticRawBuilder.BuildTiff(littleEndian: true, jpegBytes: invalidPreview);
         var reader = new TrackingSourceReader(orf);
         var fallback = new TestRawPreviewFallback(jpeg);
-        var inner = new FallbackAwareDecoder(new WpfBitmapImageDecoder());
+        var inner = new FallbackAwareDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance));
 
         var decoded = new RawDecoder(inner, reader, previewFallback: fallback)
             .Decode(new DecodeRequest("test.orf", DecodeBox.Unbounded));
@@ -470,7 +470,7 @@ public sealed class RawDecoderTests
         var orf = SyntheticRawBuilder.BuildTiff(littleEndian: true, jpegBytes: jpeg);
         var reader = new TrackingSourceReader(orf);
         var fallback = new TestRawPreviewFallback(jpeg);
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder(), reader, previewFallback: fallback);
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), reader, previewFallback: fallback);
 
         _ = decoder.Decode(new DecodeRequest("test.orf", DecodeBox.Unbounded));
 

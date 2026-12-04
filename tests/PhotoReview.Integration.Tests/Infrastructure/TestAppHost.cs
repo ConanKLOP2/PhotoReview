@@ -1,100 +1,203 @@
+using System.IO;
+using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App;
 using PhotoReview.App.Composition;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.Services;
+using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Abstractions;
+using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Model;
+using PhotoReview.Imaging.Decoding.Wic;
 
 namespace PhotoReview.Integration.Tests.Infrastructure;
 
 /// <summary>
-/// AR02b: builds <see cref="MainWindow"/> for integration tests through the same
-/// <see cref="AppHost.BuildServices"/> composition root production uses, layering the AR02a DI
-/// seams (<see cref="IExplorerOrderProvider"/>, <see cref="IRecycleBin"/>,
-/// <see cref="IPresentationObserver"/>, <see cref="IMoveOverride"/>, <see cref="IPreloadController"/>)
-/// on top instead of building a second, non-DI view-model graph.
+/// Builds the shared production graph (<see cref="SharedServiceRegistration.AddPhotoReviewShared"/> with the same
+/// <see cref="SharedServiceOptions"/> the Win32 shell uses) plus test host services, and drives the real
+/// <see cref="MainViewModel"/> without any window. Test seams (<see cref="IExplorerOrderProvider"/>,
+/// <see cref="IRecycleBin"/>, <see cref="IPresentationObserver"/>, <see cref="IMoveOverride"/>,
+/// <see cref="IPreloadController"/>) are layered on top.
 /// </summary>
 /// <remarks>
-/// Must be called on the STA thread (<see cref="StaTestHost.RunAsync(System.Func{Task})"/>) so the
-/// <c>DispatcherUiScheduler</c> registered by <see cref="PhotoReview.App.App.ConfigureServices"/>
-/// binds to that thread's dispatcher.
+/// Must be called on the STA thread (<see cref="StaTestHost.RunAsync(System.Func{Task})"/>): the UI scheduler and the
+/// catalog bind to that thread.
 /// </remarks>
 internal static class TestAppHost
 {
-    /// <summary>
-    /// Fixed, unconditional title-bar label for every <see cref="MainWindow"/> this factory creates (see
-    /// <see cref="PhotoReview.App.ViewModels.MainViewModel.InstanceLabel"/>): a Category=UI integration test
-    /// spins up a real WPF window that can occasionally flash visibly on screen (e.g. an
-    /// <c>Application</c>-singleton race), and this makes it unmistakable from the user's own everyday
-    /// window even then -- no environment variable, no opt-in, so it can never be forgotten. Separate from
-    /// (and set unconditionally after) the <c>PHOTOREVIEW_DIAG_INSTANCE_LABEL</c> seam production reads at
-    /// startup, which stays purely opt-in there.
-    /// </summary>
-    internal const string TestInstanceLabel = "TEST";
-
-    /// <summary>
-    /// Builds the production service graph (with the requested test overrides), resolves
-    /// <see cref="MainWindow"/> from it, and starts loading <paramref name="initialPath"/> if given.
-    /// The window disposes its own <see cref="ServiceProvider"/> when closed.
-    /// </summary>
-    internal static MainWindow CreateMainWindow(string? initialPath, TestHostHooks? hooks = null, string? placementFile = null)
+    /// <summary>Builds the graph and starts loading <paramref name="initialPath"/> if given, as the shell's startup does.</summary>
+    internal static TestApp Create(string? initialPath, TestHostHooks? hooks = null)
     {
-        var sp = AppHost.BuildServices(services =>
-        {
-            // Factory registration, as production's type registration: the container disposes what it created, but
-            // never an instance handed to AddSingleton(instance), so the window-close dispose would go unobserved.
-            if (hooks?.Explorer is { } explorerOrder)
-                services.AddSingleton<IExplorerOrderProvider>(_ => explorerOrder);
-            // Never the real WindowsRecycleBin: a test that deletes must pass its own bin (TestHostHooks.RecycleBin).
-            services.AddSingleton(hooks?.RecycleBin ?? ThrowingRecycleBin.Instance);
-            // D-02: records every confirmation/error the app would show (and answers them) instead of a real MessageBox.
-            // Everything else (Settings, Recovery, pickers, ...) still goes to the production WpfDialogService.
-            if (hooks?.Dialogs is { } dialogs)
-                services.AddSingleton<IDialogService>(provider => dialogs.Attach(new PhotoReview.App.Services.WpfDialogService(provider)));
-            if (hooks?.OnPresented is { } onPresented)
-                services.AddSingleton<IPresentationObserver>(new DelegatePresentationObserver(onPresented));
-            if (hooks?.MoveOverride is { } moveOverride)
-                services.AddSingleton<IMoveOverride>(new DelegateMoveOverride(moveOverride));
-            // A test that exercises window placement gets its own file; every other test is suppressed below.
-            if (placementFile is not null)
-                services.AddSingleton<PhotoReview.Core.Abstractions.IAppPaths>(_ => new PlacementFileOverride(PhotoReview.Core.AppPaths.FromEnvironment(), placementFile));
-            if (hooks?.DisablePreload == true)
-                services.AddSingleton<IPreloadController>(new NoOpPreloadController());
-            // WP-19b (C-13): the custom-zoom prompt is a seam; unset keeps the production WpfZoomPromptService (a real modal dialog).
-            if (hooks?.ZoomPrompt is { } zoomPrompt)
-                services.AddSingleton<IZoomPromptService>(zoomPrompt);
-        });
+        var dispatcher = StaTestHost.Dispatcher;
+        var services = new ServiceCollection();
+        services.AddSingleton<IUiScheduler>(new TestUiDispatcher(dispatcher));
+        services.AddSingleton<IFolderPicker>(new NoFolderPicker());
+        services.AddSingleton<IClipboardService>(new NoClipboard());
+        services.AddSingleton<IPresentationSinkFactory>(sp => new TestSinkFactory(dispatcher, sp.GetRequiredService<ReviewMetrics>()));
+        services.AddPhotoReviewShared(new SharedServiceOptions(PixelBufferImageCodec.Instance, null,
+            _ => new WicDirectDecoder(PixelBufferImageCodec.Instance)));
 
-        var window = sp.GetRequiredService<MainWindow>();
-        // Unconditional, regardless of any environment state: this is the single production-composition-root
-        // path every Category=UI integration test's MainWindow goes through, so tagging it here (rather than
-        // via an env var a test could forget to set) is foolproof.
-        window.ViewModel.InstanceLabel = TestInstanceLabel;
-        // R7-11: never restore or overwrite the user's real window-placement.json from a test window.
-        if (placementFile is null) window.SuppressWindowPlacement();
-        window.Closed += (_, _) => sp.Dispose();
+        // Factory registration: the container disposes what it created, never an instance handed to AddSingleton(instance).
+        if (hooks?.Explorer is { } explorerOrder)
+            services.AddSingleton<IExplorerOrderProvider>(_ => explorerOrder);
+        // Never the real WindowsRecycleBin: a test that deletes must pass its own bin (TestHostHooks.RecycleBin).
+        services.AddSingleton(hooks?.RecycleBin ?? ThrowingRecycleBin.Instance);
+        // Never a real dialog. Without TestHostHooks.Dialogs every dialog is unexpected and fails the body through the log guard.
+        services.AddSingleton<IDialogService>((hooks?.Dialogs ?? new RecordingDialogs { Strict = true }).Service);
+        if (hooks?.OnPresented is { } onPresented)
+            services.AddSingleton<IPresentationObserver>(new DelegatePresentationObserver(onPresented));
+        if (hooks?.MoveOverride is { } moveOverride)
+            services.AddSingleton<IMoveOverride>(new DelegateMoveOverride(moveOverride));
+        if (hooks?.DisablePreload == true)
+            services.AddSingleton<IPreloadController>(new NoOpPreloadController());
+        hooks?.Configure?.Invoke(services);
+
+        var provider = services.BuildServiceProvider();
+        var store = provider.GetRequiredService<SettingsStore>();
+        if (hooks?.InitialSettings is { } initialSettings)
+        {
+            // Before the view model and its preview service exist: several settings are captured once at construction.
+            var settings = store.Current;
+            initialSettings(settings);
+            store.Save(settings);
+        }
         if (hooks?.SortMode is { } sortMode)
         {
             // Before the load starts: FolderLoadCoordinator reads the sort mode once per load. Through
-            // SettingsStore.Save (into the test's redirected temp data root), as the Settings window does.
-            var store = sp.GetRequiredService<SettingsStore>();
+            // SettingsStore.Save (into the test's redirected temp data root), as the Settings dialog does.
             var settings = store.Current;
             settings.ImageSortMode = sortMode;
             store.Save(settings);
         }
-        window.InitializeWithInitialPath(initialPath);
-        return window;
+
+        var viewModel = MainViewModelCompositionRoot.Create(provider);
+        var app = new TestApp(provider, viewModel, store);
+        if (!string.IsNullOrWhiteSpace(initialPath))
+        {
+            viewModel.Presenter.DeferNextPreloadKick = true; // P-1: the launch image's frame first, then preloading
+            viewModel.OpenPathAsync(initialPath).FireAndLog("Open initial path failed");
+        }
+        return app;
+    }
+
+    private sealed class TestUiDispatcher(Dispatcher dispatcher) : IUiDispatcher
+    {
+        public bool CheckAccess() => dispatcher.CheckAccess();
+
+        public void Post(Action action) => Post(action, UiPriority.Normal);
+
+        public void Post(Action action, UiPriority priority) => _ = dispatcher.BeginInvoke(action, Map(priority));
+
+        public Task InvokeAsync(Action action) => InvokeAsync(action, UiPriority.Normal);
+
+        public Task InvokeAsync(Action action, UiPriority priority) => dispatcher.InvokeAsync(action, Map(priority)).Task;
+
+        public ValueTask YieldAsync(CancellationToken cancellationToken = default) => YieldAsync(UiPriority.Background, cancellationToken);
+
+        public async ValueTask YieldAsync(UiPriority priority, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await Dispatcher.Yield(Map(priority));
+        }
+
+        private static DispatcherPriority Map(UiPriority priority) => priority switch
+        {
+            UiPriority.Send => DispatcherPriority.Send,
+            UiPriority.Render => DispatcherPriority.Render,
+            UiPriority.Background => DispatcherPriority.Background,
+            _ => DispatcherPriority.Normal,
+        };
+    }
+
+    private sealed class TestSinkFactory(Dispatcher dispatcher, ReviewMetrics metrics) : IPresentationSinkFactory
+    {
+        public IPresentationSink Create(MainViewModelSinkCallbacks callbacks) => new TestSink(dispatcher, metrics, callbacks);
+    }
+
+    /// <summary>Headless sink: forwards to the view model and counts (ADR 0005) any update that arrives off the UI thread.</summary>
+    private sealed class TestSink(Dispatcher dispatcher, ReviewMetrics metrics, MainViewModelSinkCallbacks callbacks) : IPresentationSink
+    {
+        public void SetCurrentImage(object? image, bool isFileChange = false) => OnUi(() => callbacks.SetCurrentImage(image, isFileChange));
+        public void SetStatusText(string status) => OnUi(() => callbacks.SetStatusText(status));
+        public void ApplyInitialViewMode() => OnUi(callbacks.ApplyInitialViewMode);
+        public void OnPresented(string path) => OnUi(() => callbacks.OnPresented(path));
+        public void TracePresented(long token, string kind, long assignedTimestamp) { }
+
+        private void OnUi(Action action)
+        {
+            if (dispatcher.CheckAccess())
+            {
+                action();
+                return;
+            }
+            metrics.RecordCrossThreadPresent();
+            dispatcher.Invoke(action);
+        }
+    }
+
+    private sealed class NoFolderPicker : IFolderPicker
+    {
+        public string? PickFolder(string title, string? initialFolder) => null;
+    }
+
+    private sealed class NoClipboard : IClipboardService
+    {
+        public bool TrySetText(string text) => true;
     }
 }
 
-/// <summary>
-/// T14a test seam, migrated by AR02b (AR02 plan, removed 2026-10-01, see git history, AR02b step 2) from the
-/// App project's now-deleted <c>MainWindowTestHooks.cs</c> (removed by AR02d once the last
-/// non-DI <c>MainWindow</c> constructors and <c>MainWindowHelpers.CreateTestViewModel</c> were
-/// deleted): plain data describing which AR02a DI seams a given test wants overridden, consumed
-/// only by <see cref="TestAppHost.CreateMainWindow"/>.
-/// </summary>
+/// <summary>One graph and its view model. <see cref="Dispose"/> mirrors the shell window's close path. STA thread only.</summary>
+internal sealed class TestApp(ServiceProvider services, MainViewModel viewModel, SettingsStore settingsStore) : IDisposable
+{
+    private bool _disposed;
+
+    public ServiceProvider Services { get; } = services;
+    public MainViewModel ViewModel { get; } = viewModel;
+    public SettingsStore SettingsStore { get; } = settingsStore;
+    public AppSettings Settings => SettingsStore.Current;
+    public IReadOnlyList<string> Files => ViewModel.Catalog.Paths;
+
+    /// <summary>Changes the settings through <see cref="Core.Settings.SettingsStore.Save"/>, as the Settings dialog does.</summary>
+    public void SaveSettings(Action<AppSettings> change)
+    {
+        var settings = SettingsStore.Current;
+        change(settings);
+        SettingsStore.Save(settings);
+    }
+
+    public string Diagnose(IEnumerable<string> presented)
+        => $"presented=[{string.Join(", ", presented.Select(Path.GetFileName))}] folder='{ViewModel.FolderText}' status='{ViewModel.StatusText}'";
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        try
+        {
+            ViewModel.CloseSession();
+        }
+        finally
+        {
+            // The preload workers must stop even when closing the session threw.
+            (ViewModel.PreloadController as IDisposable)?.Dispose();
+            Services.Dispose();
+        }
+    }
+
+    /// <summary>Disposes <paramref name="app"/> on the STA thread; for the <c>finally</c> of a test.</summary>
+    public static async Task CloseAsync(TestApp? app)
+    {
+        if (app is null) return;
+        await StaTestHost.RunAsync(() =>
+        {
+            app.Dispose();
+            return Task.CompletedTask;
+        });
+    }
+}
+
+/// <summary>Plain data describing which seams a given test overrides; consumed only by <see cref="TestAppHost.Create"/>.</summary>
 internal sealed class TestHostHooks
 {
     /// <summary>Alternate Explorer order provider (INV-7, INV-9).</summary>
@@ -104,34 +207,34 @@ internal sealed class TestHostHooks
     public IRecycleBin? RecycleBin { get; init; }
 
     /// <summary>
-    /// D-02: records (and answers) <see cref="IDialogService.ShowConfirmation"/> / <see cref="IDialogService.ShowError"/> /
-    /// <see cref="IDialogService.ShowMessage"/>. Unset keeps the production <c>WpfDialogService</c>, whose real MessageBox the
-    /// <c>Win32DialogGuard</c> would force-close and fail the test on.
+    /// D-02: records (and answers) the dialogs the app would show. Unset: every dialog is unexpected and fails the body.
     /// </summary>
     public RecordingDialogs? Dialogs { get; init; }
 
-    /// <summary>Raised once an image has finished presenting on screen.</summary>
+    /// <summary>Raised once an image has finished presenting.</summary>
     public Action<string>? OnPresented { get; init; }
-
-    /// <summary>WP-19b: alternate <see cref="IZoomPromptService"/> (the "Click zoom level" &gt; "Custom..." dialog).</summary>
-    public IZoomPromptService? ZoomPrompt { get; init; }
 
     /// <summary>Overrides the physical file-move step; (source, destination).</summary>
     public Func<string, string, Task>? MoveOverride { get; init; }
 
     /// <summary>
-    /// AR02b: tests now run the real production preload graph by default (no override
-    /// registered). Set true only for a test that asserts exact read/decode counts and is
-    /// destabilised by background preload racing those counts; explain why at the call site.
+    /// Tests run the real production preload graph by default. Set true only for a test that asserts exact read/decode
+    /// counts and is destabilised by background preload racing those counts; explain why at the call site.
     /// </summary>
     public bool DisablePreload { get; init; }
 
     /// <summary>
-    /// Sort mode applied before the initial load. Unset keeps the store's default, which since PR #186 is
-    /// <see cref="ImageSortMode.Default"/> -- a mode that never queries Explorer (<see cref="SortModePolicy"/>),
+    /// Sort mode applied before the initial load. Unset keeps the store's default
+    /// (<see cref="ImageSortMode.Default"/>), a mode that never queries Explorer (<see cref="SortModePolicy"/>),
     /// so a test of the Explorer order (INV-7/INV-9) must pick a mode that uses it, e.g. <see cref="ImageSortMode.Name"/>.
     /// </summary>
     public ImageSortMode? SortMode { get; init; }
+
+    /// <summary>Settings saved before the view model (and the preview service it creates) is built.</summary>
+    public Action<AppSettings>? InitialSettings { get; init; }
+
+    /// <summary>Extra registrations applied last (a later registration wins).</summary>
+    public Action<IServiceCollection>? Configure { get; init; }
 }
 
 internal sealed class DelegatePresentationObserver(Action<string> onPresented) : IPresentationObserver
@@ -145,7 +248,7 @@ internal sealed class DelegateMoveOverride(Func<string, string, Task> moveAsync)
 }
 
 /// <summary>
-/// Default <see cref="IRecycleBin"/> of <see cref="TestAppHost.CreateMainWindow"/>: fails loudly instead of letting a test
+/// Default <see cref="IRecycleBin"/> of <see cref="TestAppHost.Create"/>: fails loudly instead of letting a test
 /// send files to (or restore from) the user's real Recycle Bin.
 /// </summary>
 internal sealed class ThrowingRecycleBin : IRecycleBin
@@ -169,18 +272,6 @@ internal sealed class NoOpPreloadController : IPreloadController
     public void ClearPreloadedKeys() { }
 }
 
-/// <summary>The environment's paths with only <c>WindowPlacementFile</c> redirected (it is not covered by the data-root override).</summary>
-internal sealed class PlacementFileOverride(PhotoReview.Core.Abstractions.IAppPaths inner, string placementFile) : PhotoReview.Core.Abstractions.IAppPaths
-{
-    public string ConfigFile => inner.ConfigFile;
-    public string JournalFile => inner.JournalFile;
-    public string SessionsDir => inner.SessionsDir;
-    public string LogFile => inner.LogFile;
-    public string PreviewCacheDir => inner.PreviewCacheDir;
-    public string ThumbnailCacheDir => inner.ThumbnailCacheDir;
-    public string WindowPlacementFile => placementFile;
-}
-
 /// <summary>
 /// D-02: what <see cref="TestHostHooks.Dialogs"/> records. Confirmations are answered by <see cref="ConfirmationAnswer"/>
 /// (default: No, the safe answer, so a delete the test did not mean to confirm never happens).
@@ -190,6 +281,11 @@ internal sealed class RecordingDialogs
     private readonly object _gate = new();
     private readonly List<(string Title, string Message)> _confirmations = [];
     private readonly List<(string Title, string Message)> _errors = [];
+
+    public RecordingDialogs() => Service = new DialogService(this);
+
+    /// <summary>Every dialog is also logged as an application error, which <see cref="StaTestHost"/> turns into a failure.</summary>
+    public bool Strict { get; init; }
 
     /// <summary>The answer returned by <c>ShowConfirmation</c>.</summary>
     public Func<string, string, bool> ConfirmationAnswer { get; set; } = (_, _) => false;
@@ -201,34 +297,49 @@ internal sealed class RecordingDialogs
 
     public IReadOnlyList<(string Title, string Message)> Errors { get { lock (_gate) return [.. _errors]; } }
 
-    internal IDialogService Attach(IDialogService inner) => new Service(this, inner);
+    internal IDialogService Service { get; }
 
-    private sealed class Service(RecordingDialogs owner, IDialogService inner) : IDialogService
+    private void Unexpected(string kind, string detail)
+    {
+        if (Strict) AppLog.Error($"Unexpected dialog in a test: {kind} {detail}");
+    }
+
+    private sealed class DialogService(RecordingDialogs owner) : IDialogService
     {
         public bool ShowConfirmation(string title, string message)
         {
             lock (owner._gate) owner._confirmations.Add((title, message));
+            owner.Unexpected("confirmation", $"{title}: {message}");
             owner.OnConfirmation?.Invoke(title, message);
             return owner.ConfirmationAnswer(title, message);
         }
 
-        public void ShowMessage(string title, string message)
-        {
-        }
+        public void ShowMessage(string title, string message) => owner.Unexpected("message", $"{title}: {message}");
 
         public void ShowError(string title, string message)
         {
             lock (owner._gate) owner._errors.Add((title, message));
+            owner.Unexpected("error", $"{title}: {message}");
         }
 
-        public string? PickFolder(string? initialFolder = null) => inner.PickFolder(initialFolder);
-        public bool ShowBatchReview(IReadOnlyList<string> paths) => inner.ShowBatchReview(paths);
-        public bool ShowBatchReview(IReadOnlyList<BatchReviewItem> items) => inner.ShowBatchReview(items);
-        public void ShowRecovery() => inner.ShowRecovery();
-        public void ShowDiagnostics() => inner.ShowDiagnostics();
-        public bool ShowSettings() => inner.ShowSettings();
-        public bool ShowSettings(SettingsTarget target) => inner.ShowSettings(target);
-        public void ShowBenchmark(string? folder = null) => inner.ShowBenchmark(folder);
-        public void ShowSkippedFiles(IReadOnlyList<SkippedEntry> entries) => inner.ShowSkippedFiles(entries);
+        public string? PickFolder(string? initialFolder = null) => null;
+
+        public bool ShowBatchReview(IReadOnlyList<string> paths)
+        {
+            owner.Unexpected("batch review", string.Join(", ", paths));
+            return false;
+        }
+
+        public void ShowRecovery() => owner.Unexpected("recovery", "");
+        public void ShowDiagnostics() => owner.Unexpected("diagnostics", "");
+
+        public bool ShowSettings()
+        {
+            owner.Unexpected("settings", "");
+            return false;
+        }
+
+        public void ShowBenchmark(string? folder = null) => owner.Unexpected("benchmark", folder ?? "");
+        public void ShowSkippedFiles(IReadOnlyList<SkippedEntry> entries) => owner.Unexpected("skipped files", "");
     }
 }

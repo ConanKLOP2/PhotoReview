@@ -74,7 +74,7 @@ public sealed class PreviewImageServiceMutationTests : IAsyncLifetime, IDisposab
             Threads.Enqueue((Thread.CurrentThread.IsThreadPoolThread, Thread.CurrentThread.Priority, Thread.CurrentThread, request.Priority));
             _started.TrySetResult();
             Gate?.Task.Wait(Timeout);
-            return new WpfDecodedImage(Bitmap(), downscaled: true, originalWidth: 800, originalHeight: 600);
+            return TestBitmaps.Decoded(Bitmap(), downscaled: true, originalWidth: 800, originalHeight: 600);
         }
 
         public ImageInfo ReadInfo(string path) => new(800, 600);
@@ -83,7 +83,7 @@ public sealed class PreviewImageServiceMutationTests : IAsyncLifetime, IDisposab
     private PreviewImageService Create(RecordingDecoder decoder, string? disk, long diskCapacity = 1L << 30, RecordingLog? log = null,
         Func<DecoderBackend>? backend = null, Func<bool>? original = null)
     {
-        var service = new PreviewImageService(new ReviewMetrics(), original ?? (() => false), () => 256, WpfBitmapSourceCodec.Instance, capacityBytes: 64L * 1024 * 1024,
+        var service = new PreviewImageService(new ReviewMetrics(), original ?? (() => false), () => 256, PixelBufferImageCodec.Instance, capacityBytes: 64L * 1024 * 1024,
             diskCacheDirectory: disk ?? _root.Dir("unused-cache"), diskCacheCapacityBytes: diskCapacity,
             disableDiskCacheOverride: disk is null ? true : null, decoder: decoder, log: log, currentBackend: backend);
         _services.Add(service);
@@ -173,7 +173,7 @@ public sealed class PreviewImageServiceMutationTests : IAsyncLifetime, IDisposab
         var log = new RecordingLog();
         var decoder = new RecordingDecoder();
         var disk = _root.Combine("never-created");
-        var service = new PreviewImageService(new ReviewMetrics(), () => false, () => 256, WpfBitmapSourceCodec.Instance, capacityBytes: 64L * 1024 * 1024,
+        var service = new PreviewImageService(new ReviewMetrics(), () => false, () => 256, PixelBufferImageCodec.Instance, capacityBytes: 64L * 1024 * 1024,
             diskCacheDirectory: disk, disableDiskCacheOverride: true, decoder: decoder, log: log);
         _services.Add(service);
         var path = Source("a.jpg");

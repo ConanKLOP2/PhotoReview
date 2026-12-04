@@ -203,12 +203,12 @@ internal sealed class StalePreviewHarness : IDisposable
             Metrics,
             () => false,
             (Func<DecodeBox>)(() => new DecodeBox(1920, 0)),
-            WpfBitmapSourceCodec.Instance,
+            PixelBufferImageCodec.Instance,
             capacityBytes: 64 * 1024 * 1024,
             decoder: Decoder,
             currentBackend: () => DecoderBackend.Wpf,
             disableDiskCacheOverride: true);
-        Thumbnails = new ThumbnailCache(WpfBitmapSourceCodec.Instance,
+        Thumbnails = new ThumbnailCache(PixelBufferImageCodec.Instance,
             diskDirectory: Path.Combine(_dir, "thumbs-" + Guid.NewGuid().ToString("N")),
             maxRamBytes: 16 * 1024 * 1024,
             embeddedThumbnailReader: ReadThumbnailAsync);

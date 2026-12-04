@@ -6,8 +6,8 @@ namespace PhotoReview.App.Tests.Windowing;
 
 /// <summary>
 /// NO-WPF WP-08 (C-14): <see cref="JsonWindowPlacementStore"/> must read and write the exact window-placement.json that
-/// the old WPF code produced (N-3: no format change). "Old code" here is the legacy <c>WindowPlacementService.WindowPlacement</c>
-/// class serialized with the options the old service used (IncludeFields, WriteIndented). Monitor layout is injected, so
+/// the first (WPF) app produced (N-3: no format change). "Old code" here is a frozen replica of its placement class (below),
+/// serialized with the options it used (IncludeFields, WriteIndented). Monitor layout is injected, so
 /// nothing depends on the machine's displays.
 /// </summary>
 public sealed class JsonWindowPlacementStoreRoundTripTests : IDisposable
@@ -33,6 +33,30 @@ public sealed class JsonWindowPlacementStoreRoundTripTests : IDisposable
         "  }\n" +
         "}";
 
+    /// <summary>Frozen copy of the legacy on-disk schema (field names, order and the maximized default). Do not change.</summary>
+    private sealed class LegacyPlacement
+    {
+        public int Length;
+        public int Flags;
+        public int ShowCommand = 3; // SW_SHOWMAXIMIZED
+        public LegacyPoint MinPosition;
+        public LegacyPoint MaxPosition;
+        public LegacyRect NormalPosition;
+    }
+
+    private struct LegacyPoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    private struct LegacyRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
     private static readonly JsonSerializerOptions LegacyOptions = new() { IncludeFields = true, WriteIndented = true };
 
     private static readonly WindowPlacementData Sample = new(44, 2, 3, -1, -2, -8, -31, 100, 120, 1300, 920);
@@ -60,14 +84,14 @@ public sealed class JsonWindowPlacementStoreRoundTripTests : IDisposable
 
     private static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
-    private static string LegacyJson(WindowPlacementData d) => JsonSerializer.Serialize(new WindowPlacementService.WindowPlacement
+    private static string LegacyJson(WindowPlacementData d) => JsonSerializer.Serialize(new LegacyPlacement
     {
         Length = d.Length,
         Flags = d.Flags,
         ShowCommand = d.ShowCommand,
-        MinPosition = new WindowPlacementService.Point { X = d.MinX, Y = d.MinY },
-        MaxPosition = new WindowPlacementService.Point { X = d.MaxX, Y = d.MaxY },
-        NormalPosition = new WindowPlacementService.Rectangle { Left = d.NormalLeft, Top = d.NormalTop, Right = d.NormalRight, Bottom = d.NormalBottom },
+        MinPosition = new LegacyPoint { X = d.MinX, Y = d.MinY },
+        MaxPosition = new LegacyPoint { X = d.MaxX, Y = d.MaxY },
+        NormalPosition = new LegacyRect { Left = d.NormalLeft, Top = d.NormalTop, Right = d.NormalRight, Bottom = d.NormalBottom },
     }, LegacyOptions);
 
     [Fact(DisplayName = "WP-08: a file written by the old code reads back, and writing it again is byte-identical (line endings normalized)")]

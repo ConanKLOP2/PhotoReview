@@ -19,7 +19,7 @@ internal static class GoldenFixture
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString,
     };
 
-    /// <summary>Đường dẫn đầy đủ của golden, hoặc null khi chưa có (WP-10 chưa merge).</summary>
+    /// <summary>Đường dẫn đầy đủ của golden, hoặc null khi không có file.</summary>
     public static string? Find(string fileName)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
@@ -41,15 +41,11 @@ internal static class GoldenFixture
     }
 }
 
-/// <summary>[Fact] tự bỏ qua (Skip) khi file golden chưa có, tự chạy khi WP-10 đã commit nó - không cần sửa test lúc merge.</summary>
+/// <summary>[Fact] của test đọc golden. Golden đã đóng băng (WP-37, không ghi lại được nữa): thiếu file thì test phải đỏ, không Skip.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 internal sealed class GoldenFactAttribute : FactAttribute
 {
-    public GoldenFactAttribute(string fileName)
-    {
-        FileName = fileName;
-        if (GoldenFixture.Find(fileName) is null) Skip = $"Chờ WP-10: chưa có tests/Fixtures/golden/{fileName}";
-    }
+    public GoldenFactAttribute(string fileName) => FileName = fileName;
 
     public string FileName { get; }
 }

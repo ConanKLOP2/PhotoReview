@@ -41,9 +41,9 @@ public sealed class MainViewModelMoveCopyToTests : IDisposable
         _sessionStore = new SessionStore(_appPaths, _fileSystem);
         _settingsStore = new SettingsStore(_appPaths, _fileSystem, new NullLog());
         _settingsStore.Save(new AppSettings { LoadingMode = LoadingMode.Preview });
-        _previewService = new PreviewImageService(_metrics, () => false, () => new DecodeBox(256, 0), WpfBitmapSourceCodec.Instance,
+        _previewService = new PreviewImageService(_metrics, () => false, () => new DecodeBox(256, 0), PixelBufferImageCodec.Instance,
             capacityBytes: 16 * 1024 * 1024, currentBackend: () => DecoderBackend.Wpf, disableDiskCacheOverride: true);
-        _thumbnailCache = new ThumbnailCache(WpfBitmapSourceCodec.Instance, diskDirectory: _root.Combine("thumbs"), maxRamBytes: 4 * 1024 * 1024);
+        _thumbnailCache = new ThumbnailCache(PixelBufferImageCodec.Instance, diskDirectory: _root.Combine("thumbs"), maxRamBytes: 4 * 1024 * 1024);
     }
 
     public void Dispose()

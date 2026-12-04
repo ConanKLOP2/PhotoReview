@@ -173,34 +173,6 @@ public sealed class PowerShellSafetyGuardTests : IDisposable
         Assert.True(Directory.Exists(target));
     }
 
-    [Theory(DisplayName = "TOOL-03: run-matrix rejects the cold-diskcache condition combined with -SharedAppCache before doing anything")]
-    [InlineData("cold-diskcache")]
-    [InlineData("warm,cold-diskcache")]
-    public void ColdDiskCacheConditionWithSharedAppCacheIsRejected(string conditions)
-    {
-        var script = Path.Combine(RepoRoot(), "tools", "diag", "run-matrix.ps1");
-
-        var (code, output) = RunPowerShell("-File", script, "-Conditions", conditions, "-SharedAppCache",
-            "-OutRoot", _root.Combine("out"), "-FixturesFile", _root.Combine("missing-fixtures.json"), "-SkipBuild");
-
-        Assert.NotEqual(0, code);
-        Assert.Contains("cannot be combined with -SharedAppCache", output);
-        Assert.False(Directory.Exists(_root.Combine("out")));
-    }
-
-    [Fact(DisplayName = "TOOL-03: run-matrix does not raise the cache-combination error without -SharedAppCache")]
-    public void ColdDiskCacheConditionAloneIsNotRejectedForCacheReasons()
-    {
-        var script = Path.Combine(RepoRoot(), "tools", "diag", "run-matrix.ps1");
-
-        var (code, output) = RunPowerShell("-File", script, "-Conditions", "cold-diskcache",
-            "-OutRoot", _root.Combine("out"), "-FixturesFile", _root.Combine("missing-fixtures.json"), "-SkipBuild");
-
-        Assert.NotEqual(0, code); // fails later on the missing fixtures file, harmlessly
-        Assert.DoesNotContain("cannot be combined with -SharedAppCache", output);
-        Assert.Contains("Fixture file not found", output);
-    }
-
     private static (int ExitCode, string Output) RunFixtureCompare(string folder, string mutation)
     {
         var lib = Path.Combine(RepoRoot(), "tools", "diag", "Fixture-Fingerprint.ps1");
@@ -209,7 +181,7 @@ public sealed class PowerShellSafetyGuardTests : IDisposable
         return RunPowerShell("-Command", script);
     }
 
-    [Fact(DisplayName = "TOOL-03 (R28): run-matrix fixture guard detects a same-size replacement that Count and Bytes cannot")]
+    [Fact(DisplayName = "TOOL-03 (R28): make-subset-fixture fixture guard detects a same-size replacement that Count and Bytes cannot")]
     public void FixtureGuardDetectsSameSizeReplacement()
     {
         var folder = _root.Dir("fixture");
@@ -225,7 +197,7 @@ public sealed class PowerShellSafetyGuardTests : IDisposable
         Assert.Contains("EQUAL=False", output, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "TOOL-03 (R28): run-matrix fixture guard detects a same-size rename and stays equal when nothing changed")]
+    [Fact(DisplayName = "TOOL-03 (R28): make-subset-fixture fixture guard detects a same-size rename and stays equal when nothing changed")]
     public void FixtureGuardDetectsRenameAndIgnoresUnchanged()
     {
         var folder = _root.Dir("fixture2");

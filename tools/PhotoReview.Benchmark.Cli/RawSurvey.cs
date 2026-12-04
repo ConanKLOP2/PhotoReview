@@ -286,7 +286,7 @@ internal static class RawSurvey
 
 
         // WIC probe
-        var wic = new WicDirectDecoder(PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec.Instance);
+        var wic = new WicDirectDecoder(PixelBufferImageCodec.Instance);
         bool wicReadSuccess = false;
         int wicInfoW = 0, wicInfoH = 0, wicInfoOrient = 1;
         string? wicInfoErr = null;
@@ -318,6 +318,7 @@ internal static class RawSurvey
                 for (var run = 0; run < 3; run++)
                 {
                     var sw = Stopwatch.StartNew();
+                    (lastImage?.PlatformImage as IDisposable)?.Dispose(); // native pixel buffer; the size of the last one is read below
                     lastImage = wic.Decode(new DecodeRequest(filePath, TargetWidth: 0, TargetHeight: 0, Priority: SourceReadPriority.Viewer));
                     sw.Stop();
                     times.Add(sw.Elapsed.TotalMilliseconds);
@@ -330,6 +331,7 @@ internal static class RawSurvey
                     wicDecodedH = lastImage.PixelHeight;
                     times.Sort();
                     medianTimeMs = times[1]; // median of 3
+                    (lastImage.PlatformImage as IDisposable)?.Dispose();
                 }
             }
             catch (Exception ex)

@@ -129,22 +129,20 @@ public sealed class PreviewCacheCrossVersionTests : IDisposable
         AssertSamePixels(reference, pixels);
     }
 
-    [Fact(DisplayName = "WP-04: the WPF codec turns a read entry into a frozen Bgr32 BitmapSource; the pixels codec hands back the PixelBuffer itself")]
-    public void ReadAsDecodedImage_PlatformImageFollowsCodec()
+    [Fact(DisplayName = "WP-04: ReadAsDecodedImage hands back the PixelBuffer with the pixels the old WPF reader produced")]
+    public void ReadAsDecodedImage_PlatformImageIsThePixelBuffer()
     {
         var path = LegacyWpfPreviewCache.FixturePath("v7-exif-bgr32-96x64.pv4");
 
-        var wpf = PreviewCacheFile.ReadAsDecodedImage(path, WpfBitmapSourceCodec.Instance);
-        var bitmap = Assert.IsAssignableFrom<BitmapSource>(wpf.PlatformImage);
-        Assert.True(bitmap.IsFrozen);
-        Assert.Equal(PixelFormats.Bgr32, bitmap.Format);
-        Assert.True(wpf.Downscaled);
-        Assert.Equal(96L * 64 * 4, wpf.EstimatedBytes);
+        var image = PreviewCacheFile.ReadAsDecodedImage(path, PixelBufferImageCodec.Instance);
 
-        var native = PreviewCacheFile.ReadAsDecodedImage(path, PixelBufferImageCodec.Instance);
-        using var pixels = Assert.IsType<PixelBuffer>(native.PlatformImage);
-        PixelAssert.Equal(bitmap, pixels);
-        Assert.Equal((6, 6000, 4000), (native.Orientation, native.OriginalWidth, native.OriginalHeight));
+        using var pixels = Assert.IsType<PixelBuffer>(image.PlatformImage);
+        Assert.Equal(PixelLayout.Bgr32, pixels.Layout);
+        Assert.True(image.Downscaled);
+        Assert.Equal(96L * 64 * 4, image.EstimatedBytes);
+        Assert.Equal((6, 6000, 4000), (image.Orientation, image.OriginalWidth, image.OriginalHeight));
+        using var reference = LegacyWpfPreviewCache.ToPixels(LegacyWpfPreviewCache.Read(File.ReadAllBytes(path)).Bitmap, PixelLayout.Bgr32);
+        AssertSamePixels(reference, pixels);
     }
 
     [Theory(DisplayName = "WP-04: committed pre-WP-04 PNG thumbnails decode with WIC to the pixels the WPF decoder produced")]
@@ -174,7 +172,7 @@ public sealed class PreviewCacheCrossVersionTests : IDisposable
         var expected = LegacyWpfPreviewCache.WritePng(bitmap);
         var path = Path.Combine(_root.Dir("thumbs"), "t.png");
 
-        await DiskCacheStore.WriteAtomicallyAsync(new WpfDecodedImage(bitmap), WpfBitmapSourceCodec.Instance, path);
+        await DiskCacheStore.WriteAtomicallyAsync(TestBitmaps.Decoded(bitmap), PixelBufferImageCodec.Instance, path);
 
         var actual = File.ReadAllBytes(path);
         if (!alpha) Assert.Equal(expected, actual);
@@ -190,7 +188,7 @@ public sealed class PreviewCacheCrossVersionTests : IDisposable
         const int width = 40, height = 24;
         var bitmap = LegacyWpfPreviewCache.PatternBitmap(width, height, PixelFormats.Bgra32, alpha: true);
         var path = Path.Combine(_root.Dir("thumbs"), "alpha.png");
-        await DiskCacheStore.WriteAtomicallyAsync(new WpfDecodedImage(bitmap), WpfBitmapSourceCodec.Instance, path);
+        await DiskCacheStore.WriteAtomicallyAsync(TestBitmaps.Decoded(bitmap), PixelBufferImageCodec.Instance, path);
 
         var image = ThumbnailCache.DecodeDiskThumbnail(path, PixelBufferImageCodec.Instance);
         using var pixels = Assert.IsType<PixelBuffer>(image.PlatformImage);

@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Only ContractMirrorTests needs WPF: it compares the shell input enums with the WPF ones as a reference. -->
     <UseWPF>true</UseWPF>
     <Platforms>AnyCPU;x64</Platforms>
     <IsPackable>false</IsPackable>
@@ -17,17 +18,14 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PhotoReview.Core\PhotoReview.Core.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Imaging\PhotoReview.Imaging.csproj" />
-    <ProjectReference Include="..\..\src\PhotoReview.Imaging.Wpf\PhotoReview.Imaging.Wpf.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Imaging.Raw\PhotoReview.Imaging.Raw.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Imaging.LibRaw\PhotoReview.Imaging.LibRaw.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Platform.Windows\PhotoReview.Platform.Windows.csproj" />
-    <ProjectReference Include="..\..\src\PhotoReview.App\PhotoReview.App.csproj" />
     <!-- NO-WPF-EXEC-PLAN (WP-01): ContractSurfaceTests + ShellRulesTests đọc các assembly mới bằng reflection. -->
     <ProjectReference Include="..\..\src\PhotoReview.App.Shared\PhotoReview.App.Shared.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Shell.Interop\PhotoReview.Shell.Interop.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Shell.Rendering\PhotoReview.Shell.Rendering.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Shell.Win32\PhotoReview.Shell.Win32.csproj" />
-    <ProjectReference Include="..\..\src\PhotoReview.Shell.WpfBridge\PhotoReview.Shell.WpfBridge.csproj" />
     <ProjectReference Include="..\PhotoReview.TestSupport\PhotoReview.TestSupport.csproj" />
   </ItemGroup>
 

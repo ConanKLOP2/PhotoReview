@@ -62,23 +62,6 @@ public sealed class BenchmarkCliReportWriteTests : IDisposable
         Assert.NotEqual(BenchmarkCliArguments.ResolveReportDirectory(photos, null), BenchmarkCliArguments.ResolveReportDirectory(photos, null));
     }
 
-    private static PerfSession.Options NewOptions(double? bandwidth) =>
-        new() { ScenarioPath = "s.json", Folder = "f", OutDir = "o", SlowLinkBandwidthMbps = bandwidth };
-
-    [Fact(DisplayName = "R34: a bandwidth-only slow-link option is applied")]
-    public void BandwidthOnlySlowLink_IsRequested()
-    {
-        Assert.True(PerfSession.IsSlowLinkRequested(NewOptions(bandwidth: 5)));
-        Assert.False(PerfSession.IsSlowLinkRequested(NewOptions(bandwidth: null)));
-    }
-
-    [Theory(DisplayName = "R35: an action step that never ran its action is reported as not invoked")]
-    [InlineData(0, 0, true)]
-    [InlineData(3, 0, true)]
-    [InlineData(3, 1, false)]
-    public void ActionNotInvoked_IsReported(int run, int handled, bool expectedFailure) =>
-        Assert.Equal(expectedFailure, PerfSession.ActionNotInvokedReason("F5", run, handled) is not null);
-
     [Theory(DisplayName = "R20: matching dimensions only mean preview-only while the sensor is unknown or larger")]
     [InlineData(1600, 1067, 1600, 1067, 0, 0, true)]
     [InlineData(1600, 1067, 1600, 1067, 6000, 4000, true)]

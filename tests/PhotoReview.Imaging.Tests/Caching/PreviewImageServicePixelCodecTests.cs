@@ -1,5 +1,4 @@
 using System.IO;
-using System.Windows.Media.Imaging;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Model;
@@ -11,7 +10,7 @@ namespace PhotoReview.Imaging.Tests.Caching;
 /// <summary>
 /// WP-04: the persist channel and the disk-cache read are framework-agnostic -- a service wired with the Win32 codec
 /// (<see cref="PixelBufferImageCodec"/>) persists previews whose platform image is a <see cref="PixelBuffer"/> (no BitmapSource
-/// anywhere) and serves them back as PixelBuffers; the WPF-wired service reads the very same entry as a BitmapSource.
+/// anywhere) and serves them back as PixelBuffers; the old WPF reader reads the very same entry with identical pixels.
 /// </summary>
 public sealed class PreviewImageServicePixelCodecTests : IDisposable
 {
@@ -35,8 +34,8 @@ public sealed class PreviewImageServicePixelCodecTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact(DisplayName = "WP-04: PixelBuffer previews persist through the pixels codec and come back from disk as PixelBuffers (and as BitmapSources for the WPF codec)")]
-    public async Task PixelBufferPreview_PersistsAndReadsBack_WithEitherCodec()
+    [Fact(DisplayName = "WP-04: PixelBuffer previews persist through the pixels codec and come back from disk as PixelBuffers (readable by the old WPF reader too)")]
+    public async Task PixelBufferPreview_PersistsAndReadsBack()
     {
         var disk = _root.Dir("disk");
         var writer = Track(CreateService(disk, new PixelDecoder(PixelLayout.Bgr32, opaque: true), PixelBufferImageCodec.Instance, new ReviewMetrics()));
@@ -57,13 +56,10 @@ public sealed class PreviewImageServicePixelCodecTests : IDisposable
         Assert.Equal((6, DecoderBackend.TurboJpeg, 6000, 4000), (fromDisk.Orientation, fromDisk.ActualBackend, fromDisk.OriginalWidth, fromDisk.OriginalHeight));
         Assert.True(fromDisk.Downscaled);
 
-        // The same entry through the old WPF reader and through the WPF-wired service: identical pixels.
+        // The same entry through the old WPF reader: identical pixels.
         var old = LegacyWpfPreviewCache.Read(File.ReadAllBytes(entry));
         using var oldPixels = LegacyWpfPreviewCache.ToPixels(old.Bitmap, PixelLayout.Bgr32);
         PixelAssert.Equal(oldPixels, pixels, compareUnusedByte: false);
-        var wpfReader = Track(CreateService(disk, new PixelDecoder(PixelLayout.Bgr32, opaque: true), platformCodec: null, new ReviewMetrics()));
-        var wpfImage = await wpfReader.GetPreviewAsync(_source);
-        PixelAssert.Equal(Assert.IsAssignableFrom<BitmapSource>(wpfImage.PlatformImage), pixels, compareUnusedByte: false);
     }
 
     [Theory(DisplayName = "WP-04 / Q-R7: a Pbgra32 PixelBuffer preview persists only when every pixel is opaque")]
@@ -99,8 +95,8 @@ public sealed class PreviewImageServicePixelCodecTests : IDisposable
         return service;
     }
 
-    private static PreviewImageService CreateService(string disk, IImageDecoder decoder, IPlatformImageCodec? platformCodec, ReviewMetrics metrics) =>
-        new(metrics, () => false, () => 4, platformCodec ?? WpfBitmapSourceCodec.Instance, capacityBytes: 64L * 1024 * 1024, diskCacheDirectory: disk,
+    private static PreviewImageService CreateService(string disk, IImageDecoder decoder, IPlatformImageCodec platformCodec, ReviewMetrics metrics) =>
+        new(metrics, () => false, () => 4, platformCodec, capacityBytes: 64L * 1024 * 1024, diskCacheDirectory: disk,
             disableDiskCacheOverride: false, decoder: decoder);
 
     private sealed class PixelDecoder(PixelLayout layout, bool opaque) : IImageDecoder

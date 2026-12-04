@@ -94,7 +94,7 @@ public sealed class RawOrientationTests
         var file = extension == ".raf" ? SyntheticRawBuilder.BuildRaf(jpeg) : SyntheticRawBuilder.BuildRw2(jpeg);
         using var temp = new TempRoot("raw-orientation-decode");
         var path = temp.File("portrait" + extension, file);
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder());
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance));
 
         var info = decoder.ReadInfo(path);
         var decoded = decoder.Decode(new DecodeRequest(path, DecodeBox.Unbounded));
@@ -130,7 +130,7 @@ public sealed class RawOrientationTests
     public void RawDecoder_CorpusFile_DecodedDimensionsHonorReadInfoOrientation(string fileName)
     {
         var path = Path.Combine(CorpusDir, fileName);
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder());
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance));
         var info = decoder.ReadInfo(path);
         Assert.True(info.Width > 0 && info.Height > 0, $"{fileName}: ReadInfo returned {info.Width}x{info.Height}");
 
@@ -141,7 +141,7 @@ public sealed class RawOrientationTests
         }
         catch (NotSupportedException)
         {
-            return; // preview codec unsupported by the inner WPF decoder (needs the LibRaw thumbnail fallback)
+            return; // preview codec unsupported by the inner decoder (needs the LibRaw thumbnail fallback)
         }
         catch (InvalidDataException ex) when (ex.Message.Contains("No embedded preview", StringComparison.Ordinal))
         {
@@ -167,7 +167,7 @@ public sealed class RawOrientationTests
     {
         var path = Path.Combine(CorpusDir, fileName);
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
-        var info = new RawDecoder(new WpfBitmapImageDecoder()).ReadInfo(path);
+        var info = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance)).ReadInfo(path);
 
         Assert.True(info.Width > 0 && info.Height > 0, $"{fileName}: ReadInfo returned {info.Width}x{info.Height}");
 
@@ -222,7 +222,7 @@ public sealed class RawOrientationTests
             return; // WIC cannot open this camera's preview JPEG, so there is no independent oracle for it
         }
 
-        Assert.Equal(WpfExifOrientation.Read(frame.Metadata as BitmapMetadata), info.Orientation);
+        Assert.Equal(WpfReference.ReadOrientation(frame.Metadata as BitmapMetadata), info.Orientation);
     }
 
     /// <summary>
@@ -272,7 +272,7 @@ public sealed class RawOrientationTests
             return; // WIC cannot open this camera preview JPEG, so there is no independent oracle for it
         }
 
-        Assert.Equal(8, WpfExifOrientation.Read(frame.Metadata as BitmapMetadata));
+        Assert.Equal(8, WpfReference.ReadOrientation(frame.Metadata as BitmapMetadata));
         Assert.Equal(8, ReadContainer(rewritten, ".raf").Orientation);
     }
 
@@ -317,8 +317,8 @@ public sealed class RawOrientationTests
         Assert.Equal(1, originalInfo.Orientation);
         Assert.Equal(6, ReadContainer(portrait, extension).Orientation);
 
-        var landscapeDecoder = new RawDecoder(new WpfBitmapImageDecoder(new InMemorySourceReader(original)), new InMemorySourceReader(original));
-        var portraitDecoder = new RawDecoder(new WpfBitmapImageDecoder(new InMemorySourceReader(portrait)), new InMemorySourceReader(portrait));
+        var landscapeDecoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance, new InMemorySourceReader(original)), new InMemorySourceReader(original));
+        var portraitDecoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance, new InMemorySourceReader(portrait)), new InMemorySourceReader(portrait));
         var landscapeInfo = landscapeDecoder.ReadInfo("landscape" + extension);
         var portraitInfo = portraitDecoder.ReadInfo("portrait" + extension);
         Assert.Equal(6, portraitInfo.Orientation);
@@ -335,7 +335,7 @@ public sealed class RawOrientationTests
         }
         catch (NotSupportedException)
         {
-            return; // preview codec unsupported by the inner WPF decoder (needs the LibRaw thumbnail fallback)
+            return; // preview codec unsupported by the inner decoder (needs the LibRaw thumbnail fallback)
         }
 
         Assert.Equal(6, portraitImage.Orientation);

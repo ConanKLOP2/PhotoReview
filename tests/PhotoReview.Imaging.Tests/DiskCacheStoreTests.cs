@@ -58,13 +58,13 @@ public sealed class DiskCacheStoreTests : IDisposable
         var cachePath = Path.Combine(dir, "out.png");
         var image = DecodeFixture();
 
-        await DiskCacheStore.WriteAtomicallyAsync(image, WpfBitmapSourceCodec.Instance, cachePath);
+        await DiskCacheStore.WriteAtomicallyAsync(image, PixelBufferImageCodec.Instance, cachePath);
 
         var files = Directory.GetFiles(dir);
         Assert.True(files is [var only] && only == cachePath && new FileInfo(cachePath).Length > 0);
     }
 
-    private static WpfDecodedImage DecodeFixture()
+    private static DecodedImage DecodeFixture()
     {
         var bitmap = new BitmapImage();
         using var stream = new MemoryStream(TestImages.PreviewPng);
@@ -73,7 +73,7 @@ public sealed class DiskCacheStoreTests : IDisposable
         bitmap.StreamSource = stream;
         bitmap.EndInit();
         bitmap.Freeze();
-        return new WpfDecodedImage(bitmap);
+        return TestBitmaps.Decoded(bitmap);
     }
 
     [Fact(DisplayName = "ClearDirectory removes every matching file")]

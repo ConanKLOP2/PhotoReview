@@ -5,8 +5,7 @@ namespace PhotoReview.Shell.Win32.Dialogs;
 
 /// <summary>
 /// Cổng tới cửa sổ phụ (C-13b). Thực thi: <c>Win32SecondaryWindowPort</c> (hộp thoại Win32 gốc, WP-35) qua
-/// <c>SecondaryWindowRouter</c>; đưa vào <see cref="Win32DialogService"/> qua <see cref="Lazy{T}"/>. WP-35 GĐ5: Shell.Win32
-/// không còn tham chiếu Shell.WpfBridge (cầu WPF chỉ còn là mã dùng trong test của dự án đó cho tới WP-37).
+/// <c>SecondaryWindowRouter</c>; đưa vào <see cref="Win32DialogService"/> qua <see cref="Lazy{T}"/>.
 /// </summary>
 internal interface ISecondaryWindowPort
 {

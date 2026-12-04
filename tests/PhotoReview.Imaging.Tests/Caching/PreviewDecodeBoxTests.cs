@@ -114,7 +114,7 @@ public sealed class PreviewDecodeBoxTests : IAsyncLifetime
     public async Task WidthOnlyConstructor_KeepsHeightUnconstrained()
     {
         var decoder = new RecordingDecoder();
-        var service = Track(new PreviewImageService(new ReviewMetrics(), () => false, () => 2208, WpfBitmapSourceCodec.Instance,
+        var service = Track(new PreviewImageService(new ReviewMetrics(), () => false, () => 2208, PixelBufferImageCodec.Instance,
             capacityBytes: 1024 * 1024, diskCacheDirectory: Path.Combine(_root, "width"),
             disableDiskCacheOverride: true, decoder: decoder));
 
@@ -138,7 +138,7 @@ public sealed class PreviewDecodeBoxTests : IAsyncLifetime
         bool disableDisk = false,
         bool isOriginal = false,
         ReviewMetrics? metrics = null) =>
-        new(metrics ?? new ReviewMetrics(), () => isOriginal, box, WpfBitmapSourceCodec.Instance,
+        new(metrics ?? new ReviewMetrics(), () => isOriginal, box, PixelBufferImageCodec.Instance,
             capacityBytes: 1024 * 1024,
             diskCacheDirectory: disk,
             disableDiskCacheOverride: disableDisk,
@@ -156,7 +156,7 @@ public sealed class PreviewDecodeBoxTests : IAsyncLifetime
             Array.Fill(pixels, (byte)127);
             var bitmap = BitmapSource.Create(4, 3, 96, 96, PixelFormats.Bgr32, null, pixels, 4 * 4);
             bitmap.Freeze();
-            return new WpfDecodedImage(bitmap, downscaled: request.IsDownscaleRequested);
+            return TestBitmaps.Decoded(bitmap, downscaled: request.IsDownscaleRequested);
         }
 
         public ImageInfo ReadInfo(string path) => new(4, 3, 1);

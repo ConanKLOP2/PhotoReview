@@ -6,9 +6,9 @@ namespace PhotoReview.Imaging.Decoding;
 /// Default implementation of <see cref="IImageDecoderFactory"/>.
 /// Resolves the requested decoder backend and wraps non-WPF backends in <see cref="FallbackImageDecoder"/> with WPF fallback.
 /// <para>WP-06: this assembly has no WPF decoder. The <see cref="DecoderBackend.Wpf"/> slot is filled by an explicit provider, else by
-/// <c>wpfDecoderFactory</c> (<c>PhotoReview.Imaging.Wpf.WpfBitmapImageDecoder</c> in the WPF app), else it is mapped to the
-/// <see cref="DecoderBackend.WicDirect"/> provider (the Win32 build, NE-8): a persisted "Wpf" setting keeps working and is never
-/// rewritten, it is only served by WIC Direct. Having none of the three is a composition error.</para>
+/// <c>wpfDecoderFactory</c>, else it is mapped to the <see cref="DecoderBackend.WicDirect"/> provider (the shipped app, NE-8;
+/// the WPF decoder was removed, ADR 0011): a persisted "Wpf" setting keeps working and is never rewritten, it is only served by
+/// WIC Direct. Having none of the three is a composition error.</para>
 /// </summary>
 public sealed class ImageDecoderFactory : IImageDecoderFactory
 {

@@ -25,9 +25,8 @@ public sealed class DecoderConcurrencyTests
         };
         (string Name, IImageDecoder Decoder)[] decoders =
         [
-            ("Wpf", new WpfBitmapImageDecoder()),
-            ("WicDirect", new WicDirectDecoder(WpfBitmapSourceCodec.Instance)),
-            ("TurboJpeg", new TurboJpegDecoder(WpfBitmapSourceCodec.Instance)),
+            ("WicDirect", new WicDirectDecoder(PixelBufferImageCodec.Instance)),
+            ("TurboJpeg", new TurboJpegDecoder(PixelBufferImageCodec.Instance)),
         ];
         var box = new DecodeBox(24, 24);
 

@@ -275,7 +275,7 @@ public sealed partial class WicDirectFaultInjectionTests : IDisposable
     public void Decode_StreamReportsInvalidArgument_IsInvalidDataNotArgumentException()
     {
         var path = FixtureGenerator.GenerateGradientJpeg(_root.Combine("a.jpg"), 64, 48);
-        var decoder = new WicDirectDecoder(WpfBitmapSourceCodec.Instance, new FaultReader(() => new ArgumentException("E_INVALIDARG from stream")));
+        var decoder = new WicDirectDecoder(PixelBufferImageCodec.Instance, new FaultReader(() => new ArgumentException("E_INVALIDARG from stream")));
 
         var ex = Record.Exception(() => decoder.Decode(new DecodeRequest(path, 0)));
 
@@ -286,7 +286,7 @@ public sealed partial class WicDirectFaultInjectionTests : IDisposable
     public void ReadInfo_StreamReportsInvalidArgument_IsInvalidDataNotArgumentException()
     {
         var path = FixtureGenerator.GenerateGradientJpeg(_root.Combine("b.jpg"), 64, 48);
-        var decoder = new WicDirectDecoder(WpfBitmapSourceCodec.Instance, new FaultReader(() => new ArgumentException("E_INVALIDARG from stream")));
+        var decoder = new WicDirectDecoder(PixelBufferImageCodec.Instance, new FaultReader(() => new ArgumentException("E_INVALIDARG from stream")));
 
         var ex = Record.Exception(() => decoder.ReadInfo(path));
 

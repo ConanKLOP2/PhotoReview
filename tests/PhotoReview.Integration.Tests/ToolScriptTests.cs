@@ -528,7 +528,7 @@ public sealed class VerifyReleaseLegalContentTests : IDisposable
     /// </param>
     private (int ExitCode, string Output) Run(string lgpl, string cddl, string notice, string? thirdParty = GoodThirdParty, bool fullPass = false,
         string? skipFile = null, string? depsExtra = null, string? emptyFile = null, bool smoke = false, string? extraFile = null,
-        string framework = "Microsoft.NETCore.App", bool includeWpf = false)
+        string framework = "Microsoft.NETCore.App")
     {
         var name = "repo-" + Guid.NewGuid().ToString("N");
         var repo = _root.Dir(name);
@@ -549,12 +549,6 @@ public sealed class VerifyReleaseLegalContentTests : IDisposable
             File.WriteAllText(Path.Combine(release, "PhotoReview.runtimeconfig.json"),
             "{\"runtimeOptions\":{\"tfm\":\"net10.0\",\"framework\":{\"name\":\"" + framework + "\",\"version\":\"10.0.0\"}}}");
         if (extraFile is not null) _root.File(Path.Combine(name, "release", extraFile), [1]);
-        if (includeWpf)
-        {
-            foreach (var wpf in new[] { "PhotoReview.App.exe", "PhotoReview.App.dll", "PhotoReview.App.runtimeconfig.json", "PhotoReview.Imaging.Wpf.dll", "PhotoReview.App.WpfWindows.dll" })
-                if (wpf != skipFile) _root.File(Path.Combine(name, "release", wpf), [1]);
-            File.WriteAllText(Path.Combine(release, "PhotoReview.App.deps.json"), Deps());
-        }
         File.WriteAllBytes(Path.Combine(release, "turbojpeg.dll"), turbo);
         File.WriteAllBytes(Path.Combine(release, "libraw.dll"), libraw);
         File.WriteAllBytes(Path.Combine(release, "LibRaw-SOURCE.zip"), package);
@@ -565,7 +559,6 @@ public sealed class VerifyReleaseLegalContentTests : IDisposable
         if (fullPass)
         {
             var assembly = typeof(PhotoReview.Benchmark.Cli.RawSurvey).Assembly.Location;
-            if (includeWpf && skipFile != "PhotoReview.App.dll") File.Copy(assembly, Path.Combine(release, "PhotoReview.App.dll"), overwrite: true);
             if (skipFile != "PhotoReview.dll") File.Copy(assembly, Path.Combine(release, "PhotoReview.dll"), overwrite: true);
             var version = FileVersionInfo.GetVersionInfo(assembly);
             var projectDir = Path.Combine(repo, "src", "PhotoReview.Shell.Win32");
@@ -577,7 +570,6 @@ public sealed class VerifyReleaseLegalContentTests : IDisposable
 
         var args = new List<string> { "-File", Path.Combine(repo, "tools", "verify-release.ps1"), "-ReleaseDirectory", release, "-SkipIconCheck" };
         if (smoke) args.Add("-Smoke");
-        if (includeWpf) args.Add("-IncludeWpf");
         return PowerShellRunner.Run([.. args]);
     }
 
@@ -691,13 +683,14 @@ public sealed class VerifyReleaseLegalContentTests : IDisposable
     [InlineData("PhotoReview.App.exe")]
     [InlineData("PhotoReview.Imaging.Wpf.dll")]
     [InlineData("PhotoReview.App.WpfWindows.dll")]
+    [InlineData("PhotoReview.Shell.WpfBridge.dll")]
     public void VerifyRelease_WpfFilePresent_Fails(string file)
     {
         var (code, output) = Run(GoodLgpl, GoodCddl, GoodNotice, fullPass: true, extraFile: file);
 
         Assert.NotEqual(0, code);
         var flat = System.Text.RegularExpressions.Regex.Replace(output, @"\s+", " ");
-        Assert.Contains("must not contain the WPF app", flat, StringComparison.Ordinal);
+        Assert.Contains("must not contain files of the removed WPF app", flat, StringComparison.Ordinal);
         Assert.Contains(file, flat, StringComparison.Ordinal);
     }
 
@@ -719,17 +712,6 @@ public sealed class VerifyReleaseLegalContentTests : IDisposable
         Assert.Contains("Runtime required: Microsoft.NETCore.App 10.0.0", output, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "verify-release (RELEASE-SHELL-ONLY): -IncludeWpf requires the WPF app and passes for a complete WPF-bearing folder")]
-    public void VerifyRelease_IncludeWpf_RequiresAndAcceptsWpf()
-    {
-        var (okCode, okOutput) = Run(GoodLgpl, GoodCddl, GoodNotice, fullPass: true, includeWpf: true);
-        Assert.True(okCode == 0, okOutput);
-
-        var (code, output) = Run(GoodLgpl, GoodCddl, GoodNotice, fullPass: true, includeWpf: true, skipFile: "PhotoReview.App.exe");
-        Assert.NotEqual(0, code);
-        Assert.Contains("Missing release file(s): PhotoReview.App.exe", output, StringComparison.Ordinal);
-    }
-
     [Fact(DisplayName = "verify-release (WP-30): -Smoke fails when PhotoReview.exe cannot be started or does not exit 0 (control: same folder passes without -Smoke)")]
     public void VerifyRelease_SmokeWithFakeShellExe_Fails()
     {
@@ -745,9 +727,9 @@ public sealed class VerifyReleaseLegalContentTests : IDisposable
 }
 
 /// <summary>
-/// deploy/install-photo-review-association.ps1 and uninstall: the Win32 shell registers under its OWN ProgId, never touches the
-/// WPF registration or any file type's default, and is opt-in. Every run targets a private HKCU key (-ClassesPath), never the
-/// real Software\Classes.
+/// deploy/install-photo-review-association.ps1 and uninstall: the Win32 shell registers under its OWN ProgId, never touches a
+/// registration left by the removed WPF app or any file type's default, and is opt-in; uninstall -Variant Wpf still cleans up
+/// that old registration. Every run targets a private HKCU key (-ClassesPath), never the real Software\Classes.
 /// </summary>
 [Trait("Category", "Integration")]
 public sealed class ShellAssociationScriptTests : IDisposable
@@ -798,6 +780,28 @@ public sealed class ShellAssociationScriptTests : IDisposable
 
     private static readonly string[] Extensions = [".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"];
 
+    /// <summary>Writes what the install script of an older release wrote for the WPF app, under the private test key only.</summary>
+    private void SeedLegacyWpfRegistration(string wpfExe)
+    {
+        void Set(string relative, string value)
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(_keyName + "\\" + relative);
+            key.SetValue(null, value);
+        }
+
+        Set("PhotoReview.App", "Photo Review");
+        Set(@"PhotoReview.App\shell\open\command", $"\"{wpfExe}\" \"%1\"");
+        Set(@"Directory\shell\PhotoReview", "Browse with PhotoReview");
+        Set(@"Directory\shell\PhotoReview\command", $"\"{wpfExe}\" \"%1\"");
+        Set(@"Directory\Background\shell\PhotoReview", "Browse with PhotoReview");
+        Set(@"Directory\Background\shell\PhotoReview\command", $"\"{wpfExe}\" \"%V\"");
+        foreach (var ext in Extensions)
+        {
+            using var progs = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(_keyName + "\\" + ext + @"\OpenWithProgids");
+            progs.SetValue("PhotoReview.App", "");
+        }
+    }
+
     [Fact(DisplayName = "association (WP-30): -Variant Shell without -Force in a non-interactive host writes nothing")]
     public void Shell_WithoutForce_NonInteractive_WritesNothing()
     {
@@ -839,12 +843,12 @@ public sealed class ShellAssociationScriptTests : IDisposable
         Assert.Equal($"\"{exe}\" \"%V\"", Default(@"Directory\Background\shell\PhotoReview.Shell\command"));
     }
 
-    [Fact(DisplayName = "association (WP-30): registering the shell never touches the WPF registration or a file type's default")]
+    [Fact(DisplayName = "association (WP-30): registering the shell never touches an old WPF registration or a file type's default")]
     public void Shell_Force_LeavesWpfAndUserDefaultsAlone()
     {
         SeedUserJpgDefault();
         var wpfExe = Exe("PhotoReview.App.exe");
-        Assert.Equal(0, Install(wpfExe, "-Variant", "Wpf").ExitCode);
+        SeedLegacyWpfRegistration(wpfExe);
 
         var (code, output) = Install(Exe(), "-Variant", "Shell", "-Force");
 
@@ -868,19 +872,40 @@ public sealed class ShellAssociationScriptTests : IDisposable
         Assert.Null(Open(@"Directory\Background\shell\PhotoReview.Shell"));
     }
 
-    [Fact(DisplayName = "association (RELEASE-SHELL-ONLY): -Variant Wpf keeps the WPF ProgId and verb key and needs no confirmation")]
-    public void Wpf_ExplicitVariant_Unchanged()
+    [Fact(DisplayName = "association (WP-37): the removed WPF variant can no longer be installed and nothing is written")]
+    public void Install_WpfVariant_IsRejected()
     {
-        var exe = Exe("PhotoReview.App.exe");
+        var (code, _) = Install(Exe("PhotoReview.App.exe"), "-Variant", "Wpf", "-Force");
 
-        var (code, output) = Install(exe, "-Variant", "Wpf");
+        Assert.NotEqual(0, code);
+        Assert.Null(Open("PhotoReview.App"));
+        Assert.Null(Open("PhotoReview.Shell"));
+        Assert.Null(Open(@"Directory\shell\PhotoReview"));
+        Assert.Null(Open(@"Directory\shell\PhotoReview.Shell"));
+    }
+
+    [Fact(DisplayName = "association (WP-37): uninstall -Variant Wpf cleans up an old WPF registration and leaves the shell and user entries")]
+    public void Uninstall_WpfVariant_CleansUpOldRegistrationOnly()
+    {
+        SeedUserJpgDefault();
+        SeedLegacyWpfRegistration(Exe("PhotoReview.App.exe"));
+        Assert.Equal(0, Install(Exe(), "-Variant", "Shell", "-Force").ExitCode);
+
+        var (code, output) = Uninstall("-Variant", "Wpf");
 
         Assert.True(code == 0, output);
-        Assert.Equal("Photo Review", Default("PhotoReview.App"));
-        Assert.Equal($"\"{exe}\" \"%1\"", Default(@"PhotoReview.App\shell\open\command"));
-        Assert.Equal("Browse with PhotoReview", Default(@"Directory\shell\PhotoReview"));
-        Assert.Null(Open("PhotoReview.Shell"));
-        Assert.Null(Open(@"Directory\shell\PhotoReview.Shell"));
+        Assert.Null(Open("PhotoReview.App"));
+        Assert.Null(Open(@"Directory\shell\PhotoReview"));
+        Assert.Null(Open(@"Directory\Background\shell\PhotoReview"));
+        using (var progs = Open(@".jpg\OpenWithProgids"))
+        {
+            Assert.DoesNotContain("PhotoReview.App", progs!.GetValueNames());
+            Assert.Contains("PhotoReview.Shell", progs.GetValueNames());
+            Assert.Contains("SomeoneElse.Viewer", progs.GetValueNames());
+        }
+        Assert.NotNull(Open("PhotoReview.Shell"));
+        Assert.NotNull(Open(@"Directory\shell\PhotoReview.Shell"));
+        Assert.Equal("jpegfile", Default(".jpg"));
     }
 
     [Fact(DisplayName = "association (WP-30): uninstalling the shell variant removes only the shell keys and values")]
@@ -888,8 +913,8 @@ public sealed class ShellAssociationScriptTests : IDisposable
     {
         SeedUserJpgDefault();
         var wpfExe = Exe("PhotoReview.App.exe");
-        Install(wpfExe, "-Variant", "Wpf");
-        Install(Exe(), "-Variant", "Shell", "-Force");
+        SeedLegacyWpfRegistration(wpfExe);
+        Assert.Equal(0, Install(Exe(), "-Variant", "Shell", "-Force").ExitCode);
 
         var (code, output) = Uninstall("-Variant", "Shell");
 

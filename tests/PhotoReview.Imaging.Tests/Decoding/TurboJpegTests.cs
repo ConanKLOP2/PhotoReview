@@ -8,7 +8,7 @@ public sealed class TurboJpegTests : IClassFixture<OrientationFixture>, IDisposa
 {
     private readonly string _tempDir;
     private readonly OrientationFixture _files;
-    private readonly TurboJpegDecoder _turboDecoder = new(WpfBitmapSourceCodec.Instance);
+    private readonly TurboJpegDecoder _turboDecoder = new(PixelBufferImageCodec.Instance);
 
     public TurboJpegTests(OrientationFixture files)
     {

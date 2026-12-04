@@ -3,7 +3,7 @@ using PhotoReview.Shell.Interop;
 
 namespace PhotoReview.Shell.Win32.Dialogs;
 
-/// <summary>Loại hộp thoại thông báo: quyết định nút bấm và biểu tượng (khớp <c>WpfDialogService</c>).</summary>
+/// <summary>Loại hộp thoại thông báo: quyết định nút bấm và biểu tượng.</summary>
 internal enum TaskDialogKind
 {
     /// <summary>Có/Không (không biểu tượng, như MessageBoxImage.Question của bản WPF khi shell mới chỉ có biểu tượng hệ thống).</summary>

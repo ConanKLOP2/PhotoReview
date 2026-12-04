@@ -372,6 +372,25 @@ public sealed class SettingsDialogTests : IDisposable
     }
 
     [Fact]
+    public void Import_OfAFileThatNeededRepairs_WarnsWithTheImportTitle_AndLoadsTheRepairedValues()
+    {
+        using var temp = new TempRoot("settings-import-repair");
+        var repairable = temp.File("repairable.json", System.Text.Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(new AppSettings { LoggingEnabled = true, ImageTransitionMs = 99999 },
+                AppSettingsJsonContext.Default.AppSettings)));
+        var warnings = new FakeWarnings();
+        Show(new AppSettings(), (d, _) =>
+        {
+            var diag = ((Win32.Dialogs.SettingsUi.Pages.DiagnosticsSettingsPage)d.Pages[6]).Ids;
+            d.ImportSettingsFrom(repairable);
+            Assert.True(Checked(d, diag.Logging));
+            var shown = Assert.Single(warnings.Shown);
+            Assert.Equal(Tr.DialogImportSettingsTitle, shown.Title);
+            d.Close();
+        }, Options(warnings, new FakeFiles()));
+    }
+
+    [Fact]
     public void ImportButton_UsesTheFileDialog_AndCancelledPickChangesNothing()
     {
         var files = new FakeFiles { OpenResult = null };

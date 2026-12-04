@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
 
@@ -8,36 +7,12 @@ namespace PhotoReview.App.Tests;
 public sealed class BuildInfoTests
 {
     [Fact]
-    public void AppAssembly_InformationalVersion_IsGitDerivedVersionPlusShortSha()
+    public void SharedAssembly_InformationalVersion_IsGitDerivedVersionPlusShortSha()
     {
-        var info = typeof(PhotoReview.App.App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+        var info = typeof(BuildInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
         // 2.0.N or 2.0.N-dev.A, then +8-char sha, optional .dirty (Directory.Build.targets).
         Assert.Matches(new Regex(@"^\d+\.\d+\.\d+(-dev\.\d+)?\+[0-9a-f]{8}(\.dirty)?$", RegexOptions.CultureInvariant), info);
-    }
-
-    [Fact]
-    public void AppAssembly_BuildTime_IsLocalTimeWithOffset()
-    {
-        var buildTime = typeof(PhotoReview.App.App).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(a => a.Key == "BuildTime").Value;
-
-        var parsed = DateTimeOffset.ParseExact(buildTime!, "yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture);
-        Assert.Equal(TimeZoneInfo.Local.GetUtcOffset(parsed), parsed.Offset);
-    }
-
-    // 2026-10-13: since WP-19b the Settings window (which shows "version · build time · commit") lives in App.WpfWindows; an
-    // unstamped assembly silently dropped the build time from the version line.
-    [Fact]
-    public void SettingsWindowAssembly_IsStampedWithBuildTimeAndCommit_SoTheVersionLineShowsTheTime()
-    {
-        var assembly = typeof(PhotoReview.App.SettingsWindow).Assembly;
-        var metadata = assembly.GetCustomAttributes<AssemblyMetadataAttribute>().ToDictionary(a => a.Key, a => a.Value);
-        Assert.True(metadata.ContainsKey("BuildTime"), "BuildTime missing on " + assembly.GetName().Name);
-        var parsed = DateTimeOffset.ParseExact(metadata["BuildTime"]!, "yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture);
-        Assert.Equal(TimeZoneInfo.Local.GetUtcOffset(parsed), parsed.Offset);
-        Assert.Contains("·", BuildInfo.Describe(assembly)); // version · build · commit
-        Assert.Contains("/", BuildInfo.Describe(assembly));  // dd/MM/yyyy HH:mm of the build
     }
 
     [Fact]

@@ -34,7 +34,7 @@ internal static class InputScriptRunner
         var pointer = new PointerInputController(surface, viewer, () => settings, version,
             new PointerCommands(() => true, () => Task.CompletedTask, () => Task.CompletedTask, viewer.ZoomToActualSize, () => fit!.ApplyFitAsync()));
         fit = new FitViewController(surface, viewer, version, pointer.CancelPan);
-        viewer.ZoomModeChanged += (_, _) => pointer.StopKinetic(); // MainWindow.WireViewModelEvents
+        viewer.ZoomModeChanged += (_, _) => pointer.StopKinetic(); // as the window wires the view model events
 
         leftDown = false;
         var checkpoints = new List<GoldenCheckpoint>();
@@ -195,7 +195,7 @@ internal static class InputScriptRunner
     }
 
     /// <summary>
-    /// MainWindow.Window_KeyDown, the part that reaches the viewport (same as the WP-10 recorder's KeyAsync): arrow pan first (no
+    /// The window's key-down handling, the part that reaches the viewport (same as the WP-10 recorder's KeyAsync): arrow pan first (no
     /// modifier), otherwise the shortcut router resolves the key to a ReviewCommand that is run by name. "Repeat" in
     /// <see cref="GoldenInputStep.Modifiers"/> marks key auto-repeat.
     /// </summary>
@@ -269,6 +269,7 @@ internal static class InputGoldenFixture
         {
             var candidate = Path.Combine(dir.FullName, "tests", "Fixtures", "golden", fileName);
             if (File.Exists(candidate)) return candidate;
+            if (File.Exists(Path.Combine(dir.FullName, "PhotoReview.slnx"))) break;
         }
         return null;
     }
@@ -284,15 +285,11 @@ internal static class InputGoldenFixture
     }
 }
 
-/// <summary>[Fact] tự Skip khi file golden chưa có (WP-10 chưa merge), tự chạy khi có.</summary>
+/// <summary>[Fact] of the golden replay. The golden is frozen (WP-37, cannot be recorded again): a missing file fails, never skips.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 internal sealed class InputGoldenFactAttribute : FactAttribute
 {
-    public InputGoldenFactAttribute(string fileName)
-    {
-        FileName = fileName;
-        if (InputGoldenFixture.Find(fileName) is null) Skip = $"Chờ WP-10: chưa có tests/Fixtures/golden/{fileName}";
-    }
+    public InputGoldenFactAttribute(string fileName) => FileName = fileName;
 
     public string FileName { get; }
 }

@@ -143,16 +143,14 @@ public static class RawDecoderBenchmark
             {
                 rows.Add(Measure(file, info.Format.ToString(), "RawPreview", width, iteration, () =>
                 {
-                    var decoder = new RawDecoder(new PhotoReview.Imaging.Wpf.WpfBitmapImageDecoder());
-                    var decoded = decoder.Decode(new DecodeRequest(file, width, ApplyOrientation: true));
-                    return (decoded.PixelWidth, decoded.PixelHeight);
+                    var decoder = new RawDecoder(NewWicDecoder());
+                    return SizeAndRelease(decoder.Decode(new DecodeRequest(file, width, ApplyOrientation: true)));
                 }, selected));
                 rows.Add(Measure(file, info.Format.ToString(), "EmbeddedJpegDirect", width, iteration, () =>
                 {
                     var bytes = ReadRange(file, preview.Offset, checked((int)preview.Length));
-                    var decoded = new PhotoReview.Imaging.Wpf.WpfBitmapImageDecoder().Decode(new DecodeRequest(file, width,
-                        ApplyOrientation: true, Bytes: bytes, SourceOrientation: info.Orientation));
-                    return (decoded.PixelWidth, decoded.PixelHeight);
+                    return SizeAndRelease(NewWicDecoder().Decode(new DecodeRequest(file, width,
+                        ApplyOrientation: true, Bytes: bytes, SourceOrientation: info.Orientation)));
                 }, selected));
             }
         }
@@ -160,9 +158,17 @@ public static class RawDecoderBenchmark
         for (var iteration = 0; iteration < iterations; iteration++)
             rows.Add(Measure(file, info.Format.ToString(), "LibRawFullDecode", 0, iteration, () =>
             {
-                var decoded = new LibRawDecoder(PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest(file, DecodeBox.Unbounded));
-                return (decoded.PixelWidth, decoded.PixelHeight);
+                return SizeAndRelease(new LibRawDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(file, DecodeBox.Unbounded)));
             }));
+    }
+
+    private static PhotoReview.Imaging.Decoding.Wic.WicDirectDecoder NewWicDecoder() => new(PixelBufferImageCodec.Instance);
+
+    private static (int Width, int Height) SizeAndRelease(IDecodedImage image)
+    {
+        var size = (image.PixelWidth, image.PixelHeight);
+        (image.PlatformImage as IDisposable)?.Dispose();
+        return size;
     }
 
     private static Measurement Measure(string path, string format, string operation, int width, int iteration,

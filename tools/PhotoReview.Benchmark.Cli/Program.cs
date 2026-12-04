@@ -29,13 +29,13 @@ static async Task RunCliBenchmarksAsync(string folder, IReadOnlyList<BenchmarkPr
     {
         Console.WriteLine($"START profile={profile.Id} workload={profile.Workload} mode={profile.LoadingMode} workers={profile.Workers} window={profile.NextWindow}/{profile.PreviousWindow}");
         await using var imageExecutor = new BenchmarkImageExecutor(profile, files,
-            PhotoReview.Imaging.Wpf.WpfBitmapSourceCodec.Instance, decoder: new PhotoReview.Imaging.Wpf.WpfBitmapImageDecoder());
+            PixelBufferImageCodec.Instance, decoder: new PhotoReview.Imaging.Decoding.Wic.WicDirectDecoder(PixelBufferImageCodec.Instance));
         var random = BenchmarkWorkloadRunner.CreateSeededRandom(profile.Id);
-        // Same profile application as the WPF benchmark window: logging-on/logging-off must differ (PERF-01).
+        // Same profile application as the in-app benchmark window: logging-on/logging-off must differ (PERF-01).
         using var loggingScope = BenchmarkProfileScope.ApplyLogging(profile, () => AppLog.Enabled, enabled => AppLog.Enabled = enabled);
         try
         {
-            // Reuses the WPF benchmark workload so CLI profiles exercise their real behavior, with the same
+            // Reuses the in-app benchmark workload so CLI profiles exercise their real behavior, with the same
             // setup/measure split (R2-F-14): scratch copies and cold-cache eviction stay out of the samples.
             var report = await BenchmarkWorkloadRunner.RunProfileAsync(folder, profile, imageExecutor, files, random, recycleBin,
                 new Progress<BenchmarkProgress>(p => Console.WriteLine($"  {p.ProfileId}: {p.Completed}/{p.Total} {p.Message}")));
@@ -48,7 +48,7 @@ static async Task RunCliBenchmarksAsync(string folder, IReadOnlyList<BenchmarkPr
         }
         catch (Exception ex)
         {
-            // Report this profile's failure and continue the batch, as the WPF window does.
+            // Report this profile's failure and continue the batch, as the in-app window does.
             anyFailed = true;
             var failed = new BenchmarkPhaseResult(profile.Id, profile.Workload, [], BenchmarkResultStatus.Fail,
                 $"Profile failed before producing samples: {ex.GetType().Name}: {ex.Message}");
@@ -98,17 +98,6 @@ if (args.Length >= 2 && (args[0] == "--benchmark" || args[0] == "--benchmark-all
     }
     return;
 }
-if (args.Length is 2 or 4 && args[0] == "--ui-next-probe" && (args.Length == 2 || args[2] == "--cache-dir"))
-{
-    try { await LocalUiNextProbe.RunAsync(args[1], args.Length == 4 ? args[3] : null); }
-    catch (Exception ex) when (BenchmarkCliArguments.IsExpectedToolFailure(ex))
-    {
-        Console.Error.WriteLine($"PhotoReview.Benchmark.Cli: {ex.Message}");
-        Environment.ExitCode = 2;
-    }
-    return;
-}
-
 if (PhotoReview.Benchmark.Cli.PerfCompare.PerfCompareCommand.IsCompare(args))
 {
     Environment.ExitCode = PhotoReview.Benchmark.Cli.PerfCompare.PerfCompareCommand.RunCompare(args, Console.Out, Console.Error);
@@ -125,31 +114,6 @@ if (args.Length >= 1 && args[0] == "--startup-probe")
 {
     try { Environment.ExitCode = PhotoReview.Benchmark.Cli.ShellHost.StartupProbeCommand.Run(args); }
     catch (Exception ex) when (ex is ArgumentException or IOException or InvalidOperationException)
-    {
-        Console.Error.WriteLine($"PhotoReview.Benchmark.Cli: {ex.Message}");
-        Environment.ExitCode = 2;
-    }
-    return;
-}
-
-if (args.Length >= 1 && args[0] == "--perf-session")
-{
-    Environment.ExitCode = await PerfSession.RunAsync(args);
-    return;
-}
-
-if ((args.Length == 2 || args.Length == 3) && args[0] == "--preload-bench")
-{
-    int workers;
-    try { workers = args.Length == 3 ? BenchmarkCliArguments.ParsePositiveInt(args[2], "worker count") : 8; }
-    catch (ArgumentException ex)
-    {
-        Console.Error.WriteLine($"PhotoReview.Benchmark.Cli: {ex.Message}");
-        Environment.ExitCode = 2;
-        return;
-    }
-    try { await LocalImageBenchmark.RunAsync(args[1], workers); }
-    catch (Exception ex) when (BenchmarkCliArguments.IsExpectedToolFailure(ex))
     {
         Console.Error.WriteLine($"PhotoReview.Benchmark.Cli: {ex.Message}");
         Environment.ExitCode = 2;
@@ -250,9 +214,9 @@ Console.Error.WriteLine("PhotoReview.Benchmark.Cli: unknown or missing mode. Sup
 foreach (var mode in new[]
 {
     "--benchmark-list-profiles", "--benchmark <folder> <profile,...>", "--benchmark-all <folder> [output]", "--benchmark-actions <folder> [output]",
-    "--ui-next-probe <folder> [--cache-dir DIR]", "--perf-session ...", "--preload-bench <folder> [n]", "--perf-analyze <dir> [--rules <file>]",
+    "--perf-analyze <dir> [--rules <file>]",
     "--startup-probe --shell <exe> [--wpf <exe>] --source <folder> [--count n --rounds n --warmup n --seed n --keys n --out dir --perf-json file]",
-    "compare <baseline.json> <current.json> [--threshold-percent 5 --min-abs-ms 1 --min-abs-mb 16 --busy-cpu 60 --max-cv 25 --min-samples 3 --json f --markdown f]", "--perf-export <perf-session dir> [--out file.json]", "--io-decode-split ...", "--decoder-bench ...", "--decoder-bench --raw <folder> <outDir> [iterations=3]", "--explorer-probe <folder>", "--raw-survey <dir> [--markdown <out.md>]",
+    "compare <baseline.json> <current.json> [--threshold-percent 5 --min-abs-ms 1 --min-abs-mb 16 --busy-cpu 60 --max-cv 25 --min-samples 3 --json f --markdown f]", "--perf-export <recorded perf-session dir, pre-WP-37> [--out file.json]", "--io-decode-split ...", "--decoder-bench ...", "--decoder-bench --raw <folder> <outDir> [iterations=3]", "--explorer-probe <folder>", "--raw-survey <dir> [--markdown <out.md>]",
 })
     Console.Error.WriteLine("  " + mode);
 Environment.ExitCode = 2;

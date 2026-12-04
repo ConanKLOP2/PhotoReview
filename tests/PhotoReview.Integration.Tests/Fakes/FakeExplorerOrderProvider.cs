@@ -34,10 +34,10 @@ internal sealed class FakeExplorerOrderProvider : IExplorerOrderProvider
         _delay = delay ?? TimeSpan.Zero;
     }
 
-    /// <summary>How many times MainWindow asked for a snapshot (one per folder load).</summary>
+    /// <summary>How many times the app asked for a snapshot (one per folder load).</summary>
     public int CallCount => Volatile.Read(ref _callCount);
 
-    /// <summary>The folder of the most recent call, as MainWindow canonicalized it.</summary>
+    /// <summary>The folder of the most recent call, as the app canonicalized it.</summary>
     public string? RequestedFolder { get; private set; }
 
     /// <summary>True once a call has produced its snapshot. Set before the task completes.</summary>

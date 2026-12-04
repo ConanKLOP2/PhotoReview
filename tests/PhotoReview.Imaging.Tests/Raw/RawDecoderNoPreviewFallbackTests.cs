@@ -34,7 +34,7 @@ public sealed class RawDecoderNoPreviewFallbackTests
         var path = WriteRawWithoutPreview(temp, fileName);
         var fallback = new RecordingFallback(RealJpeg(temp, 96, 64));
 
-        var decoded = new RawDecoder(new WpfBitmapImageDecoder(), previewFallback: fallback)
+        var decoded = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), previewFallback: fallback)
             .Decode(new DecodeRequest(path, DecodeBox.Unbounded));
 
         Assert.Equal(1, fallback.CallCount);
@@ -49,7 +49,7 @@ public sealed class RawDecoderNoPreviewFallbackTests
         var path = WriteRawWithoutPreview(temp, "nopreview.dng");
 
         var ex = Assert.Throws<InvalidDataException>(() =>
-            new RawDecoder(new WpfBitmapImageDecoder()).Decode(new DecodeRequest(path, DecodeBox.Unbounded)));
+            new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance)).Decode(new DecodeRequest(path, DecodeBox.Unbounded)));
 
         // Not "corrupt": the file is valid, it just carries no JPEG preview, so it gets its own localized sentence.
         Assert.True(PhotoReview.Core.Localization.UserFacingError.IsLocalized(ex));
@@ -64,7 +64,7 @@ public sealed class RawDecoderNoPreviewFallbackTests
         var full = new RecordingFullDecoder(RealJpeg(temp, 48, 32));
         var fallback = new ThrowingFallback(new NotSupportedException("thumbnail fallback is not enabled for Dng"));
 
-        var decoded = new RawDecoder(new WpfBitmapImageDecoder(), previewFallback: fallback, noPreviewDecoder: full)
+        var decoded = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), previewFallback: fallback, noPreviewDecoder: full)
             .Decode(new DecodeRequest(path, DecodeBox.Unbounded));
 
         Assert.Equal(1, fallback.CallCount);
@@ -79,7 +79,7 @@ public sealed class RawDecoderNoPreviewFallbackTests
         var path = WriteRawWithoutPreview(temp, "nopreview.dng");
         var full = new RecordingFullDecoder(RealJpeg(temp, 48, 32));
 
-        var decoded = new RawDecoder(new WpfBitmapImageDecoder(), noPreviewDecoder: full)
+        var decoded = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), noPreviewDecoder: full)
             .Decode(new DecodeRequest(path, DecodeBox.Unbounded));
 
         Assert.Equal(1, full.CallCount);
@@ -95,7 +95,7 @@ public sealed class RawDecoderNoPreviewFallbackTests
         var fallback = new RecordingFallback(jpeg);
         var full = new RecordingFullDecoder(jpeg);
 
-        _ = new RawDecoder(new WpfBitmapImageDecoder(), previewFallback: fallback, noPreviewDecoder: full)
+        _ = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), previewFallback: fallback, noPreviewDecoder: full)
             .Decode(new DecodeRequest(path, DecodeBox.Unbounded));
 
         Assert.Equal(0, fallback.CallCount);
@@ -109,7 +109,7 @@ public sealed class RawDecoderNoPreviewFallbackTests
         var jpeg = RealJpeg(temp, 640, 480);
         var path = temp.File("preview.dng", SyntheticRawBuilder.BuildTiff(littleEndian: true, jpegBytes: jpeg));
 
-        var decoded = new RawDecoder(new WpfBitmapImageDecoder())
+        var decoded = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance))
             .Decode(new DecodeRequest(path, new DecodeBox(160, 120)));
 
         Assert.True(decoded.PixelWidth < 640, "the box must have downscaled the bitmap");
@@ -124,11 +124,11 @@ public sealed class RawDecoderNoPreviewFallbackTests
         var path = WriteRawWithoutPreview(temp, "nopreview.dng");
         var jpeg = RealJpeg(temp, 96, 64);
 
-        var thumb = (IRawPreviewInfo)new RawDecoder(new WpfBitmapImageDecoder(), previewFallback: new RecordingFallback(jpeg))
+        var thumb = (IRawPreviewInfo)new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), previewFallback: new RecordingFallback(jpeg))
             .Decode(new DecodeRequest(path, DecodeBox.Unbounded));
         Assert.Equal((96, 64), (thumb.EmbeddedPreviewWidth, thumb.EmbeddedPreviewHeight));
 
-        var full = (IRawPreviewInfo)new RawDecoder(new WpfBitmapImageDecoder(), noPreviewDecoder: new RecordingFullDecoder(jpeg))
+        var full = (IRawPreviewInfo)new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), noPreviewDecoder: new RecordingFullDecoder(jpeg))
             .Decode(new DecodeRequest(path, DecodeBox.Unbounded));
         Assert.Equal((0, 0), (full.EmbeddedPreviewWidth, full.EmbeddedPreviewHeight)); // pixels are the sensor's, not a preview
     }
@@ -140,7 +140,7 @@ public sealed class RawDecoderNoPreviewFallbackTests
         var path = WriteRawWithoutPreview(temp, "nopreview.dng");
 
         Assert.Throws<InvalidDataException>(() =>
-            new RawDecoder(new WpfBitmapImageDecoder(), previewFallback: new RecordingFallback([]))
+            new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), previewFallback: new RecordingFallback([]))
                 .Decode(new DecodeRequest(path, DecodeBox.Unbounded)));
     }
 
@@ -151,8 +151,8 @@ public sealed class RawDecoderNoPreviewFallbackTests
         var path = RawCorpus.TryGetFile(LeicaDng);
         if (path is null || !RawCorpus.RequireNative(LibRawAvailability.Probe(out var reason), reason)) return;
 
-        var decoded = new RawDecoder(new WpfBitmapImageDecoder(), previewFallback: new LibRawThumbnailFallback(),
-                noPreviewDecoder: new LibRawDecoder(WpfBitmapSourceCodec.Instance))
+        var decoded = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), previewFallback: new LibRawThumbnailFallback(),
+                noPreviewDecoder: new LibRawDecoder(PixelBufferImageCodec.Instance))
             .Decode(new DecodeRequest(path, DecodeBox.Unbounded));
 
         Assert.True(decoded.PixelWidth > 0 && decoded.PixelHeight > 0);
@@ -190,7 +190,7 @@ public sealed class RawDecoderNoPreviewFallbackTests
         public IDecodedImage Decode(DecodeRequest request)
         {
             CallCount++;
-            return new WpfBitmapImageDecoder().Decode(request with { Bytes = jpeg });
+            return new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(request with { Bytes = jpeg });
         }
 
         public ImageInfo ReadInfo(string path) => throw new NotSupportedException();

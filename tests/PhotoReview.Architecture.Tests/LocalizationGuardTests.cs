@@ -1,21 +1,19 @@
 ﻿using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Xml.Linq;
 using PhotoReview.Core.Localization;
 
 namespace PhotoReview.Architecture.Tests;
 
 /// <summary>
 /// L03 (docs/refactoring/I18N-PLAN.md, ADR 0006): user-visible text must come from the JSON catalogs.
-/// Existing hard-coded text is frozen in two allowlists (<c>path|count</c>) that may only shrink:
+/// Existing hard-coded text is frozen in an allowlist (<c>path|count</c>) that may only shrink:
 /// a new file or a higher count fails, and a lower count fails too until the allowlist is lowered,
 /// so every conversion permanently tightens the guard.
 /// </summary>
 public sealed class LocalizationGuardTests
 {
     private const string CsAllowlistFile = "tests/PhotoReview.Architecture.Tests/localization-allowlist.txt";
-    private const string XamlAllowlistFile = "tests/PhotoReview.Architecture.Tests/localization-xaml-allowlist.txt";
     private const string LanguagesDir = "src/PhotoReview.Core/Localization/Languages";
 
     // Vietnamese letters: precomposed vowels with tone marks (Latin-1 subset + Latin Extended Additional
@@ -25,32 +23,6 @@ public sealed class LocalizationGuardTests
         "à-ãè-êìíò-õùúý" +
         "ĂăĐđĨĩŨũƠơƯư" +
         "Ạ-ỵ̃̀́̃̉]",
-        RegexOptions.CultureInvariant);
-
-    private static readonly HashSet<string> XamlTextAttributes = new(StringComparer.Ordinal)
-    {
-        "Title", "Text", "Content", "Header", "ToolTip", "AutomationProperties.Name",
-    };
-
-    // Elements whose direct text content is shown to the user.
-    private static readonly HashSet<string> XamlTextElements = new(StringComparer.Ordinal)
-    {
-        "TextBlock", "Run", "ComboBoxItem", "ListBoxItem", "Button", "Label", "CheckBox", "RadioButton",
-        "ToggleButton", "MenuItem", "Hyperlink", "TabItem", "GroupBox", "String",
-    };
-
-    private static readonly HashSet<string> NeutralWords = new(StringComparer.Ordinal) { "P50", "P95", "P99", "Max" };
-
-    // Numbers, punctuation, symbols and spaces only ("100%", "·", "×", "…", "+", "-").
-    // Emoji are surrogate pairs (\p{Cs}) plus an optional variation selector / zero-width joiner: symbols, not words.
-    private static readonly Regex NeutralSymbols = new(@"^[\p{N}\p{P}\p{S}\p{Cs}️‍\s]+$", RegexOptions.CultureInvariant);
-
-    private static readonly Regex TrMarkupKey = new(
-        @"\{\s*loc:Tr(?:Extension)?\s+(?:Key\s*=\s*)?(?<key>[A-Za-z0-9_.\-]+)\s*[,}]",
-        RegexOptions.CultureInvariant);
-
-    private static readonly Regex TrElementKey = new(
-        @"<loc:Tr(?:Extension)?\b[^>]*?\bKey\s*=\s*""(?<key>[^""]+)""",
         RegexOptions.CultureInvariant);
 
     [Fact(DisplayName = "L03: no Vietnamese string literals in src/**/*.cs outside the catalogs (shrinking allowlist)")]
@@ -67,55 +39,6 @@ public sealed class LocalizationGuardTests
         }
 
         AssertMatchesAllowlist(root, CsAllowlistFile, actual, "string literals with Vietnamese text");
-    }
-
-    [Fact(DisplayName = "L03: no literal text in XAML attributes/content (shrinking allowlist)")]
-    public void NoLiteralTextInXaml()
-    {
-        var root = RepoScan.Root;
-        var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        foreach (var file in XamlSourceFiles(root))
-        {
-            var count = FindXamlLiteralText(XDocument.Load(file)).Count;
-            if (count > 0) actual[Relative(root, file)] = count;
-        }
-
-        AssertMatchesAllowlist(root, XamlAllowlistFile, actual, "literal UI texts in XAML");
-    }
-
-    [Fact(DisplayName = "L03: every {loc:Tr key} used in XAML exists in en.json")]
-    public void XamlTrKeysExistInEnglishCatalog()
-    {
-        var root = RepoScan.Root;
-        var english = ParseCatalog(Path.Combine(root, LanguagesDir, "en.json"));
-        var missing = new List<string>();
-        foreach (var file in XamlSourceFiles(root))
-        {
-            foreach (var key in ExtractTrKeys(File.ReadAllText(file)))
-            {
-                if (!english.Entries.ContainsKey(key)) missing.Add($"{Relative(root, file)}: '{key}'");
-            }
-        }
-
-        Assert.True(missing.Count == 0, "XAML uses keys that are not in en.json:\n" + string.Join("\n", missing));
-    }
-
-    [Fact]
-    public void ExtractTrKeys_FindsShortLongAndElementForms_IgnoresOtherExtensions()
-    {
-        const string sample = """
-            <Window Title="{loc:Tr window.main.title}"
-                    Tag="{Binding Name}">
-              <Button Content="{loc:Tr Key=button.ok}" ToolTip="{loc:Tr button.ok.tip, Mode=OneWay}" />
-              <TextBlock Text="{loc:TrExtension status.ready}" />
-              <TextBlock Text="{x:Static local:Foo.Bar}" />
-              <TextBlock><TextBlock.Text><loc:Tr Key="menu.file" /></TextBlock.Text></TextBlock>
-            </Window>
-            """;
-
-        Assert.Equal(
-            ["window.main.title", "button.ok", "button.ok.tip", "status.ready", "menu.file"],
-            ExtractTrKeys(sample));
     }
 
     [Fact]
@@ -151,29 +74,6 @@ public sealed class LocalizationGuardTests
             CSharpStringLiterals.Scan(code.Replace("\r\n", "\n", StringComparison.Ordinal)));
     }
 
-    [Fact]
-    public void NoLiteralTextInXaml_Detector_FlagsTextButNotBindingsOrSymbols()
-    {
-        var doc = XDocument.Parse("""
-            <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Cài đặt">
-              <StackPanel>
-                <Button Content="{Binding Ok}" ToolTip="{}Literal {text}" AutomationProperties.Name="Close" />
-                <TextBlock Text="100%" />
-                <TextBlock Text="P95" />
-                <TextBlock Text="" />
-                <TextBlock>Hello</TextBlock>
-                <ComboBoxItem>·</ComboBoxItem>
-                <Setter Property="Header" Value="Name" />
-              </StackPanel>
-            </Window>
-            """);
-
-        var found = FindXamlLiteralText(doc);
-
-        Assert.Equal(["Title=Cài đặt", "ToolTip={}Literal {text}", "AutomationProperties.Name=Close", "TextBlock>Hello", "Setter.Header=Name"], found);
-    }
-
     [Fact(DisplayName = "L03: shipped catalogs parse and have no unknown keys or placeholders")]
     public void ShippedCatalogsHaveNoUnknownKeysOrPlaceholders()
     {
@@ -206,57 +106,6 @@ public sealed class LocalizationGuardTests
 
         Assert.True(checkedFiles > 0, "Expected at least one shipped translation (vi.json).");
         Assert.True(problems.Count == 0, "Shipped catalog problems:\n" + string.Join("\n", problems));
-    }
-
-    internal static List<string> ExtractTrKeys(string xaml)
-    {
-        var hits = TrMarkupKey.Matches(xaml).Concat(TrElementKey.Matches(xaml)).OrderBy(m => m.Index);
-        return [.. hits.Select(m => m.Groups["key"].Value)];
-    }
-
-    /// <summary>Returns one "where=value" entry per literal UI text in the document.</summary>
-    internal static List<string> FindXamlLiteralText(XDocument doc)
-    {
-        var found = new List<string>();
-        foreach (var element in doc.Descendants())
-        {
-            var local = element.Name.LocalName;
-            foreach (var attribute in element.Attributes())
-            {
-                if (attribute.IsNamespaceDeclaration || attribute.Name.Namespace != XNamespace.None) continue;
-                if (XamlTextAttributes.Contains(attribute.Name.LocalName) && IsLiteralText(attribute.Value))
-                {
-                    found.Add($"{attribute.Name.LocalName}={attribute.Value}");
-                }
-            }
-
-            if (local == "Setter" &&
-                element.Attribute("Property")?.Value is { } property && XamlTextAttributes.Contains(property) &&
-                element.Attribute("Value")?.Value is { } setterValue && IsLiteralText(setterValue))
-            {
-                found.Add($"Setter.{property}={setterValue}");
-            }
-
-            if (XamlTextElements.Contains(local))
-            {
-                foreach (var text in element.Nodes().OfType<XText>())
-                {
-                    var value = text.Value.Trim();
-                    if (IsLiteralText(value)) found.Add($"{local}>{value}");
-                }
-            }
-        }
-        return found;
-    }
-
-    private static bool IsLiteralText(string value)
-    {
-        var trimmed = value.Trim();
-        if (trimmed.Length == 0) return false;
-        if (trimmed.StartsWith("{}", StringComparison.Ordinal)) trimmed = trimmed[2..].Trim(); // escaped literal
-        else if (trimmed.StartsWith('{')) return false; // markup extension
-        if (trimmed.Length == 0) return false;
-        return !NeutralWords.Contains(trimmed) && !NeutralSymbols.IsMatch(trimmed);
     }
 
     private static bool ContainsVietnamese(string literal) => VietnameseLetter.IsMatch(literal);
@@ -318,19 +167,6 @@ public sealed class LocalizationGuardTests
         Assert.True(LanguageCatalog.TryParse(File.ReadAllText(path), Path.GetFileName(path), out var catalog, warnings),
             string.Join("\n", warnings));
         return catalog;
-    }
-
-    /// <summary>WP-19b: XAML lives in PhotoReview.App (MainWindow) and PhotoReview.App.WpfWindows (secondary windows, Themes).</summary>
-    private static IEnumerable<string> XamlSourceFiles(string root)
-        => SourceFiles(root, "src/PhotoReview.App", "*.xaml").Concat(SourceFiles(root, "src/PhotoReview.App.WpfWindows", "*.xaml"));
-
-    private static IEnumerable<string> SourceFiles(string root, string relativeDir, string pattern)
-    {
-        var dir = Path.Combine(root, relativeDir);
-        Assert.True(Directory.Exists(dir), $"Expected directory {dir}");
-        return Directory.EnumerateFiles(dir, pattern, SearchOption.AllDirectories)
-            .Where(f => !Relative(root, f).Split('/').Any(s => s is "bin" or "obj"))
-            .Order(StringComparer.Ordinal);
     }
 
     private static string Relative(string root, string file) => Path.GetRelativePath(root, file).Replace('\\', '/');

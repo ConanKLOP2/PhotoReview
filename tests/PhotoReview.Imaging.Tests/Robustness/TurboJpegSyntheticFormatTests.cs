@@ -9,9 +9,9 @@ namespace PhotoReview.Imaging.Tests.Robustness;
 
 /// <summary>
 /// JPEG flavours WPF's encoder cannot write (every chroma subsampling, progressive, arithmetic coding, restart intervals,
-/// CMYK/YCCK, degenerate sizes) synthesized with libjpeg-turbo's own compressor, then decoded by TurboJpeg, WPF and WicDirect.
-/// The production chain must always produce an image of the right size, and where TurboJpeg and WPF both decode, the pixels
-/// must agree (a colour-conversion bug in one backend shows as a large mean difference).
+/// CMYK/YCCK, degenerate sizes) synthesized with libjpeg-turbo's own compressor, then decoded by TurboJpeg, WicDirect and the
+/// WPF reference. The production chain must always produce an image of the right size, and where TurboJpeg and WPF both decode,
+/// the pixels must agree (a colour-conversion bug in one backend shows as a large mean difference).
 /// Native: drives turbojpeg.dll directly.
 /// </summary>
 [Trait("Category", "Native")]
@@ -110,12 +110,12 @@ public sealed class TurboJpegSyntheticFormatTests(ITestOutputHelper output)
     {
         var flavour = Resolve(name);
         var jpeg = Compress(flavour);
-        var turbo = new TurboJpeg.TurboJpegDecoder(WpfBitmapSourceCodec.Instance);
-        var wpf = new WpfBitmapImageDecoder();
+        var turbo = new TurboJpeg.TurboJpegDecoder(PixelBufferImageCodec.Instance);
+        var wic = new WicDirectDecoder(PixelBufferImageCodec.Instance);
         var chains = new (string Name, IImageDecoder Decoder)[]
         {
-            ("Turbo->Wpf", new FallbackImageDecoder(turbo, DecoderBackend.TurboJpeg, wpf)),
-            ("WicDirect->Wpf", new FallbackImageDecoder(new WicDirectDecoder(WpfBitmapSourceCodec.Instance), DecoderBackend.WicDirect, wpf)),
+            ("Turbo->WicDirect", new FallbackImageDecoder(turbo, DecoderBackend.TurboJpeg, wic)),
+            ("WicDirect", wic), // the backend a user can select on its own, and the shell's fallback (NE-8)
         };
 
         foreach (var (chainName, chain) in chains)
@@ -129,12 +129,12 @@ public sealed class TurboJpegSyntheticFormatTests(ITestOutputHelper output)
         try { viaTurbo = turbo.Decode(new DecodeRequest("synthetic.jpg", DecodeBox.Unbounded, bytes: jpeg)); }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException) { output.WriteLine($"{name}: TurboJpeg declines ({ex.GetType().Name}: {ex.Message})"); }
 
-        IDecodedImage? viaWpf = null;
-        try { viaWpf = wpf.Decode(new DecodeRequest("synthetic.jpg", DecodeBox.Unbounded, bytes: jpeg)); }
+        System.Windows.Media.Imaging.BitmapSource? viaWpf = null;
+        try { viaWpf = WpfReference.Decode(new DecodeRequest("synthetic.jpg", DecodeBox.Unbounded, bytes: jpeg)).Bitmap; }
         catch (Exception ex) when (ex is System.IO.FileFormatException or NotSupportedException) { output.WriteLine($"{name}: WPF declines ({ex.GetType().Name}: {ex.Message})"); }
 
         if (viaTurbo is null || viaWpf is null) return;
-        var diff = ImageCompare.Compare(viaTurbo, viaWpf);
+        var diff = ImageCompare.Compare(viaTurbo.ToBitmap(), viaWpf);
         output.WriteLine($"{name}: TurboJpeg vs WPF psnr={diff.Psnr:F1} dE={diff.MeanDeltaE:F2} maxChannelDiff={diff.MaxChannelDiff}");
         Assert.True(diff.MeanDeltaE < 3.0, $"{name}: TurboJpeg and WPF disagree on colours (mean dE {diff.MeanDeltaE:F2}, PSNR {diff.Psnr:F1} dB)");
     }
@@ -153,9 +153,8 @@ public sealed class TurboJpegSyntheticFormatTests(ITestOutputHelper output)
         var jpeg = Compress(new Flavour("box", width, height, Subsamp: 2));
         var decoders = new (string Name, IImageDecoder Decoder)[]
         {
-            ("TurboJpeg", new TurboJpeg.TurboJpegDecoder(WpfBitmapSourceCodec.Instance)),
-            ("Wpf", new WpfBitmapImageDecoder()),
-            ("WicDirect", new WicDirectDecoder(WpfBitmapSourceCodec.Instance)),
+            ("TurboJpeg", new TurboJpeg.TurboJpegDecoder(PixelBufferImageCodec.Instance)),
+            ("WicDirect", new WicDirectDecoder(PixelBufferImageCodec.Instance)),
         };
         foreach (var box in new[] { new DecodeBox(1, 1), new DecodeBox(2, 2), new DecodeBox(5, 0), new DecodeBox(0, 5), new DecodeBox(16, 16), new DecodeBox(50, 50), new DecodeBox(1000, 1000), new DecodeBox(7, 3) })
         {

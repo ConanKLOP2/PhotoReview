@@ -14,9 +14,8 @@ public sealed class SourceOrientationOverrideTests
     {
         var jpeg = Metadata.ExifTestData.EncodeJpegWithExif(64, 48, withExif: true, orientation: embeddedExif);
 
-        var wpfDecoder = new WpfBitmapImageDecoder();
-        var wicDecoder = new WicDirectDecoder(WpfBitmapSourceCodec.Instance);
-        var turboDecoder = new TurboJpegDecoder(WpfBitmapSourceCodec.Instance);
+        var wicDecoder = new WicDirectDecoder(PixelBufferImageCodec.Instance);
+        var turboDecoder = new TurboJpegDecoder(PixelBufferImageCodec.Instance);
 
         var request = new DecodeRequest(
             Path: "synthetic.jpg",
@@ -25,15 +24,11 @@ public sealed class SourceOrientationOverrideTests
             Bytes: jpeg,
             SourceOrientation: overrideOrientation);
 
-        // 1. WPF decoder
-        var wpfResult = wpfDecoder.Decode(request);
-        Assert.Equal(overrideOrientation, wpfResult.Orientation);
-
-        // 2. WIC decoder
+        // 1. WIC decoder
         var wicResult = wicDecoder.Decode(request);
         Assert.Equal(overrideOrientation, wicResult.Orientation);
 
-        // 3. TurboJPEG decoder
+        // 2. TurboJPEG decoder
         var turboResult = turboDecoder.Decode(request);
         Assert.Equal(overrideOrientation, turboResult.Orientation);
     }

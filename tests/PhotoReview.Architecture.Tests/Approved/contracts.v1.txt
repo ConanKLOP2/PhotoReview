@@ -1,4 +1,4 @@
-# PhotoReview - hợp đồng NO-WPF v1.2 (v1 đóng băng ở WP-01; v1.1: C-07 vào App.Shared, C-09 IRenderSurfaceFactory, C-03 ExifOrientation; v1.2 (WP-09): IClipboardService sang App.Shared, khoá ở C-13). FILE SINH TỰ ĐỘNG - không sửa tay.
+# PhotoReview - hợp đồng NO-WPF v1.3 (v1 đóng băng ở WP-01; v1.1: C-07 vào App.Shared, C-09 IRenderSurfaceFactory, C-03 ExifOrientation; v1.2 (WP-09): IClipboardService sang App.Shared, khoá ở C-13; v1.3 (WP-37): C-13 bỏ ISecondaryWindowHost/SecondaryWindowHostFactory cùng Shell.WpfBridge). FILE SINH TỰ ĐỘNG - không sửa tay.
 # Sinh lại: dotnet test tests/PhotoReview.Architecture.Tests -c Release --filter "FullyQualifiedName~ContractSurfaceTests.WriteApprovedSurface"
 # Kế hoạch: docs/refactoring/decisions/NO-WPF-EXEC-PLAN.md mục 5.
 
@@ -568,18 +568,6 @@
 
 [C-13] public interface PhotoReview.App.Services.IZoomPromptService  (assembly PhotoReview.App.Shared)
   method public int? PromptCustomZoom(int currentPercent)
-
-[C-13] public interface PhotoReview.Shell.WpfBridge.ISecondaryWindowHost  (assembly PhotoReview.Shell.WpfBridge)
-  method public bool ShowBatchReview(nint ownerHwnd, System.Collections.Generic.IReadOnlyList<PhotoReview.Core.Abstractions.BatchReviewItem> items)
-  method public bool ShowSettings(nint ownerHwnd, PhotoReview.Core.Abstractions.SettingsTarget target)
-  method public int? PromptCustomZoom(nint ownerHwnd, int currentPercent)
-  method public void ShowBenchmark(nint ownerHwnd, string? folder)
-  method public void ShowDiagnostics(nint ownerHwnd)
-  method public void ShowRecovery(nint ownerHwnd)
-  method public void ShowSkippedFiles(nint ownerHwnd, System.Collections.Generic.IReadOnlyList<PhotoReview.Core.Abstractions.SkippedEntry> entries)
-
-[C-13] public static class PhotoReview.Shell.WpfBridge.SecondaryWindowHostFactory  (assembly PhotoReview.Shell.WpfBridge)
-  method public static PhotoReview.Shell.WpfBridge.ISecondaryWindowHost Create(System.IServiceProvider services)
 
 [C-14] public interface PhotoReview.App.Windowing.IFullscreenController  (assembly PhotoReview.App.Shared)
   method public void Enter(nint hwnd, PhotoReview.App.Windowing.WindowShowState current)

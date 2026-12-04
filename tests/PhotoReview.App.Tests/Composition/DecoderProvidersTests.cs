@@ -1,6 +1,7 @@
 using PhotoReview.App.Composition;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Model;
+using PhotoReview.Imaging.Decoding.Wic;
 
 namespace PhotoReview.App.Tests.Composition;
 
@@ -29,14 +30,14 @@ public sealed class DecoderProvidersTests
 
     private static List<(DecoderBackend Backend, Func<PhotoReview.Imaging.Decoding.IImageDecoder> Factory)> Create(
         Func<bool>? needed, DecoderProviders.LibRawProbe probe, List<string> errors, List<string> infos) =>
-        DecoderProviders.Create(PhysicalSourceReader.Instance, WpfBitmapSourceCodec.Instance, () => new WpfBitmapImageDecoder(PhysicalSourceReader.Instance), needed, probe, TurboJpegAvailable,
+        DecoderProviders.Create(PhysicalSourceReader.Instance, PixelBufferImageCodec.Instance, () => new WicDirectDecoder(PixelBufferImageCodec.Instance, PhysicalSourceReader.Instance), needed, probe, TurboJpegAvailable,
             (message, _) => errors.Add(message), infos.Add);
 
     [Fact]
     public void Create_TurboJpegMissing_LogsThroughTheInjectedLoggerAndDoesNotRegisterIt()
     {
         var errors = new List<string>();
-        var providers = DecoderProviders.Create(PhysicalSourceReader.Instance, WpfBitmapSourceCodec.Instance, () => new WpfBitmapImageDecoder(PhysicalSourceReader.Instance), () => false, TurboJpegOrLibRawAvailable,
+        var providers = DecoderProviders.Create(PhysicalSourceReader.Instance, PixelBufferImageCodec.Instance, () => new WicDirectDecoder(PixelBufferImageCodec.Instance, PhysicalSourceReader.Instance), () => false, TurboJpegOrLibRawAvailable,
             (out string? reason) => { reason = "turbojpeg.dll not found"; return false; },
             (message, _) => errors.Add(message), _ => { });
 

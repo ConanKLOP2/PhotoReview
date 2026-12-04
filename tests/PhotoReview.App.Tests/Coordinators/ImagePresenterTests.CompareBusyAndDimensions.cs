@@ -3,6 +3,7 @@ using PhotoReview.App.Coordinators;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Model;
+using PhotoReview.Imaging.Decoding.Wic;
 
 namespace PhotoReview.App.Tests.Coordinators;
 
@@ -11,7 +12,7 @@ public sealed partial class ImagePresenterTests
     /// <summary>Real decoder; the first <c>busyCount</c> decodes of <c>busyPath</c> fail like a LibRaw gate fail-fast, and the thread priority of each is recorded.</summary>
     private sealed class BusyThenOkDecoder(string busyPath, int busyCount) : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _inner = new();
+        private readonly WicDirectDecoder _inner = new(PixelBufferImageCodec.Instance);
         private int _calls;
 
         public int BusyPathCalls => Volatile.Read(ref _calls);
@@ -32,14 +33,14 @@ public sealed partial class ImagePresenterTests
 
     private sealed class UnknownSizeDecoder : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _inner = new();
+        private readonly WicDirectDecoder _inner = new(PixelBufferImageCodec.Instance);
         public IDecodedImage Decode(DecodeRequest request) => _inner.Decode(request);
         public ImageInfo ReadInfo(string path) => throw new InvalidDataException("no sensor size and no preview size");
     }
 
     private sealed class BuggyInfoDecoder : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _inner = new();
+        private readonly WicDirectDecoder _inner = new(PixelBufferImageCodec.Instance);
         public IDecodedImage Decode(DecodeRequest request) => _inner.Decode(request);
         public ImageInfo ReadInfo(string path) => throw new ArgumentException("decoder bug");
     }
@@ -48,7 +49,7 @@ public sealed partial class ImagePresenterTests
         _metrics,
         () => false,
         (Func<DecodeBox>)(() => new DecodeBox(1920, 0)),
-        WpfBitmapSourceCodec.Instance,
+        PixelBufferImageCodec.Instance,
         capacityBytes: 64 * 1024 * 1024,
         currentBackend: () => DecoderBackend.Wpf,
         disableDiskCacheOverride: true,

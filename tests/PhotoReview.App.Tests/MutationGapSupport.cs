@@ -42,7 +42,9 @@ internal sealed class CapturedAppLog : IDisposable
 /// </summary>
 internal static class StaUi
 {
-    public static void Run(Action body)
+    /// <param name="body">Runs on the new STA thread.</param>
+    /// <param name="hangBound">How long to wait before declaring a hang (default 60 s); a bound, not a speed budget.</param>
+    public static void Run(Action body, TimeSpan? hangBound = null)
     {
         Exception? failure = null;
         InvalidOperationException? dialog = null;
@@ -64,7 +66,7 @@ internal static class StaUi
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        if (!thread.Join(TimeSpan.FromSeconds(60))) throw new TimeoutException("The STA body did not finish.");
+        if (!thread.Join(hangBound ?? TimeSpan.FromSeconds(60))) throw new TimeoutException("The STA body did not finish.");
         // A real dialog is only a symptom of what the body did; report it ahead of the body's own exception.
         if (dialog is not null) throw dialog;
         if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();

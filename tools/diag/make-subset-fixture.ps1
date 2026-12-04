@@ -185,7 +185,7 @@ foreach ($f in $picked) {
 if ($bad -gt 0) { throw "Verification failed: $bad link(s) are not hard links of their source file." }
 $srcAfter = Get-FixtureStat $srcRoot
 if (-not (Test-FixtureStatEqual $srcBefore $srcAfter)) { throw 'Source fixture fingerprint changed during the build - it must never be touched. Investigate before using it.' }
-$dstFp = Get-FixtureStat $dstRoot   # same guard tune-matrix.ps1 uses; the hidden marker file is not counted
+$dstFp = Get-FixtureStat $dstRoot   # the hidden marker file is not counted
 Write-Host ("OK: {0} hard links created in {1} (all verified same file as the source; source fingerprint unchanged {2})." -f $made, $dstRoot, $srcAfter.Fingerprint.Substring(0, 12))
 Write-Host ("Destination fingerprint: files={0} bytes={1} fp={2}" -f $dstFp.Count, $dstFp.Bytes, $dstFp.Fingerprint.Substring(0, 12))
 

@@ -6,10 +6,9 @@ using PhotoReview.TestSupport.Windows;
 namespace PhotoReview.Imaging.Tests.Pixels;
 
 /// <summary>
-/// WP-02 / C-03: <see cref="PixelOps.IsFullyOpaque"/> / <see cref="PixelOps.HasAlpha"/> khớp quyết định cache hiện tại
-/// (<c>PreviewCacheFile.HasAlpha/IsFullyOpaque(BitmapSource)</c>) trên 6 định dạng nguồn. Ánh xạ sang PixelBuffer theo cách
-/// WP-03/04 sẽ làm: nguồn có thể mang alpha -&gt; Pbgra32, còn lại -&gt; Bgr32. Lưu ý ngữ nghĩa: <c>PreviewCacheFile.HasAlpha</c>
-/// hỏi "định dạng có thể mang alpha", <see cref="PixelOps.HasAlpha"/> hỏi "có pixel trong suốt thật" = !IsFullyOpaque của bản cũ.
+/// WP-02 / C-03: <see cref="PixelOps.IsFullyOpaque"/> / <see cref="PixelOps.HasAlpha"/> khớp với phép kiểm độc lập trên
+/// BitmapSource (chuyển sang Bgra32 rồi xét mọi byte alpha) trên nhiều định dạng nguồn. Ánh xạ sang PixelBuffer: nguồn có thể
+/// mang alpha -&gt; Pbgra32, còn lại -&gt; Bgr32.
 /// </summary>
 public sealed class PixelOpsAlphaTests
 {
@@ -23,13 +22,12 @@ public sealed class PixelOpsAlphaTests
 
     [Theory]
     [MemberData(nameof(FormatCases))]
-    public void AlphaChecks_MatchPreviewCacheFile(string formatName, bool withTransparentPixel)
+    public void AlphaChecks_MatchTheSourceBitmap(string formatName, bool withTransparentPixel)
     {
         var source = CreateSource(formatName, withTransparentPixel);
-        var layout = WpfBitmapSourceCodec.HasAlpha(source) ? PixelLayout.Pbgra32 : PixelLayout.Bgr32;
-        using var pixels = PixelAssert.FromBitmapSource(source, layout);
+        using var pixels = TestBitmaps.ToPixels(source);
 
-        var legacyOpaque = WpfBitmapSourceCodec.IsFullyOpaque(source);
+        var legacyOpaque = SourceIsFullyOpaque(source);
 
         Assert.Equal(legacyOpaque, PixelOps.IsFullyOpaque(pixels));
         Assert.Equal(!legacyOpaque, PixelOps.HasAlpha(pixels));
@@ -95,6 +93,17 @@ public sealed class PixelOpsAlphaTests
         Assert.Throws<ArgumentNullException>(() => PixelOps.HasAlpha(null!));
         Assert.Throws<ObjectDisposedException>(() => PixelOps.IsFullyOpaque(disposed));
         Assert.Throws<ObjectDisposedException>(() => PixelOps.HasAlpha(disposed));
+    }
+
+    /// <summary>Independent reference: every alpha byte of the source, converted to straight Bgra32 by WPF, is 255.</summary>
+    private static bool SourceIsFullyOpaque(BitmapSource source)
+    {
+        var straight = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        var bytes = new byte[straight.PixelWidth * straight.PixelHeight * 4];
+        straight.CopyPixels(bytes, straight.PixelWidth * 4, 0);
+        for (var i = 3; i < bytes.Length; i += 4)
+            if (bytes[i] != 255) return false;
+        return true;
     }
 
     // Ảnh 21 x 5 (đuôi vector), một pixel bán trong suốt ở giữa dòng cuối khi được yêu cầu.

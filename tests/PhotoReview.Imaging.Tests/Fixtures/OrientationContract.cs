@@ -77,7 +77,7 @@ public static class OrientationContract
         Assert.Equal(w, decoded.OriginalWidth);
         Assert.Equal(h, decoded.OriginalHeight);
 
-        var bgra = ImageCompare.ToBgra32((BitmapSource)decoded.PlatformImage);
+        var bgra = ImageCompare.ToBgra32(decoded.ToBitmap());
         AssertCorner(bgra, w, 1, 1, tl);
         AssertCorner(bgra, w, w - 2, 1, tr);
         AssertCorner(bgra, w, 1, h - 2, bl);

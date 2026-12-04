@@ -51,14 +51,13 @@ public sealed class DecodeBoxDecoderTests(DecodeBoxDecoderTests.SourceImages ima
         }
     }
 
-    public static TheoryData<string> JpegDecoders => ["Wpf", "WicDirect", "TurboJpeg"];
-    public static TheoryData<string> PngDecoders => ["Wpf", "WicDirect"];
+    public static TheoryData<string> JpegDecoders => ["WicDirect", "TurboJpeg"];
+    public static TheoryData<string> PngDecoders => ["WicDirect"];
 
     private static IImageDecoder Create(string name) => name switch
     {
-        "Wpf" => new WpfBitmapImageDecoder(),
-        "WicDirect" => new WicDirectDecoder(WpfBitmapSourceCodec.Instance),
-        "TurboJpeg" => new TurboJpegDecoder(WpfBitmapSourceCodec.Instance),
+        "WicDirect" => new WicDirectDecoder(PixelBufferImageCodec.Instance),
+        "TurboJpeg" => new TurboJpegDecoder(PixelBufferImageCodec.Instance),
         _ => throw new ArgumentOutOfRangeException(nameof(name))
     };
 
@@ -88,8 +87,6 @@ public sealed class DecodeBoxDecoderTests(DecodeBoxDecoderTests.SourceImages ima
     }
 
     [Theory(DisplayName = "EXIF 6 / 8 rotated JPEG: box applies to the rotated (displayed) size")]
-    [InlineData("Wpf", (ushort)6)]
-    [InlineData("Wpf", (ushort)8)]
     [InlineData("WicDirect", (ushort)6)]
     [InlineData("WicDirect", (ushort)8)]
     [InlineData("TurboJpeg", (ushort)6)]
