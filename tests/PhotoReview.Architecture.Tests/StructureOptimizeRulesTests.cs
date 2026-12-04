@@ -46,19 +46,6 @@ public sealed class StructureOptimizeRulesTests
             "MainViewModelCompositionRoot must have static Create() factory method");
     }
 
-    [Fact(DisplayName = "Rule ST03: PerfDispatcherHooks moved to Diagnostics namespace")]
-    public void PerfDispatcherHooks_IsInDiagnosticsNamespace()
-    {
-        var appAssembly = typeof(PhotoReview.App.App).Assembly;
-        var appTypes = Types.InAssembly(appAssembly);
-        var diagTypes = appTypes.That().ResideInNamespace("PhotoReview.App.Diagnostics");
-
-        var typesList = diagTypes.GetTypes().ToList();
-        var hookTypes = typesList.Where(t => t.Name == "PerfDispatcherHooks").ToList();
-
-        Assert.NotEmpty(hookTypes);
-    }
-
     [Fact(DisplayName = "Rule ST07: MainViewModel required parameters are explicit (fileSystem, fileActionService, undoService, dialogService, hashService, previewService, thumbnailCache, sessionWriter)")]
     [Trait("Category", "Architecture")]
     public void MainViewModel_RequiredDependenciesAreExplicit()
@@ -96,9 +83,7 @@ public sealed class StructureOptimizeRulesTests
     [Trait("Category", "Architecture")]
     public void BenchmarkCli_DoesNotReflectIntoAppTypes()
     {
-        // WP-09: the App types now live in two assemblies (WPF app + App.Shared, same namespaces).
-        var appTypeNames = typeof(PhotoReview.App.App).Assembly.GetTypes()
-            .Concat(typeof(PhotoReview.App.Input.PointD).Assembly.GetTypes())
+        var appTypeNames = typeof(PhotoReview.App.Input.PointD).Assembly.GetTypes()
             .Select(t => t.Name)
             .ToHashSet(StringComparer.Ordinal);
         var reflectionOnType = new Regex(
@@ -117,16 +102,27 @@ public sealed class StructureOptimizeRulesTests
             $"Benchmark.Cli reflects into App types; expose a public member instead:\n{string.Join("\n", violations)}");
     }
 
-    [Theory(DisplayName = "Rule AR13: MainWindow code-behind holds no pointer/glide state machine (it lives in Input/PointerInputController.cs)")]
+    [Theory(DisplayName = "Rule AR13: the shell main window holds no pointer/glide state machine (it lives in Input/PointerInputController.cs)")]
     [Trait("Category", "Architecture")]
-    [InlineData("CompositionTarget.Rendering")]
     [InlineData("_isPanning")]
-    public void MainWindowCodeBehind_HasNoPointerStateMachine(string forbidden)
+    [InlineData("_glide")]
+    public void ShellMainWindow_HasNoPointerStateMachine(string forbidden)
     {
-        var text = RepoScan.Text(Path.Combine(RepoScan.Root, "src", "PhotoReview.App", "MainWindow.xaml.cs"));
+        var offenders = ShellMainWindowFiles()
+            .Where(file => RepoScan.Text(file).Contains(forbidden, StringComparison.Ordinal))
+            .Select(RepoScan.Relative)
+            .ToList();
 
-        Assert.False(
-            text.Contains(forbidden, StringComparison.Ordinal),
-            $"MainWindow.xaml.cs contains '{forbidden}'; pointer/kinetic logic belongs in PointerInputController (AR13a).");
+        Assert.True(offenders.Count == 0,
+            $"The shell main window contains '{forbidden}' in {string.Join(", ", offenders)}; pointer/kinetic logic belongs in PointerInputController (AR13a).");
+    }
+
+    private static List<string> ShellMainWindowFiles()
+    {
+        var files = RepoScan.CsFiles("src/PhotoReview.Shell.Win32")
+            .Where(file => Path.GetFileName(file).StartsWith("ShellMainWindow", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(files);
+        return files;
     }
 }

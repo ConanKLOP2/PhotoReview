@@ -1,6 +1,6 @@
 # Test Fixtures & Image Quality Metrics (WC3)
 
-Tài liệu này mô tả hệ thống fixture ảnh mẫu và các công cụ đo chất lượng giải mã ảnh phục vụ đợt thay thế/tối ưu decoder (nhánh WC3: WpfBitmap, WicDirect, TurboJpeg).
+Tài liệu này mô tả hệ thống fixture ảnh mẫu và các công cụ đo chất lượng giải mã ảnh phục vụ đợt thay thế/tối ưu decoder (WicDirect, TurboJpeg; decoder WPF đã gỡ ở WP-37, WPF chỉ còn làm bộ đối chiếu trong test).
 
 ---
 
@@ -35,7 +35,7 @@ Tài liệu này mô tả hệ thống fixture ảnh mẫu và các công cụ �
 - **Profile màu ICC:**
   - Fixture dùng `ColorProfiles/DisplayP3-v4.icc` cố định, SHA-256 `CB51DE38E482EE974C0C76B9689E16AAD04BAD16E226FED2F30C842D15FF3A3D`.
   - Profile lấy từ `saucecontrol/Compact-ICC-Profiles`, phát hành public domain theo CC0-1.0; bản license đi kèm trong cùng thư mục.
-  - WicDirect đọc color context nhúng (hoặc color space EXIF không phải sRGB) và biến đổi sang sRGB bằng WIC; nếu không biến đổi được thì ném `NotSupportedException` để factory fallback sang WPF thay vì trả pixel chưa chuyển sang sRGB (`WicColorProfileTests`, `DamagedIccProfileTests`).
+  - WicDirect đọc color context nhúng (hoặc color space EXIF không phải sRGB) và biến đổi sang sRGB bằng WIC; nếu không biến đổi được thì ném `NotSupportedException` thay vì trả pixel chưa chuyển sang sRGB (`WicColorProfileTests`). Không còn decoder nào đứng sau WicDirect, nên JPEG có ICC profile hỏng hiện không hiển thị được (`DamagedIccProfileTests` đang `Skip`, xem [NOWPF-WP37-REMOVE-WPF](../../docs/refactoring/decisions/NOWPF-WP37-REMOVE-WPF.md)).
 - **File hỏng (Corrupt / Fault Injection):**
   - File rỗng 0 byte.
   - File JPEG bị cắt ngắn còn 50% byte (`truncated`).

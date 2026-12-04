@@ -2,9 +2,7 @@ namespace PhotoReview.Imaging.Decoding;
 
 /// <summary>
 /// Helper for reading and applying standard EXIF Orientation (tags 1 to 8).
-/// <para>WP-03 (C-03) / WP-06: pure (no WPF type). The members that take or return WPF types
-/// (<c>Read(BitmapMetadata)</c>, <c>Apply(BitmapSource,int)</c>, <c>CreateTransform</c>) are <c>WpfExifOrientation</c> in
-/// <c>PhotoReview.Imaging.Wpf</c>. Pixel rotation without WPF is <see cref="Pixels.PixelOps.ApplyOrientation"/>.</para>
+/// <para>WP-03 (C-03): pure (no UI-framework type). Pixel rotation is <see cref="Pixels.PixelOps.ApplyOrientation"/>.</para>
 /// </summary>
 public static class ExifOrientation
 {

@@ -127,8 +127,7 @@ public sealed partial class MainViewModelFileActionTests : IDisposable
     private async Task<SessionState> LoadSettledSessionAsync(string folder)
     {
         var writer = _lastSessionWriter ?? throw new InvalidOperationException("CreateViewModel was not called.");
-        await writer.FlushAsync();
-        await writer.WhenIdleAsync();
+        await writer.SettleAsync();
         return _sessionStore.Load(folder);
     }
 

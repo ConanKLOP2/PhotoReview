@@ -5,11 +5,11 @@ Tài liệu này mô tả cấu trúc sau đợt refactor, các luồng runtime 
 ## Các project và hướng phụ thuộc
 
 ```text
-PhotoReview.App (WPF: App.xaml, MainWindow và các cửa sổ, adapter WPF của seam — IUiScheduler/IDialogService/IClipboardService/IPresentationSink)
-  ├─> PhotoReview.App.Shared (KHÔNG WPF, L-SHARED: ViewModels, Coordinators, Input, Composition/AddPhotoReviewShared, Localization, AppLog; WP-09)
-  ├─> PhotoReview.Core (catalog, settings, session, file action, abstractions; net10.0, không WPF)
-  ├─> PhotoReview.Imaging (decode, cache, preload; KHÔNG WPF từ WP-06: PixelBuffer + IPlatformImageCodec + WIC)
-  ├─> PhotoReview.Imaging.Wpf (cầu WPF: WpfBitmapImageDecoder, WpfBitmapSourceCodec, WpfDecodedImage; WP-06)
+PhotoReview.Shell.Win32 (PhotoReview.exe: Win32 + Direct2D) ─> Shell.Rendering, Shell.Interop, App.Shared, Core
+PhotoReview.Shell.Rendering ─> App.Shared, Imaging, Shell.Interop, Core
+PhotoReview.App.Shared (ViewModels, Coordinators, Input, Composition/AddPhotoReviewShared, Localization, AppLog; WP-09)
+  ├─> PhotoReview.Core (catalog, settings, session, file action, abstractions; net10.0)
+  ├─> PhotoReview.Imaging (decode, cache, preload; PixelBuffer + IPlatformImageCodec + WIC)
   ├─> PhotoReview.Imaging.Raw (metadata + JPEG preview của camera RAW, ADR 0009)
   ├─> PhotoReview.Imaging.LibRaw (P/Invoke libraw.dll: decode cảm biến, thumbnail dự phòng)
   ├─> PhotoReview.Imaging.TurboJpeg (đăng ký khi TurboJpegAvailability.Probe() thành công — AR01)
@@ -18,39 +18,28 @@ PhotoReview.App (WPF: App.xaml, MainWindow và các cửa sổ, adapter WPF củ
         └─> PhotoReview.PerfAnalysis (phân tích perf session)
 
 Imaging, Imaging.Raw, Imaging.LibRaw, Imaging.TurboJpeg, Platform.Windows ─> Core
-Imaging.Raw, Imaging.LibRaw, Imaging.TurboJpeg, Imaging.Wpf ─> Imaging
-App.Shared ─> Core, Imaging, Imaging.Raw, Imaging.LibRaw, Imaging.TurboJpeg, Platform.Windows (không tham chiếu WPF, App hay Shell.*; kiểm theo assembly ở ShellRulesTests)
-Imaging.Wpf ─> Core (UseWPF=true; là assembly Imaging duy nhất dùng WPF, L-IMG trong Architecture.Tests)
+Imaging.Raw, Imaging.LibRaw, Imaging.TurboJpeg ─> Imaging
 Core ─> PhotoReview.Localization.Generator (source generator, netstandard2.0)
-tools/PhotoReview.Benchmark.Cli ─> App, Benchmarking, Imaging*, Platform.Windows, PerfAnalysis
-PhotoReview.App.WpfWindows (UseWPF) ─> App.Shared, Imaging.Wpf, Platform.Windows, Benchmarking, Core
-PhotoReview.Shell.Win32 (PhotoReview.exe, không WPF) ─> Shell.Rendering, Shell.Interop, App.Shared, Core
-PhotoReview.Shell.Rendering ─> App.Shared, Imaging, Shell.Interop, Core
-PhotoReview.Shell.WpfBridge (UseWPF; mồ côi từ WP-35 GĐ5, chỉ test dùng, chờ WP-37 xoá) ─> App.WpfWindows, Core
+tools/PhotoReview.Benchmark.Cli ─> App.Shared, Benchmarking, Imaging*, Platform.Windows, PerfAnalysis
 ```
 
-`PhotoReview.Core` không phụ thuộc WPF. `MainWindow` giữ phần view/input; `MainViewModel`, coordinator và service điều phối hành vi nằm ở `PhotoReview.App.Shared` (namespace giữ `PhotoReview.App.*`). **Composition (C-16, WP-09):** `SharedServiceRegistration.AddPhotoReviewShared(SharedServiceOptions)` đăng ký mọi thứ không phụ thuộc WPF (đường dẫn, file system, settings, session, journal, file action, decoder, cache, preload, ViewModel); `App.ConfigureServices` chỉ thêm phần WPF (`IUiScheduler`, `IDialogService`, `IFolderPicker`, `IClipboardService`, `IPresentationSinkFactory`) rồi gọi hàm chung với codec `WpfBitmapSourceCodec` và decoder fallback WPF. `MainViewModelCompositionRoot` lấy `IPresentationSinkFactory` và `IClipboardService` từ DI (không còn `new WpfPresentationSink`/`new WpfClipboardService` trong lõi). Shell Win32 gọi cùng hàm với `PixelBufferImageCodec` và `WpfFallbackDecoder = null` (WP-20).
+Không project nào trong `src/` và `tools/` dùng WPF (bản WPF cũ đã gỡ ở WP-37, [ADR 0011](adr/0011-remove-wpf.md)). `MainViewModel`, coordinator và service điều phối hành vi nằm ở `PhotoReview.App.Shared` (namespace giữ `PhotoReview.App.*`). **Composition (C-16, WP-09):** `SharedServiceRegistration.AddPhotoReviewShared(SharedServiceOptions)` đăng ký đường dẫn, file system, settings, session, journal, file action, decoder, cache, preload và ViewModel; shell gọi nó với `PixelBufferImageCodec`, `WpfFallbackDecoder = null` (tên giữ theo hợp đồng) và đăng ký thêm các port Win32 (UI thread, hộp thoại, chọn folder, clipboard, presentation sink).
 
-**AppHost (AR02a–d, xong):** `PhotoReview.App.Composition.AppHost.BuildServices(overrides)` là điểm vào duy nhất dựng `IServiceProvider` — gọi `App.ConfigureServices`, áp `overrides` (nếu có), rồi `BuildServiceProvider()`. `App.App_Startup`, `Benchmark.Cli` (AR02c) và test tích hợp (AR02b) đều dùng hàm này, chỉ khác override để thay `IPreloadController`, `IPresentationObserver` hay `IMoveOverride`. `MainWindow` chỉ có **một constructor DI** (AR02d); các trường public cũ đã thành thuộc tính chỉ-đọc (`Files`, `CurrentIndex`, `CompareSelectedPath`, `Metrics`, `IsFileActionInProgress`). Seam production: `ViewportSizeSource` (F3 — `MainWindow` gán `Get` về `GetViewportSize` ngay sau `InitializeComponent()`), `IPresentationObserver`/`NullPresentationObserver`, seam preload (`MainViewModelCompositionRoot` chỉ dựng `PreloadScheduler` thật khi không có `IPreloadController` nào được đăng ký) và `IMoveOverride` (`null` ở production).
+## Shell Win32, gói phát hành và luật kiến trúc
 
-## Hai exe, shell Win32 và luật NO-WPF
+Gói phát hành (`tools/publish-release.ps1`; [RELEASE-SHELL-ONLY](refactoring/decisions/RELEASE-SHELL-ONLY.md)) chứa MỘT sản phẩm: `PhotoReview.exe` (assembly của `PhotoReview.Shell.Win32`), phụ thuộc framework `Microsoft.NETCore.App 10.x` ở bản R2R, không cần Windows Desktop Runtime; `verify-release.ps1` cấm các tệp WPF. Liên kết "Open with" là opt-in: `deploy/install-photo-review-association.ps1` (ProgId `PhotoReview.Shell`, không đổi ứng dụng mặc định của loại tệp nào).
 
-Gói phát hành (WP-30, `tools/publish-release.ps1`; từ [RELEASE-SHELL-ONLY](refactoring/decisions/RELEASE-SHELL-ONLY.md)) chỉ chứa MỘT sản phẩm: `PhotoReview.exe` (assembly của `PhotoReview.Shell.Win32`, Win32 + Direct2D), phụ thuộc framework `Microsoft.NETCore.App 10.x` (không cần Windows Desktop Runtime). `PhotoReview.App.exe` (WPF) và `Imaging.Wpf`, `App.WpfWindows` KHÔNG nằm trong gói: `publish-release.ps1` mặc định chỉ publish shell, `-IncludeWpf` (và `verify-release.ps1 -IncludeWpf`) dựng lại gói hai exe cho ai tự build từ mã nguồn; `verify-release.ps1` mặc định CẤM các tệp WPF. Mã WPF vẫn nằm trong repo và vẫn build/test (gỡ hẳn là WP-37). Hai bản vẫn dùng prefix instance khác nhau (`PhotoReview` và `PhotoReviewShell`, hằng `ShellInstanceNames.Prefix`). Liên kết "Open with" là opt-in: `deploy/install-photo-review-association.ps1` (mặc định `-Variant Shell`, ProgId `PhotoReview.Shell`, không đổi ứng dụng mặc định của loại tệp nào; `-Variant Wpf` cho bản WPF tự build).
-
-**Project NO-WPF:**
-- `App.Shared`: ViewModel, coordinator, input và composition không WPF; hai exe cùng dùng.
-- `App.WpfWindows`: cửa sổ phụ WPF (Settings, Recovery, Diagnostics, Benchmark...) của bản WPF `PhotoReview.App.exe`. Shell Win32 không dùng (WP-35 GĐ5): cửa sổ phụ của nó là hộp thoại Win32 gốc trong `Shell.Win32/Dialogs` (Settings 7 trang, Recovery, Diagnostics, ZoomPrompt, BatchReview, Skipped, ActionProfiles, Benchmark; `Win32SecondaryWindowPort`), giống nhau ở bản R2R và Native AOT. Quyết định: [ADR 0010](adr/0010-win32-direct2d-shell.md).
-- `Imaging.Wpf`: cầu WPF duy nhất của Imaging.
+**Project của shell:**
+- `App.Shared`: ViewModel, coordinator, input và composition.
 - `Shell.Interop`: khai báo P/Invoke và COM (`LibraryImport`, `GeneratedComInterface`), không có logic.
 - `Shell.Rendering`: renderer Direct2D và `GpuKeepAlive`.
-- `Shell.Win32`: cửa sổ, overlay, menu và khởi động (`Startup/`) của `PhotoReview.exe`.
-- `Shell.WpfBridge`: project WPF duy nhất trong `Shell.*`, tham chiếu `App.WpfWindows`; không còn ai trong `src/` tham chiếu nó (WP-35 GĐ5), chờ WP-37.
+- `Shell.Win32`: cửa sổ, overlay, menu, khởi động (`Startup/`) và cửa sổ phụ là hộp thoại Win32 gốc trong `Dialogs` (Settings 7 trang, Recovery, Diagnostics, ZoomPrompt, BatchReview, Skipped, ActionProfiles, Benchmark; `Win32SecondaryWindowPort`), giống nhau ở bản R2R và Native AOT. Quyết định: [ADR 0010](adr/0010-win32-direct2d-shell.md).
 
 **Luật kiểm trong `tests/PhotoReview.Architecture.Tests`:**
-- L-SHARED: `App.Shared` không bật WPF/WinForms và không tham chiếu App, Shell.* hay Imaging.Wpf.
-- L-IMG: các Imaging* trừ `Imaging.Wpf` không dùng WPF (`LayerDependencyTests`).
-- L-WPF: chỉ App, App.WpfWindows, Imaging.Wpf, Shell.WpfBridge (và project test) bật `UseWPF` (`ShellRulesTests`).
-- L-SHELL: `Shell.Interop`, `Shell.Rendering`, `Shell.Win32` không tham chiếu WPF, WinForms, App hay Shell.WpfBridge (không ngoại lệ từ WP-35 GĐ5; `WpfBridgeLoader` đã xoá).
+- L-SHARED: `App.Shared` không bật WPF/WinForms và không tham chiếu Shell.*.
+- L-IMG: các Imaging* không dùng WPF (`LayerDependencyTests`).
+- L-WPF: không project nào trong `src/` và `tools/` bật `UseWPF` (`ShellRulesTests`; chỉ vài project test dùng WPF làm bộ đối chiếu).
+- L-SHELL: `Shell.Interop`, `Shell.Rendering`, `Shell.Win32` không tham chiếu WPF hay WinForms.
 - L-AOT: assembly shared/shell bật `IsAotCompatible`; không `[ComImport]`, không `DllImport` ngoài `LibraryImport`, không `dynamic`.
 
 **Đường khởi động shell** (`ShellStartup`, `Startup/`):
@@ -66,7 +55,7 @@ Gói phát hành (WP-30, `tools/publish-release.ps1`; từ [RELEASE-SHELL-ONLY](
 
 ## Khoảng trống đã biết (cập nhật 2026-09-27)
 
-Rà soát kiến trúc 2026-09-23 và 2026-09-26 đã xong (tóm tắt: [`refactoring/HISTORY.md`](refactoring/HISTORY.md)): một composition root (`AppHost`), thread affinity thực thi bằng test (ADR 0005), `AppSettings` không còn persistence tĩnh.
+Rà soát kiến trúc 2026-09-23 và 2026-09-26 đã xong (tóm tắt: [`refactoring/HISTORY.md`](refactoring/HISTORY.md)): một composition root (nay là `AddPhotoReviewShared`), thread affinity thực thi bằng test (ADR 0005), `AppSettings` không còn persistence tĩnh.
 
 - **Cache đĩa không theo `PHOTOREVIEW_DATA_ROOT`:** `AppPaths` cố ý giữ `cache\` và `thumbnails\` dưới `%LOCALAPPDATA%\PhotoReview` (chỉ Journal/Sessions/Log theo override) — cô lập cache đĩa theo data root vẫn là khoảng trống mở.
 - **NAS / ổ chậm (Q-R29, mở):** `ThumbnailCache.BuildKey` stat đồng bộ trên UI thread mỗi lần điều hướng nguội; preload cả folder chưa có giới hạn ưu tiên I/O.
@@ -74,7 +63,7 @@ Rà soát kiến trúc 2026-09-23 và 2026-09-26 đã xong (tóm tắt: [`refact
 ## Luồng mở folder và trình diễn ảnh
 
 ```text
-MainWindow / command line / drag-drop
+Cửa sổ shell / command line / drag-drop
   -> MainViewModel
   -> FolderLoadCoordinator
        -> ReviewCatalog scan/fallback order
@@ -85,13 +74,13 @@ MainWindow / command line / drag-drop
        -> PreviewImageService
             -> ImageCacheKey + RAM/disk cache
             -> ImageDecoderFactory
-                 -> WPF | WIC Direct | TurboJPEG
-                 -> FallbackImageDecoder -> WPF
-       -> WpfPresentationSink -> View binding
+                 -> WIC Direct | TurboJPEG
+                 -> FallbackImageDecoder -> WIC Direct
+       -> Win32PresentationSink -> ShellPresentationHub -> renderer Direct2D
   -> PreloadControllerAdapter / PreloadScheduler (nền)
 ```
 
-Mở trực tiếp một file trình diễn ngay file đó (không chờ Explorer snapshot — truy vấn Explorer mất ~1–2 s với folder lớn; perf/startup), rồi áp thứ tự native khi snapshot tới mà giữ nguyên ảnh đang xem (`ReplaceOrder` giữ current, preload re-center theo index mới). Trong lúc snapshot chưa tới, điều hướng và file action chờ `FolderLoadCoordinator.PendingOrder` (tối đa timeout của truy vấn) trước khi tăng interaction generation, nên bước đầu tiên rời khỏi ảnh vẫn đi theo thứ tự Explorer và INV-7 không vứt snapshot. Truy vấn Explorer được `App_Startup` prefetch ngay sau khi dựng service (`IExplorerOrderProvider.Prefetch`), folder load join truy vấn đó; `ExplorerOrderService` đọc cả view bằng một `IEnumIDList` (`IFolderView::Items(SVGIO_ALLVIEW | SVGIO_FLAG_VIEWORDER)`, 512 PIDL/lần, tên file giải trong process) thay vì 2 lời gọi cross-process mỗi item (~60 ms thay vì ~1 s cho 1841 file; lỗi hoặc thiếu item thì quay lại đọc từng item). Snapshot nào đã có sẵn khi catalog sẵn sàng thì được áp trước frame đầu (cùng trạng thái cuối như đường trễ, không có frame fallback trung gian). Mở folder trình diễn fallback trước, sau đó chỉ áp dụng snapshot còn hợp lệ. `GenerationClock` và token presentation chặn kết quả của folder/ảnh cũ. `ImagePresenter` là choke point trình diễn và cập nhật session; view không tự decode.
+Mở trực tiếp một file trình diễn ngay file đó (không chờ Explorer snapshot — truy vấn Explorer mất ~1–2 s với folder lớn; perf/startup), rồi áp thứ tự native khi snapshot tới mà giữ nguyên ảnh đang xem (`ReplaceOrder` giữ current, preload re-center theo index mới). Trong lúc snapshot chưa tới, điều hướng và file action chờ `FolderLoadCoordinator.PendingOrder` (tối đa timeout của truy vấn) trước khi tăng interaction generation, nên bước đầu tiên rời khỏi ảnh vẫn đi theo thứ tự Explorer và INV-7 không vứt snapshot. Truy vấn Explorer được `ShellStartup` prefetch ngay sau khi dựng service (`IExplorerOrderProvider.Prefetch`), folder load join truy vấn đó; `ExplorerOrderService` đọc cả view bằng một `IEnumIDList` (`IFolderView::Items(SVGIO_ALLVIEW | SVGIO_FLAG_VIEWORDER)`, 512 PIDL/lần, tên file giải trong process) thay vì 2 lời gọi cross-process mỗi item (~60 ms thay vì ~1 s cho 1841 file; lỗi hoặc thiếu item thì quay lại đọc từng item). Snapshot nào đã có sẵn khi catalog sẵn sàng thì được áp trước frame đầu (cùng trạng thái cuối như đường trễ, không có frame fallback trung gian). Mở folder trình diễn fallback trước, sau đó chỉ áp dụng snapshot còn hợp lệ. `GenerationClock` và token presentation chặn kết quả của folder/ảnh cũ. `ImagePresenter` là choke point trình diễn và cập nhật session; view không tự decode.
 
 ## Luồng thao tác file và Undo
 
@@ -109,7 +98,7 @@ Input/action profile
 
 Ảnh kế tiếp được advance đúng một lần trước I/O. Nếu action thất bại, vị trí catalog được khôi phục. Nếu người dùng đã đổi folder, kết quả action cũ không được ghi undo hoặc sửa catalog mới. Delete dùng Recycle Bin; journal và fingerprint bảo vệ recovery/undo.
 
-**Recovery check.** Khi `RecoveryWindow` mở (và khi bấm Re-check), `RecoveryFileCheck` (Core, chỉ `GetFileStat`/`DirectoryExists`, không sửa file, journal vẫn append-only) chạy nền cho từng entry và đưa ra verdict. Path: Missing / Changed (size khác journal; nguồn thêm last-write) / Unreadable / Exists. Verdict cho Move/Copy Prepared/Failed (S = nguồn, D = đích):
+**Recovery check.** Khi cửa sổ Recovery mở (và khi bấm Re-check), `RecoveryFileCheck` (Core, chỉ `GetFileStat`/`DirectoryExists`, không sửa file, journal vẫn append-only) chạy nền cho từng entry và đưa ra verdict. Path: Missing / Changed (size khác journal; nguồn thêm last-write) / Unreadable / Exists. Verdict cho Move/Copy Prepared/Failed (S = nguồn, D = đích):
 
 | S | D | Verdict |
 |---|---|---|
@@ -131,13 +120,13 @@ Committed: D exists = `AlreadyDone`, S và D missing = `Lost`, còn lại `Unkno
 
 ## Threading (ADR 0005)
 
-Tầng App (ViewModel, Coordinator, Services, Window) gắn với UI thread: **không bao giờ** `ConfigureAwait(false)` và không chặn đồng bộ trên Task (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`), nên mọi continuation quay về `SynchronizationContext` của WPF và `ReviewCatalog`, `ViewerState`, `CompareViewModel`, `MainViewModel` chỉ bị sửa trên UI thread. Core, Imaging và Platform.Windows thì ngược lại: luôn `ConfigureAwait(false)` và đặt việc CPU/I-O nặng trong `Task.Run` (hoặc I/O async thật) — phần đồng bộ trước `await` đầu tiên của một method mà App gọi phải nhẹ, vì nó chạy trên UI thread. Khi một callee có phần đầu đồng bộ nặng, sửa ở callee (hoặc App bọc lời gọi trong `Task.Run`), không thêm `ConfigureAwait(false)` vào App. Khoá bằng: `AppThreadAffinityTests` (quét source `src/PhotoReview.App`), guard Debug `ReviewCatalog.AssertOwnerThread` (composition root gọi `BindToCurrentThread()`; unit test không bind thì không kiểm tra), và metric `CrossThreadPresentCount` (số lần `WpfPresentationSink` phải `Dispatcher.Invoke` vì nhận cập nhật ngoài UI thread; kỳ vọng 0, hiện trong cửa sổ Diagnostics và `metrics.json` của perf session).
+Tầng App (ViewModel, Coordinator, Services, cửa sổ shell) gắn với UI thread (luồng của `MessageLoop`/`Win32UiSynchronizationContext`): **không bao giờ** `ConfigureAwait(false)` và không chặn đồng bộ trên Task (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`), nên mọi continuation quay về UI thread và `ReviewCatalog`, `ViewerState`, `CompareViewModel`, `MainViewModel` chỉ bị sửa trên đó. Core, Imaging và Platform.Windows thì ngược lại: luôn `ConfigureAwait(false)` và đặt việc CPU/I-O nặng trong `Task.Run` (hoặc I/O async thật) — phần đồng bộ trước `await` đầu tiên của một method mà App gọi phải nhẹ, vì nó chạy trên UI thread. Khi một callee có phần đầu đồng bộ nặng, sửa ở callee (hoặc App bọc lời gọi trong `Task.Run`), không thêm `ConfigureAwait(false)` vào App. Khoá bằng: `AppThreadAffinityTests` (quét source `App.Shared` và `Shell.Win32`), guard Debug `ReviewCatalog.AssertOwnerThread` (composition root gọi `BindToCurrentThread()`; unit test không bind thì không kiểm tra), và metric `CrossThreadPresentCount` (số lần `Win32PresentationSink` nhận cập nhật ngoài UI thread; kỳ vọng 0, hiện trong cửa sổ Diagnostics).
 
-**Analyzer và task không ai await:** `Microsoft.VisualStudio.Threading.Analyzers` đặt `VSTHRD100` (async void) và `VSTHRD110` (gọi async bị bỏ rơi) cùng `CA2012` (ValueTask) ở mức error cho `src/` (`.editorconfig`; các rule VSTHRD khác tắt). Handler `async void` của WPF bọc việc trong `MainWindow.RunGuardedAsync` (log + status "action failed", bỏ qua cancellation) hoặc command của view-model; task cố ý fire-and-forget đi qua `TaskLogging.FireAndLog` để lỗi được log kèm ngữ cảnh thay vì rơi vào `UnobservedTaskException`.
+**Analyzer và task không ai await:** `Microsoft.VisualStudio.Threading.Analyzers` đặt `VSTHRD100` (async void) và `VSTHRD110` (gọi async bị bỏ rơi) cùng `CA2012` (ValueTask) ở mức error cho `src/` (`.editorconfig`; các rule VSTHRD khác tắt). Lệnh từ input của shell đi qua `RunGuardedAsync` (log + status "action failed", bỏ qua cancellation) hoặc command của view-model; task cố ý fire-and-forget đi qua `TaskLogging.FireAndLog` để lỗi được log kèm ngữ cảnh thay vì rơi vào `UnobservedTaskException`.
 
 ## Luồng decoder và cache
 
-`PreviewImageService` chụp backend hiện hành khi tạo `ImageCacheKey`. Key gồm path chuẩn hóa, length, mtime, Original/target width, backend và orientation. RAM cache, disk cache và in-flight dedup dùng identity này. `ImageDecoderFactory` tạo backend được chọn; WIC Direct và TurboJPEG được bọc bởi `FallbackImageDecoder`, quay về WPF cho nhóm lỗi codec được phép và ghi metrics backend thực tế.
+`PreviewImageService` chụp backend hiện hành khi tạo `ImageCacheKey`. Key gồm path chuẩn hóa, length, mtime, Original/target width, backend và orientation. RAM cache, disk cache và in-flight dedup dùng identity này. `ImageDecoderFactory` tạo backend được chọn; TurboJPEG được bọc bởi `FallbackImageDecoder`, quay về WIC Direct cho nhóm lỗi codec được phép và ghi metrics backend thực tế (giá trị đã lưu `Wpf` được phục vụ bằng WIC Direct, ADR 0011).
 
 Camera RAW (ADR 0009) đi qua `FormatRoutingDecoder` khi `RawSupportEnabled` (mặc định bật): đọc metadata giới hạn và vùng JPEG preview được chọn; `RawFullDecode=OnZoom` mới gọi LibRaw cho file hiện tại. Adobe RGB preview thiếu ICC dùng profile CC0 tích hợp. `RawPairMode` mặc định `Separate`; người dùng có thể chọn gom cặp trong Settings. Khi RAW tắt, `FormatRoutingDecoder` ném `NotSupportedException` cho đuôi RAW. Dự phòng LibRaw (thumbnail ORF, RAW không có JPEG) và cổng tuần tự một slot: xem ADR 0009. `libraw.dll` chỉ được nạp từ thư mục assembly của app (`LibRawAvailability`, `DllImportSearchPath.AssemblyDirectory`).
 
@@ -156,30 +145,30 @@ Camera RAW (ADR 0009) đi qua `FormatRoutingDecoder` khi `RawSupportEnabled` (m�
 | INV-3 | Advance một lần trước I/O; không present lại sau action | `MainViewModel`, `ImagePresenter` |
 | INV-4 | Chỉ một file action chạy cùng lúc | `FileActionService`, `UndoService` |
 | INV-5 | Action cũ không sửa catalog/undo sau đổi folder | `MainViewModel`, `GenerationClock`, `ReviewCatalog` |
-| INV-6 | Recycle; journal Prepared → Committed/Failed; startup reconcile | `FileActionService`, `OperationJournal`, `RecoveryRetryService`, `UndoService`, `JournalStartupRecovery` (gọi từ `App` sau instance lock) |
+| INV-6 | Recycle; journal Prepared → Committed/Failed; startup reconcile | `FileActionService`, `OperationJournal`, `RecoveryRetryService`, `UndoService`, `JournalStartupRecovery` (gọi từ `ShellStartup` sau instance lock) |
 | INV-7 | Bỏ snapshot Explorer trễ khi catalog đã tương tác/đổi; kết quả probe đọc được (AR16) chỉ áp **sau** khi thứ tự Explorer đã chốt, nên snapshot luôn được kiểm tra với toàn bộ danh sách đã liệt kê | `FolderLoadCoordinator`, `ReviewCatalog`, `ExplorerSnapshotValidator` |
 | INV-8 | Handle decode dùng share ReadWrite/Delete, SequentialScan và đóng sớm | Các `IImageDecoder`, `ThumbnailCache` |
 | INV-9 | Mở file: present ngay, điều hướng/action chờ snapshot (`PendingOrder`) rồi đi theo thứ tự Explorer; mở folder present fallback trước. Probe đọc được bắt đầu sau frame đầu, không giữ `PendingOrder`; gỡ file lỗi giữ ảnh hiện tại theo path (hoặc chuyển tiếp như Delete nếu chính nó lỗi) | `FolderLoadCoordinator`, `MainViewModel` |
 | INV-10 | Logging mặc định tắt; tắt thì không tạo log | `FileLog`, `AppLog`, `AppSettings.LoggingEnabled` |
 | INV-11 | Config hỏng được backup/reset; config khóa dùng default RAM | `SettingsStore` |
-| INV-12 | Backend lỗi fallback WPF; cache không lẫn backend | `ImageDecoderFactory`, `FallbackImageDecoder`, `ImageCacheKey`, `ReviewMetrics` |
+| INV-12 | Backend lỗi fallback WIC Direct; cache không lẫn backend | `ImageDecoderFactory`, `FallbackImageDecoder`, `ImageCacheKey`, `ReviewMetrics` |
 
 ## Settings có ảnh hưởng kiến trúc
 
 | Setting | Giá trị | Điểm áp dụng |
 |---|---|---|
-| `DecoderBackend` | `WicDirect` mặc định (nhanh nhất, ADR 0001); `Wpf`; `TurboJpeg` | `SettingsStore` → `PreviewStateContext` → `PreviewImageService`/`ImageDecoderFactory`. Đổi khi đang xem làm clear cache và present lại ảnh hiện tại. |
-| `ScalingQuality` | `HighQuality` mặc định; `Linear` | `MainViewModel` → `ViewerState` → WPF `RenderOptions.BitmapScalingMode`; không đổi decode/cache key. |
-| `UseSourceBytesCache` | `false` mặc định | Chụp lúc composition trong `App.xaml.cs`; bật cache byte 16 GiB. Cần khởi động lại để mọi dependency nhận cùng policy. |
+| `DecoderBackend` | `WicDirect` mặc định (nhanh nhất, ADR 0001); `TurboJpeg`; `Wpf` (giá trị cũ, phục vụ bằng WIC Direct) | `SettingsStore` → `PreviewStateContext` → `PreviewImageService`/`ImageDecoderFactory`. Đổi khi đang xem làm clear cache và present lại ảnh hiện tại. |
+| `ScalingQuality` | `HighQuality` mặc định; `Linear` | `MainViewModel` → `ViewerState` → `RenderGeometry.FromScalingQuality` (nội suy Direct2D); không đổi decode/cache key. |
+| `UseSourceBytesCache` | `false` mặc định | Chụp lúc composition (`SharedServiceRegistration`); bật cache byte 16 GiB. Cần khởi động lại để mọi dependency nhận cùng policy. |
 | `RawSupportEnabled` / `RawFullDecode` / `RawPairMode` | `true` / `Never` / `Separate` | Mở 8 định dạng RAW; mặc định xem embedded JPEG, chỉ giải mã cảm biến qua LibRaw khi bật `OnZoom`. Gom JPG+RAW là lựa chọn riêng trong Settings và mặc định tắt. ADR 0009. |
 | `PreloadForwardCount` / `PreloadBackwardCount` | `32` / `8` mặc định; `1`-`500` / `0`-`500` | `SettingsStore` → `PreloadWindow.FromSettings` → `PreloadScheduler`/`PreloadOrderService.Build`; sàn % RAM (`RamBudgetPolicy.MinimumCachePercent`) tính theo cửa sổ này. Chụp lúc composition, hiệu lực sau khi khởi động lại. |
 | `KeyboardZoomAnchor` | `ViewportCentre` mặc định; `Pointer` (neo tại con trỏ nếu đang trên viewport) | `PointerInputController.ResolveKeyboardAnchor` cho zoom bằng phím; con lăn và click-to-zoom luôn neo tại con trỏ. |
-| `InitialViewMode` | `Fit` mặc định; còn `Percent100`/`Percent200`/`FitWidth`/`FitHeight`/`ClickZoomLevel` (`Percent400` cũ → `Percent200` qua `SettingsNormalizer`) | `ViewerState.ApplyInitialViewMode` (zoom) → `PointerInputController.ApplyInitialViewAsync` (thêm cuộn cho FitWidth/FitHeight) ← `WpfPresentationSink.ApplyInitialViewModeOverride`. |
+| `InitialViewMode` | `Fit` mặc định; còn `Percent100`/`Percent200`/`FitWidth`/`FitHeight`/`ClickZoomLevel` (`Percent400` cũ → `Percent200` qua `SettingsNormalizer`) | `ViewerState.ApplyInitialViewMode` (zoom) → `PointerInputController.ApplyInitialViewAsync` (thêm cuộn cho FitWidth/FitHeight) ← `IPresentationSink.ApplyInitialViewMode`. |
 | `FitWidthAnchor` / `FitWidthAnchor2` | `Centre` / `BottomThird` | Neo dọc Fit width: 1 = xem ban đầu + phím `W`; 2 = phím `D4`, menu, chuột giữa. Chi tiết: decisions/FITWIDTH2-MIDDLECLICK.md. |
 | `MiddleClickAction` | `ActualSize` | Nhấn chuột giữa trên ảnh; `MiddleClickResolver` -> `ReviewCommand`. |
 | `KeepZoomAcrossImages` | `false` mặc định | Bật thì `ViewerState.ApplyInitialViewMode` không làm gì khi đổi ảnh (zoom/offset giữ nguyên). Phím `K` (`ReviewCommand.ToggleKeepZoom`) bật/tắt và lưu ngay. |
-| `ImageTransition` / `ImageTransitionMs` | `None` mặc định; `Fade`; `120` ms (`40`-`400`) | Q-R37: `ImageTransitionDecision.ShouldTransition` (chỉ khi đổi sang file khác, không khi nâng cấp cùng file/Compare) → `IPresentationSink.SetCurrentImage` → `MainViewModel.ImageChanging` → `MainWindow` fade lớp `OutgoingImage`. `None` không tạo animation. |
-| `SetZoomAlsoSetsClickLevel` | `true` mặc định | Chọn preset/Custom trong submenu Zoom: bật thì ghi đè cả `ClickZoomPercent`, tắt thì chỉ zoom một lần (`MainWindow.ApplyZoomMenuSelectionAsync`). |
+| `ImageTransition` / `ImageTransitionMs` | `None` mặc định; `Fade`; `120` ms (`40`-`400`) | Q-R37: `ImageTransitionDecision.ShouldTransition` (chỉ khi đổi sang file khác, không khi nâng cấp cùng file/Compare) → `IPresentationSink.SetCurrentImage` → `MainViewModel.ImageChanging`. Shell vẽ crossfade (`Viewing/CrossfadeLayer`). |
+| `SetZoomAlsoSetsClickLevel` | `true` mặc định | Chọn preset/Custom trong submenu Zoom: bật thì ghi đè cả `ClickZoomPercent`, tắt thì chỉ zoom một lần (`ShellMainWindow.ApplyZoomMenuSelectionAsync`). |
 | `ShowFolderMenuItems` / `ShowRecycleMenuItem` | `true` / `false` | Cờ cũ ẩn/hiện cụm folder và mục Recycle trong menu chuột phải; nay migrate sang `HiddenContextMenuItems` (phím tắt vẫn hoạt động). |
 | `HiddenContextMenuItems` | `null` = từ cờ cũ | Id mục menu chuột phải bị tắt: `decisions/CTX-MENU-CUSTOMIZE.md`. |
 
@@ -189,11 +178,11 @@ PhotoReview.Core.Updates (IUpdateChecker, UpdateChecker, AppVersion, UpdateUrlPo
 
 ## Runtime và GC (AR12c)
 
-Workstation concurrent GC (mặc định .NET) là lựa chọn có chủ đích, không phải bỏ sót: (i) app một cửa sổ, độ trễ UI quan trọng hơn throughput; (ii) buffer pixel của `BitmapSource` nằm ở native heap (MIL), heap managed nhỏ nên Server GC không giúp. `InvariantGlobalization` **không** bật vì `vi.json` và sắp xếp `CurrentCulture` cần ICU. `TieredPGO`/`TieredCompilation` dùng mặc định .NET 10 (đã bật). Đo lại chỉ khi `%` thời gian GC pause trong perf session > 1 %.
+Workstation concurrent GC (mặc định .NET) là lựa chọn có chủ đích, không phải bỏ sót: (i) app một cửa sổ, độ trễ UI quan trọng hơn throughput; (ii) buffer pixel nằm ở native heap (`PixelBuffer`), heap managed nhỏ nên Server GC không giúp. `InvariantGlobalization` **không** bật vì `vi.json` và sắp xếp `CurrentCulture` cần ICU. `TieredPGO`/`TieredCompilation` dùng mặc định .NET 10 (đã bật). Đo lại chỉ khi `%` thời gian GC pause trong perf session > 1 %.
 
 ## Build, test, benchmark và publish
 
-Lệnh build/test/publish/benchmark: xem [README](../README.md); quy tắc test: [TESTING.md](TESTING.md). `tools/verify-all.ps1` build solution, chạy tám project xUnit (loại `Category=Manual`; mặc định cũng loại `Native`/`Slow`, riêng `Integration`+`Slow` vẫn chạy ở lượt thêm), kiểm tra docs/OPEN-DECISIONS/i18n, publish cả hai exe (cùng thứ tự `tools/publish-release.ps1`) và verify artifact. CI (`.github/workflows/ci.yml`) tách phần test thành sáu job song song `test-core` (Core, Imaging), `test-app` (Architecture, App, Shell.WpfBridge), `test-shell` + `test-shell-settings` (Shell.Tests chia hai shard bù nhau theo namespace, kèm Shell.Integration), `test-integration` và `test-integration-slow`; `compile-gate` build cả solution với analyzer bật (build của job test bỏ analyzer); `build-test-publish` chỉ là job tổng hợp đòi `build-publish`, `compile-gate` và các job test cùng thành công (required check của master; `release.yml` tra tên này, xem [CI-OPTIMIZE-ROUND2](refactoring/decisions/CI-OPTIMIZE-ROUND2.md)); `publish-aot` là artifact tùy chọn, không chặn merge. Benchmark và T73 GUI acceptance vẫn là gate riêng vì test tự động không chứng minh hình ảnh đã render đúng trên desktop.
+Lệnh build/test/publish/benchmark: xem [README](../README.md); quy tắc test: [TESTING.md](TESTING.md). `tools/verify-all.ps1` build solution, chạy bảy project xUnit (loại `Category=Manual`; mặc định cũng loại `Native`/`Slow`, riêng `Integration`+`Slow` vẫn chạy ở lượt thêm), kiểm tra docs/OPEN-DECISIONS/i18n, publish shell (`tools/publish-release.ps1`) và verify artifact. CI (`.github/workflows/ci.yml`) tách phần test thành sáu job song song `test-core` (Core, Imaging), `test-app` (Architecture, App), `test-shell` + `test-shell-settings` (Shell.Tests chia hai shard bù nhau theo namespace, kèm Shell.Integration), `test-integration` và `test-integration-slow`; `compile-gate` build cả solution với analyzer bật (build của job test bỏ analyzer); `build-test-publish` chỉ là job tổng hợp đòi `build-publish`, `compile-gate` và các job test cùng thành công (required check của master; `release.yml` tra tên này, xem [CI-OPTIMIZE-ROUND2](refactoring/decisions/CI-OPTIMIZE-ROUND2.md)); `publish-aot` là artifact tùy chọn, không chặn merge. Benchmark và T73 GUI acceptance vẫn là gate riêng vì test tự động không chứng minh hình ảnh đã render đúng trên desktop.
 
 ## Chính sách ghi session và file không đọc được (ADR 0007)
 

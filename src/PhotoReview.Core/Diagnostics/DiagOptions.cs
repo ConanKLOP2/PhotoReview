@@ -13,7 +13,7 @@ namespace PhotoReview.Core.Diagnostics;
 /// <see cref="PreloadWorkers"/> and <see cref="DisableDiskCache"/> are consumed by D10
 /// (PreloadScheduler / PreviewImageService disk cache); D05 only declares them and covers them with
 /// tests. <see cref="PreRead"/> is consumed here in D05, by <c>PreviewImageService.DecodeFromSource</c>.
-/// <see cref="ForceLog"/> is consumed by <c>App.xaml.cs</c> to enable <c>AppLog</c> at startup for a
+/// <see cref="ForceLog"/> is consumed by application startup to enable <c>AppLog</c> at startup for a
 /// single debugging run, without touching <c>AppSettings.LoggingEnabled</c> (config.json) or rebuilding.
 /// </summary>
 public static class DiagOptions

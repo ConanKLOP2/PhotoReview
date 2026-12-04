@@ -6,7 +6,7 @@ namespace PhotoReview.Benchmark.Cli;
 
 /// <summary>
 /// <c>--perf-analyze</c> side output <c>navs.csv</c>: one row per navigation of every group (the per-key latencies that
-/// summary.json only reports as P50/P95). tools/diag/tune-rank.ps1 pools these across the runs of a config, because the P95
+/// summary.json only reports as P50/P95). A ranking script pools these across the runs of a config, because the P95
 /// of one 40-100 key run varies ~3x at an identical config (docs/refactoring/perf/2026-10-06-s0-noise-floor.md).
 /// Columns: group, nav, kind, complete (1 = a final Presented row was matched), firstVisualMs, finalVisualMs (empty when absent).
 /// </summary>

@@ -17,8 +17,7 @@ public sealed class WicDirectDecoder : IImageDecoder
 
     /// <param name="codec">
     /// C-02 platform codec (no default, so a wrong codec is never picked up by accident): the WIC pixels are copied once into
-    /// a <see cref="PixelBuffer"/> and handed to <see cref="IPlatformImageCodec.FromPixels"/> -- the WPF app passes
-    /// <see cref="WpfBitmapSourceCodec.Instance"/> (a frozen BitmapSource, as before), the Win32 shell
+    /// a <see cref="PixelBuffer"/> and handed to <see cref="IPlatformImageCodec.FromPixels"/> -- the shell passes
     /// <see cref="PixelBufferImageCodec.Instance"/> (the buffer itself).
     /// </param>
     /// <param name="sourceReader">

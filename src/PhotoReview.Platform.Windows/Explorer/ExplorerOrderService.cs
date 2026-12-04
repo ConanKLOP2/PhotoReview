@@ -64,8 +64,8 @@ public sealed class ExplorerOrderService : IExplorerOrderProvider, IDisposable
 
         public void Dispose()
         {
-            // AR02c: MainWindow.Window_Closed disposes the (singleton) IExplorerOrderProvider explicitly,
-            // and a DI container that owns this singleton (Benchmark.Cli/AppHost, and AR02b's integration
+            // AR02c: a host may dispose the (singleton) IExplorerOrderProvider explicitly at window close,
+            // and the DI container that owns this singleton (the shell, Benchmark.Cli and integration
             // tests) disposes it again when the ServiceProvider itself is disposed. IDisposable.Dispose
             // must tolerate being called more than once (standard contract) rather than throw on the
             // second call's CompleteAdding()/Dispose() against an already-disposed BlockingCollection.

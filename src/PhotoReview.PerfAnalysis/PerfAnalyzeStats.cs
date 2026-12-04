@@ -48,7 +48,7 @@ public sealed record RunFileMeta(string Scenario, string Mode, string Cond, int?
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException) { /* tolerate a hand-edited, partial or unreadable session.json */ }
         }
 
-        // run-matrix.ps1 lays runs out as <scenario>\<alias>-<mode>-<condition>\run-NN\; session.json
+        // The removed run-matrix.ps1 harness laid runs out as <scenario>\<alias>-<mode>-<condition>\run-NN\; session.json
         // carries no condition, so recover it from the cell directory name.
         if (cond == "unknown")
         {

@@ -1,37 +1,36 @@
 using System.IO;
-using System.Reflection;
-using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App.Services;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Settings;
+using PhotoReview.Shell.Tests.Hosting;
 using PhotoReview.Shell.Win32.Dialogs;
 using PhotoReview.Shell.Win32.Startup;
 using PhotoReview.TestSupport;
 using Xunit.Abstractions;
 
-namespace PhotoReview.Shell.WpfBridge.Tests;
+namespace PhotoReview.Shell.Integration.Tests.Startup;
 
 /// <summary>
-/// NOWPF-SHELL-WIRE-WPF-BRIDGE (WP-35 GĐ5: cầu WPF đã gỡ khỏi shell): đồ thị DI THẬT của shell (<see cref="ShellCompositionRoot"/>,
-/// dispatcher + vòng lặp thật, cửa sổ chủ thật) đăng ký cổng cửa sổ phụ Win32: <see cref="IDialogService"/> và
-/// <see cref="IZoomPromptService"/> mở hộp thoại Win32 gốc, owner = HWND shell; dựng lười; dọn đúng thứ tự; KHÔNG nạp WPF.
-/// Khác <see cref="SecondaryWindowBridgeTests"/> (cầu WPF trần qua <see cref="WpfBridgePort"/> của test): ở đây đi qua đăng ký DI.
+/// WP-35 G5 (moved here from the removed Shell.WpfBridge.Tests by WP-37): the REAL DI graph of the shell
+/// (<see cref="ShellCompositionRoot"/>, real dispatcher + message loop, real owner window) registers the Win32 secondary-window
+/// port: <see cref="IDialogService"/> and <see cref="IZoomPromptService"/> open native Win32 dialogs owned by the shell HWND,
+/// built lazily and torn down in the right order.
 /// </summary>
 [Trait("Category", "UI")]
-[Collection("WpfBridge")]
-public sealed class ShellWiringTests(ITestOutputHelper output)
+[Collection("ShellDialogWiring")]
+public sealed class ShellDialogWiringTests(ITestOutputHelper output)
 {
     private static readonly IReadOnlyList<SkippedEntry> Skipped = [new SkippedEntry(@"C:\x\a.jpg", "locked")];
 
     /// <summary>DI thật của shell trên UI thread của harness; cổng cửa sổ phụ nạp qua đăng ký mặc định (không override).</summary>
     private sealed class Wired : IAsyncDisposable
     {
-        private readonly BridgeHarness _harness;
+        private readonly DialogWiringHarness _harness;
         private readonly TempRoot _root;
 
-        private Wired(BridgeHarness harness, ServiceProvider provider, TempRoot root)
+        private Wired(DialogWiringHarness harness, ServiceProvider provider, TempRoot root)
         {
             _harness = harness;
             Provider = provider;
@@ -50,7 +49,7 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
 
         public string DataRoot => Path.Combine(_root.Path, "data");
 
-        public static async Task<Wired> StartAsync(BridgeHarness harness, Action<IServiceCollection>? configure = null)
+        public static async Task<Wired> StartAsync(DialogWiringHarness harness, Action<IServiceCollection>? configure = null)
         {
             var root = new TempRoot("shellwire");
             var provider = await harness.Ui.InvokeAsync(() => ShellCompositionRoot.Build(
@@ -81,7 +80,7 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
     [Fact]
     public async Task Registration_ResolvesTheRealPort_LazilyAndSharedByDialogsAndZoom()
     {
-        await using var harness = await BridgeHarness.StartAsync();
+        await using var harness = await DialogWiringHarness.StartAsync();
         await using var wired = await Wired.StartAsync(harness);
 
         var (dialogs, zoom, ports) = await harness.Ui.InvokeAsync(() => (wired.Dialogs, wired.Zoom, wired.Ports));
@@ -103,7 +102,7 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
     [Fact]
     public async Task Settings_ThroughTheDialogService_IsOwnedByTheShell_AndSavingRaisesStoreChanged()
     {
-        await using var harness = await BridgeHarness.StartAsync();
+        await using var harness = await DialogWiringHarness.StartAsync();
         await using var wired = await Wired.StartAsync(harness);
         var changed = 0;
         await harness.Ui.InvokeAsync(() => wired.Store.Changed += (_, _) => Interlocked.Increment(ref changed));
@@ -111,7 +110,7 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
         var shown = harness.Ui.InvokeAsync(() => wired.Dialogs.ShowSettings());
         var hwnd = await harness.WaitForOwnedWindowAsync("settings shown via IDialogService");
         Assert.False(harness.IsOwnerEnabled());
-        // WP-35 GĐ3: with every page present Settings is the native Win32 dialog (no WPF message filter).
+        // WP-35: with every page present Settings is the native Win32 dialog (a modal one adds no message filter).
         Assert.Equal(0, harness.Ui.Loop.MessageFilterCount);
         PostMessageW(hwnd, WmCommand, IdOk, 0); // Save is IDOK
         var accepted = await shown;
@@ -126,13 +125,13 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
     [Fact]
     public async Task Settings_ClosedWithoutSaving_ReturnsFalse_AndDoesNotRaiseChanged()
     {
-        await using var harness = await BridgeHarness.StartAsync();
+        await using var harness = await DialogWiringHarness.StartAsync();
         await using var wired = await Wired.StartAsync(harness);
         var changed = 0;
         await harness.Ui.InvokeAsync(() => wired.Store.Changed += (_, _) => Interlocked.Increment(ref changed));
 
         var shown = harness.Ui.InvokeAsync(() => wired.Dialogs.ShowSettings(SettingsTarget.Default));
-        BridgeHarness.Close(await harness.WaitForOwnedWindowAsync("settings shown"));
+        DialogWiringHarness.Close(await harness.WaitForOwnedWindowAsync("settings shown"));
 
         Assert.False(await shown);
         Assert.Equal(0, Volatile.Read(ref changed));
@@ -141,12 +140,12 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
     [Fact]
     public async Task Recovery_ThroughTheDialogService_Opens_AndChangesNoData()
     {
-        await using var harness = await BridgeHarness.StartAsync();
+        await using var harness = await DialogWiringHarness.StartAsync();
         await using var wired = await Wired.StartAsync(harness);
         var before = Snapshot(wired.DataRoot);
 
         var shown = harness.Ui.InvokeAsync(() => wired.Dialogs.ShowRecovery());
-        BridgeHarness.Close(await harness.WaitForOwnedWindowAsync("recovery shown"));
+        DialogWiringHarness.Close(await harness.WaitForOwnedWindowAsync("recovery shown"));
         await shown;
 
         await harness.WaitForNoOwnedWindowAsync("recovery closed");
@@ -159,7 +158,7 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
     [InlineData("BatchReview")]
     public async Task OtherModalWindows_ThroughTheDialogService_OpenOwnedAndClose(string which)
     {
-        await using var harness = await BridgeHarness.StartAsync();
+        await using var harness = await DialogWiringHarness.StartAsync();
         await using var wired = await Wired.StartAsync(harness);
 
         var shown = harness.Ui.InvokeAsync(() => which switch
@@ -170,7 +169,7 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
         });
         var hwnd = await harness.WaitForOwnedWindowAsync(which + " shown");
         Assert.False(harness.IsOwnerEnabled());
-        BridgeHarness.Close(hwnd);
+        DialogWiringHarness.Close(hwnd);
 
         var result = await shown;
         await harness.WaitForNoOwnedWindowAsync(which + " closed");
@@ -187,11 +186,11 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
     [Fact]
     public async Task ZoomPrompt_ThroughTheZoomService_CancelIsNull_AndOkReturnsTheValidatedPercent()
     {
-        await using var harness = await BridgeHarness.StartAsync();
+        await using var harness = await DialogWiringHarness.StartAsync();
         await using var wired = await Wired.StartAsync(harness);
 
         var cancelled = harness.Ui.InvokeAsync(() => wired.Zoom.PromptCustomZoom(100));
-        BridgeHarness.Close(await harness.WaitForOwnedWindowAsync("zoom prompt shown"));
+        DialogWiringHarness.Close(await harness.WaitForOwnedWindowAsync("zoom prompt shown"));
         Assert.Null(await cancelled);
         await harness.WaitForNoOwnedWindowAsync("zoom prompt closed");
 
@@ -199,7 +198,7 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
         var dialog = await harness.WaitForOwnedWindowAsync("zoom prompt shown again");
         await harness.Ui.InvokeAsync(() =>
         {
-            // WP-35 GĐ1: the prompt is a native Win32 dialog (edit id 101, Apply = IDOK), not a WPF window.
+            // WP-35: the prompt is a native Win32 dialog (edit id 101, Apply = IDOK).
             Assert.True(PhotoReview.Shell.Interop.User32.SetWindowText(PhotoReview.Shell.Interop.User32.GetDlgItem(dialog, 101), "175"));
             PhotoReview.Shell.Interop.User32.PostMessage(dialog, 0x0111 /* WM_COMMAND */, 1 /* IDOK */, 0);
         });
@@ -208,14 +207,11 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
         Assert.False(wired.Ports.Port.Value is null);
     }
 
-    /// <summary>
-    /// WP-35 GĐ2: Benchmark nay là cửa sổ Win32 gốc MODELESS (không nạp WPF/cầu): Tab tới hộp thoại qua bộ lọc của vòng lặp shell
-    /// (<c>IsDialogMessage</c>) và chuyển focus từ Run sang nút kế; cầu WPF vẫn có test riêng (<c>SecondaryWindowBridgeTests</c>).
-    /// </summary>
+    /// <summary>Benchmark is a native MODELESS dialog: Tab reaches it through the shell loop filter (<c>IsDialogMessage</c>).</summary>
     [Fact]
     public async Task Benchmark_ThroughTheDialogService_IsModeless_AndTabIsHandledByTheDialogManagerThroughTheShellLoopFilter()
     {
-        await using var harness = await BridgeHarness.StartAsync();
+        await using var harness = await DialogWiringHarness.StartAsync();
         await using var wired = await Wired.StartAsync(harness);
 
         await harness.Ui.InvokeAsync(() => wired.Dialogs.ShowBenchmark(null)); // trả về ngay
@@ -226,12 +222,12 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
         var quick = await harness.Ui.InvokeAsync(() => PhotoReview.Shell.Interop.User32.GetDlgItem(hwnd, 111));
         Assert.Equal(run, await harness.Ui.InvokeAsync(() => PhotoReview.Shell.Interop.User32.GetFocus()));
 
-        BridgeHarness.PostKey(run, 0x09 /* VK_TAB */);
+        DialogWiringHarness.PostKey(run, 0x09 /* VK_TAB */);
         await Wait.UntilAsync(
             () => harness.Ui.InvokeAsync(() => PhotoReview.Shell.Interop.User32.GetFocus() == quick).GetAwaiter().GetResult(),
             "Tab moved the focus from Run to Quick check through the shell loop filter");
 
-        BridgeHarness.Close(hwnd);
+        DialogWiringHarness.Close(hwnd);
         await harness.WaitForNoOwnedWindowAsync("benchmark closed");
         Assert.Equal(0, harness.Ui.Loop.MessageFilterCount);
         output.WriteLine("benchmark dialog filter added and removed");
@@ -240,7 +236,7 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
     [Fact]
     public async Task DisposingThePortHost_ClosesModelessAndModalWindows_AndUnhooksTheLoopFilter()
     {
-        await using var harness = await BridgeHarness.StartAsync();
+        await using var harness = await DialogWiringHarness.StartAsync();
         await using var wired = await Wired.StartAsync(harness);
         await harness.Ui.InvokeAsync(() => wired.Dialogs.ShowBenchmark(null));
         await harness.WaitForOwnedWindowAsync("benchmark shown");
@@ -257,13 +253,13 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task OpeningFromAnotherThread_IsRejected_BecauseWpfHasThreadAffinity()
+    public async Task OpeningFromAnotherThread_IsRejected_BecauseTheDialogsBelongToTheUiThread()
     {
-        await using var harness = await BridgeHarness.StartAsync();
+        await using var harness = await DialogWiringHarness.StartAsync();
         await using var wired = await Wired.StartAsync(harness);
-        // Recovery là hộp thoại Win32 gốc (GĐ4): cổng Win32 gắn UI thread của shell và từ chối thread khác.
+        // The Win32 port is bound to the shell UI thread and rejects any other thread.
         var shown = harness.Ui.InvokeAsync(() => wired.Dialogs.ShowRecovery());
-        BridgeHarness.Close(await harness.WaitForOwnedWindowAsync("recovery shown"));
+        DialogWiringHarness.Close(await harness.WaitForOwnedWindowAsync("recovery shown"));
         await shown;
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Task.Run(() => wired.Dialogs.ShowRecovery()));
@@ -272,9 +268,9 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task APortRegisteredByTheTest_WinsOverTheRealPort_AndNativeWindowsOpenWithoutAnyBridge()
+    public async Task APortRegisteredByTheTest_WinsOverTheRealPort_AndWithoutItTheNativeWindowsOpen()
     {
-        await using var harness = await BridgeHarness.StartAsync();
+        await using var harness = await DialogWiringHarness.StartAsync();
         var fake = new CountingPort();
         await using (var wired = await Wired.StartAsync(harness, s => s.AddSingleton<ISecondaryWindowPort>(fake)))
         {
@@ -284,15 +280,15 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
         }
 
         await using var absent = await Wired.StartAsync(harness);
-        // WP-35 GĐ4/GĐ5: Recovery là hộp thoại Win32 gốc, không cần cầu; đóng = trả về, dữ liệu không đổi.
+        // Recovery is a native Win32 dialog: closing it returns and changes no data.
         var recovery = harness.Ui.InvokeAsync(() => absent.Dialogs.ShowRecovery());
-        BridgeHarness.Close(await harness.WaitForOwnedWindowAsync("native recovery"));
+        DialogWiringHarness.Close(await harness.WaitForOwnedWindowAsync("native recovery"));
         await recovery;
         await harness.WaitForNoOwnedWindowAsync("native recovery closed");
 
-        // WP-35 GĐ1: hộp thoại zoom là Win32 gốc; đóng = huỷ = null.
+        // The zoom prompt is a native Win32 dialog: close = cancel = null.
         var zoom = harness.Ui.InvokeAsync(() => absent.Zoom.PromptCustomZoom(100));
-        BridgeHarness.Close(await harness.WaitForOwnedWindowAsync("native zoom prompt"));
+        DialogWiringHarness.Close(await harness.WaitForOwnedWindowAsync("native zoom prompt"));
         Assert.Null(await zoom);
         await harness.WaitForNoOwnedWindowAsync("native zoom prompt closed");
     }

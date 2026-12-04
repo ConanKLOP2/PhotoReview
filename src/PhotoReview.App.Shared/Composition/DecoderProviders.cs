@@ -26,7 +26,7 @@ internal static class DecoderProviders
     /// level (visible only with diagnostics on) instead of forcing an error entry into the log at every startup.
     /// Null = treated as needed (the previous behaviour).
     /// </param>
-    /// <param name="codec">WP-06/WP-09: the platform codec (C-02) every decoder here hands its pixels to (WPF app: WpfBitmapSourceCodec).</param>
+    /// <param name="codec">WP-06/WP-09: the platform codec (C-02) every decoder here hands its pixels to (shell: PixelBufferImageCodec).</param>
     /// <param name="wpfDecoder">
     /// The <see cref="DecoderBackend.Wpf"/> provider (INV-12 fallback of the other backends) supplied by the host. Null (Win32 shell, NE-8):
     /// no Wpf provider is listed and <c>ImageDecoderFactory</c> maps the saved "Wpf" setting onto WicDirect.

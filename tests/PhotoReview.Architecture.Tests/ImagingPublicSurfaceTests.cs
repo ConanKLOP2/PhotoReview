@@ -6,7 +6,7 @@ public sealed class ImagingPublicSurfaceTests
 {
     /// <summary>
     /// WP-06: every assembly of the Imaging family is WPF-free, so no public member of any exported type (in any namespace, not
-    /// only Caching/Preload as before) may expose a <c>System.Windows.*</c> type. The WPF types live in PhotoReview.Imaging.Wpf.
+    /// only Caching/Preload as before) may expose a <c>System.Windows.*</c> type.
     /// </summary>
     public static TheoryData<string> ImagingAssemblies() => new()
     {

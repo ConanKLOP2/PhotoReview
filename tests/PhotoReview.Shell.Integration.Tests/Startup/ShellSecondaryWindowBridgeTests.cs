@@ -133,7 +133,7 @@ public sealed class ShellSecondaryWindowBridgeTests
 
     /// <summary>Có assembly WPF nào đã nạp trong tiến trình test (shell chạy cùng tiến trình)? Project này không UseWPF nên không nạp WPF.</summary>
     private static bool WpfLoaded() => AppDomain.CurrentDomain.GetAssemblies().Any(a =>
-        a.GetName().Name is "PresentationFramework" or "PresentationCore" or "PhotoReview.Shell.WpfBridge" or "PhotoReview.App.WpfWindows");
+        a.GetName().Name is "PresentationFramework" or "PresentationCore" or "WindowsBase");
 
     private static List<nint> OwnedWindows(uint uiThread, nint owner)
     {

@@ -18,7 +18,7 @@ public readonly record struct PreloadWindow(int Forward, int Backward)
 
     /// <summary>
     /// Builds the window from the user's settings (already normalized/clamped by <see cref="SettingsNormalizer"/>
-    /// into the valid range), so composition (<c>App.xaml.cs</c>) has one pure, testable place to turn
+    /// into the valid range), so composition has one pure, testable place to turn
     /// <see cref="AppSettings"/> into a <see cref="PreloadWindow"/>.
     /// </summary>
     public static PreloadWindow FromSettings(AppSettings settings)

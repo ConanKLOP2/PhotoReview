@@ -40,7 +40,7 @@ public sealed class PreviewImageService : IPreloadTarget
     private readonly Func<DecoderBackend> _currentBackend;
     private readonly IImageDecoderFactory? _decoderFactory;
     private readonly IImageDecoder _decoder;
-    // Perf: decoders (WpfBitmapImageDecoder, WicDirectDecoder, TurboJpegDecoder, and the
+    // Perf: decoders (WicDirectDecoder, TurboJpegDecoder, and the
     // FallbackImageDecoder wrapping them) hold no mutable instance state -- every field is
     // readonly and every COM/native handle is scoped to a single Decode() call -- so they are
     // safe to share across concurrent decodes. Caching one instance per backend avoids
@@ -143,8 +143,7 @@ public sealed class PreviewImageService : IPreloadTarget
         Func<bool>? isRawFullDecodeEnabled = null)
     {
         // WP-04/WP-06: disk-cache reads/writes go through PixelBuffer + WIC; this codec turns pixels into the platform image the
-        // presenter shows and back. Required (no default): the WPF app passes WpfBitmapSourceCodec, the Win32 shell
-        // PixelBufferImageCodec.
+        // presenter shows and back. Required (no default): the shell passes PixelBufferImageCodec.
         _platformCodec = platformCodec ?? throw new ArgumentNullException(nameof(platformCodec));
         _sourceReader = sourceReader ?? PhysicalSourceReader.Instance;
         _rawFullDecoder = rawFullDecoder;

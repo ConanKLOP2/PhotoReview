@@ -11,7 +11,7 @@ namespace PhotoReview.Architecture.Tests;
 /// </summary>
 public sealed class AotCompatibilityRulesTests
 {
-    /// <summary>Projects that ship inside the AOT executable (the WPF side - App, App.WpfWindows, Imaging.Wpf, Shell.WpfBridge - cannot be AOT).</summary>
+    /// <summary>Projects that ship inside the AOT executable.</summary>
     public static readonly string[] AotProjects =
     [
         "PhotoReview.Core", "PhotoReview.Imaging", "PhotoReview.Imaging.Raw", "PhotoReview.Imaging.LibRaw", "PhotoReview.Imaging.TurboJpeg",
@@ -20,7 +20,7 @@ public sealed class AotCompatibilityRulesTests
 
     public static TheoryData<string> AotProjectNames => [.. AotProjects];
 
-    [Fact(DisplayName = "L-AOT: the checked project list covers every project that ships in PhotoReview.exe and none of the WPF side")]
+    [Fact(DisplayName = "L-AOT: the checked project list covers every project that ships in PhotoReview.exe")]
     [Trait("Category", "Architecture")]
     public void AotProjectList_CoversTheExecutableGraph()
     {
@@ -31,7 +31,6 @@ public sealed class AotCompatibilityRulesTests
         ];
 
         Assert.Equal(required.Order(StringComparer.Ordinal), AotProjects.Order(StringComparer.Ordinal));
-        Assert.DoesNotContain(AotProjects, p => p is "PhotoReview.App" or "PhotoReview.App.WpfWindows" or "PhotoReview.Imaging.Wpf" or "PhotoReview.Shell.WpfBridge");
     }
 
     // ---- IsAotCompatible is on ----------------------------------------------------------------------------------------------

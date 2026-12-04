@@ -3,7 +3,7 @@
 **Updated:** 2026-10-01. Older detail (D-series tasks, AR04 interleaved gate tables, per-PR perf-night notes, benchmark speed-up step tables,
 kinetic-pan harness tables): `git show 1de561c:docs/refactoring/PERF-STATUS.md`.
 Fixture F4 = a real folder of portrait 20-30 MP JPEGs (1841-2058 files, 13-19 GB, grows over time); paths are machine-specific (`CLAUDE.local.md`).
-Harness: `tools/diag/run-matrix.ps1 -Profile quick|gate|full` (`--perf-session` on the production graph via `AppHost`). Compare only within
+Harness: the WPF-based `run-matrix.ps1` / `--perf-session` harness behind the older numbers was removed by WP-37; measure the shell with `--startup-probe` and `compare` (`docs/TESTING.md`). Compare only within
 the same folder state, same build family and interleaved runs (same-build P95 noise is ~5 ms).
 
 **Do not compare numbers before the AR02c boundary:** the D-series / T66 numbers came from the legacy `--perf-session` graph (no preload, 64 MiB cache).

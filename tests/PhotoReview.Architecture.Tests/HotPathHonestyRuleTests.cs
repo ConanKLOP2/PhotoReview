@@ -128,13 +128,25 @@ public sealed class HotPathHonestyRuleTests
         return false;
     }
 
-    [Fact(DisplayName = "Rule OC14: MainWindow code-behind holds no file-action/undo gate logic")]
+    private static readonly Regex InterlockedOtherThanExchange = new(@"\bInterlocked\s*\.\s*(?!Exchange\()\w+", RegexOptions.Compiled);
+
+    [Fact(DisplayName = "Rule OC14: the shell main window holds no file-action/undo gate logic")]
     [Trait("Category", "Architecture")]
-    public void MainWindowCodeBehindHasNoFileActionGateLogic()
+    public void ShellMainWindowHasNoFileActionGateLogic()
     {
-        var text = RepoScan.Text(Path.Combine(RepoScan.Root, "src", "PhotoReview.App", "MainWindow.xaml.cs"));
-        Assert.DoesNotContain("Interlocked", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("_fileActionInProgress", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Volatile.", text, StringComparison.Ordinal);
+        var files = RepoScan.CsFiles("src/PhotoReview.Shell.Win32")
+            .Where(file => Path.GetFileName(file).StartsWith("ShellMainWindow", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(files);
+
+        foreach (var file in files)
+        {
+            var text = RepoScan.Text(file);
+            // Only Interlocked.Exchange is legal (idempotent Dispose); a gate would need another Interlocked call, Volatile or its own flag.
+            Assert.DoesNotMatch(InterlockedOtherThanExchange, text);
+            Assert.DoesNotContain("CompareExchange", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("_fileActionInProgress", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Volatile.", text, StringComparison.Ordinal);
+        }
     }
 }

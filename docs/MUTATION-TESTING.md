@@ -72,21 +72,12 @@ repro loop; `/nodeReuse:false` on builds so idle MSBuild nodes do not pile up; r
 
 Reading: crash/corrupt-file handling was already well covered (review rounds + fuzz tests); the survivors were boundaries, chosen values (size, orientation, IFD/preview choice), cache invalidation and ordering, and the new tests pin those. Production changes the work caused: `ExifQueryInterpreter.AsRational` never reached its `long[]` arm because the CLR treats `long[]` as `ulong[]` in type tests (fixed in #269; the same quirk in `AsInteger`'s `short[]`/`ushort[]` and `int[]`/`uint[]` arms is left as is, no negative values are read); `JournalTransaction.Commit` stamps the clock inside the `try`, so a throwing clock after a completed mutation is a journal failure (`Succeeded=true`, `JournalPersisted=false`, Prepared line stays) instead of a spurious Failed line (#272); Settings > Import uses the shared `SettingsStore.ParseText` pipeline (#270); five low-risk internal seams (#271, #272).
 
-## App (WPF) and Stryker
+## App.Shared and Stryker
 
-Stryker cannot analyse `PhotoReview.App.csproj` as is ("simulated build failed": the design-time build fails with NETSDK1022, duplicate `Compile` items for `*.g.cs`, and the `Clean` target wipes `obj`, so the markup compile then fails with MC2000). Workaround, no repo change:
-
-1. Build the App and App.Tests in Release first.
-2. Set env `ContinueOnError=WarnAndContinue` and `CustomAfterMicrosoftCommonTargets=<path to a targets file containing exactly <Project><Target Name="Clean" /></Project>>`, then run stryker from `tests\PhotoReview.App.Tests`.
-3. The App tests include `Category=UI` tests that open real WPF windows: run Stryker on the hidden desktop. Make a private copy (not committed) of `tools\run-tests-hidden.ps1` that reuses its CreateDesktop/CreateProcess code but launches `dotnet tool run dotnet-stryker -- ...` instead of `dotnet test`.
-4. In PowerShell `-V` is swallowed: use `--verbosity info`.
-
-Stryker only analyses the test project it is run from, so `Integration.Tests` are not part of the measurement.
+The WPF app and its Stryker workaround were removed by WP-37 ([ADR 0011](adr/0011-remove-wpf.md)). The App rows above were measured on the removed `PhotoReview.App` project; the ViewModels, Coordinators, Input and Composition code now lives in `PhotoReview.App.Shared` and is mutated from `tests/PhotoReview.App.Tests`. Those tests include `Category=UI` tests: run Stryker on the hidden desktop (a private, uncommitted copy of `tools/run-tests-hidden.ps1` that launches `dotnet tool run dotnet-stryker -- ...` instead of `dotnet test`; in PowerShell `-V` is swallowed, use `--verbosity info`). Stryker only analyses the test project it is run from, so `Integration.Tests` are not part of the measurement.
 
 ## Remaining survivors that need a production seam or a Native test
 
-- `WpfDialogService` (about 18 mutants: MessageBox, OpenFolderDialog, ShowDialog, owner): needs a dialog host seam. `WpfFolderPicker` likewise.
-- `WpfImageSurface` `PointerPosition`, `DisplayTiming`, `ReleaseMouseCapture` (mouse, `PresentationSource`); `DispatcherUiScheduler` and `WpfPresentationSink` `Application.Current` branches.
 - `FileActionService` is a concrete class that turns exceptions into results, so the unexpected-exception catches in `FileActionController` and `DuplicateCleanupController` cannot be provoked.
 - `ZoomDetailLoader` cancel observation.
 - `LibRawAvailability`, `LibRawDecoder.DecodeCore`/`ReadInfo`, `SafeLibRawHandle.ReleaseHandle`: need a real `libraw.dll` Native test or a loader seam.

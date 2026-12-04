@@ -34,7 +34,7 @@ Thumbnail có RAM/disk cache và quota riêng. Hủy waiter không nên làm h�
 
 | Setting | Mặc định | Hành vi |
 |---|---|---|
-| `DecoderBackend` | `WicDirect` | Chọn `Wpf`, `WicDirect` hoặc `TurboJpeg`. WIC/TurboJPEG fallback về WPF khi gặp lỗi codec được hỗ trợ. Đổi backend khi đang xem sẽ clear cache liên quan và trình diễn lại ảnh hiện tại. |
+| `DecoderBackend` | `WicDirect` | Chọn `WicDirect` hoặc `TurboJpeg` (giá trị `Wpf` cũ được phục vụ bằng WIC Direct). TurboJPEG fallback về WIC Direct khi gặp lỗi codec được hỗ trợ. Đổi backend khi đang xem sẽ clear cache liên quan và trình diễn lại ảnh hiện tại. |
 | `RawSupportEnabled` / `RawFullDecode` / `RawPairMode` | `true` / `Never` / `Separate` | Mặc định mở CR2/CR3/NEF/ARW/DNG/RAF/ORF/RW2 bằng embedded JPEG preview; `OnZoom` mới giải mã cảm biến bằng LibRaw. Ghép JPG+RAW là tuỳ chọn riêng; default `Separate` (ADR 0009). |
 | `WebpHeicSupportEnabled` | `true` | Mở WebP/HEIC/HEIF qua codec có sẵn của Windows (không đóng gói thư viện); máy thiếu codec vẫn liệt kê file nhưng báo cần cài gì từ Microsoft Store. WebP động: khung đầu (Q-FMT-WEBP-HEIC). |
 | `ScalingQuality` | `HighQuality` | `HighQuality` ưu tiên chất lượng scale; `Linear` ưu tiên độ mượt khi zoom/chuyển khung. Không thay đổi pixel decode hoặc cache identity. |
@@ -84,8 +84,8 @@ Khi so sánh, giữ nguyên fixture, build, máy, power/storage state, mode, vie
 
 ```powershell
 .\tools\verify-all.ps1
-dotnet publish src/PhotoReview.App/PhotoReview.App.csproj -c Release --self-contained false -o src/PhotoReview.App/bin/Release/net10.0-windows/publish
-.\tools\verify-release.ps1 -ReleaseDirectory 'src/PhotoReview.App/bin/Release/net10.0-windows/publish'
+.\tools\publish-release.ps1
+.\tools\verify-release.ps1 -ReleaseDirectory 'src/PhotoReview.Shell.Win32/bin/Release/net10.0-windows/publish'
 ```
 
 Các lệnh xác nhận contract và artifact; chúng không thay cho runtime benchmark hoặc GUI acceptance.

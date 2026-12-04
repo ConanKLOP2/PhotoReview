@@ -19,7 +19,6 @@ delay|tests/PhotoReview.Imaging.Tests/PreviewImageServiceTests.cs|1
 delay|tests/PhotoReview.Imaging.Tests/ViewerDecodePriorityTests.cs|1
 delay|tests/PhotoReview.Integration.Tests/Fakes/FakeExplorerOrderProvider.cs|1
 delay|tests/PhotoReview.Integration.Tests/Infrastructure/StaTestHost.cs|1
-delay|tests/PhotoReview.Integration.Tests/ReviewRound7WindowTests.cs|1
 delay|tests/PhotoReview.TestSupport/Wait.cs|1
 
 # Fuzz tests that delegate to a shared Run/RunMutations helper: the assertions live inside the helper (the guard only reads the test body).
@@ -31,9 +30,6 @@ assertion-free|tests/PhotoReview.Imaging.Tests/Robustness/PreviewCacheFileMutati
 # threadid: audited SAFE uses (docs/refactoring/decisions/NOWPF-THREADAUDIT-TESTS.md): the id is compared with a thread that is alive for the
 # whole test (a dedicated UI/dispatcher thread, a blocked caller thread, a worker that never exits) or with the current thread in a
 # synchronous body. New code compares Thread objects (Assert.Same/NotSame) instead.
-threadid|tests/PhotoReview.App.Tests/Services/AppRound3GapTests.cs|3
-threadid|tests/PhotoReview.App.Tests/Services/DispatcherUiSchedulerTests.cs|3
-threadid|tests/PhotoReview.App.Tests/Services/WpfPresentationSinkTests.cs|2
 threadid|tests/PhotoReview.Core.Tests/Abstractions/ImmediateUiSchedulerTests.cs|1
 threadid|tests/PhotoReview.Core.Tests/FileActions/RecoveryRecycleGroupTests.cs|1
 threadid|tests/PhotoReview.Core.Tests/FileActions/RecoveryRetryServiceTests.cs|2

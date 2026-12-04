@@ -42,7 +42,7 @@ public static class AppLog
     /// <summary>
     /// Serializes the "force logging on, write, flush, restore" sequences: two racing callers (AppDomain handler on a
     /// pool thread and the dispatcher handler) each saved the other's forced value as "previous state" and could leave
-    /// logging permanently on. (Moved from App.xaml.cs by WP-09 so the shared composition can log startup errors.)
+    /// logging permanently on.
     /// </summary>
     private static readonly object ForcedLogLock = new();
 

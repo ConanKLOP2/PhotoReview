@@ -3,6 +3,7 @@ using PhotoReview.App.Input;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Shell.Win32.Hosting;
+using PhotoReview.Shell.Win32.Input;
 using PhotoReview.Shell.Win32.Viewing;
 
 namespace PhotoReview.Shell.Tests.Viewport;
@@ -38,6 +39,36 @@ public sealed class ViewportControllerTests
         Assert.Equal(990, controller.ViewportWidth); // 1000 client - thanh dọc 10
         Assert.Equal(590, controller.ViewportHeight);
         Assert.Equal(1, _window.Invalidations);
+    }
+
+    [Theory]
+    [InlineData(3000, 1500, true, true)]
+    [InlineData(3000, 300, true, false)]
+    [InlineData(300, 1500, false, true)]
+    [InlineData(300, 200, false, false)]
+    public void ImageSurfaceCapture_ReportsTheViewerStateAndTheCurrentLayout(double width, double height, bool horizontalBar, bool verticalBar)
+    {
+        _content = new ViewportContent(ViewerStretchMode.None, width, height, double.PositiveInfinity, double.PositiveInfinity, 750, 500, IsFit: false);
+        using var controller = Create();
+        var viewer = new ViewerState();
+        viewer.UpdateViewport(800, 450); // distinct from every layout number
+        var surface = new ViewportImageSurface(controller, viewer);
+        controller.ScrollTo(100, 40);
+        _dispatcher.Drain();
+
+        var snapshot = surface.Capture();
+
+        Assert.Equal((viewer.Zoom, viewer.Stretch, viewer.MaxImageWidth, viewer.MaxImageHeight),
+            (snapshot.Zoom, snapshot.Stretch, snapshot.MaxImageWidth, snapshot.MaxImageHeight));
+        Assert.Equal((800.0, 450.0), (snapshot.MaxImageWidth, snapshot.MaxImageHeight));
+        Assert.Equal((width, height), (snapshot.ActualImageWidth, snapshot.ActualImageHeight));
+        var viewportWidth = verticalBar ? 990.0 : 1000.0; // client 1000x600, bars 10
+        var viewportHeight = horizontalBar ? 590.0 : 600.0;
+        Assert.Equal((viewportWidth, viewportHeight), (snapshot.ViewportWidth, snapshot.ViewportHeight));
+        Assert.Equal((controller.ExtentWidth, controller.ExtentHeight), (snapshot.ExtentWidth, snapshot.ExtentHeight));
+        Assert.NotEqual(snapshot.ExtentWidth, snapshot.ExtentHeight);
+        Assert.Equal((horizontalBar ? 100.0 : 0.0, verticalBar ? 40.0 : 0.0), (snapshot.HorizontalOffset, snapshot.VerticalOffset));
+        Assert.Equal((horizontalBar, verticalBar), (snapshot.HorizontalScrollBarVisible, snapshot.VerticalScrollBarVisible));
     }
 
     [Fact]

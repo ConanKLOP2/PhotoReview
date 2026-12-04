@@ -9,7 +9,7 @@ namespace PhotoReview.App.Composition;
 
 /// <summary>
 /// Testable seams for two wirings of the DI graph that no other test observes: the Recovery retry's live
-/// permanent-delete setting and the RAW decoder's LibRaw last-resort decoder. App.xaml.cs calls these.
+/// permanent-delete setting and the RAW decoder's LibRaw last-resort decoder. SharedServiceRegistration calls these.
 /// </summary>
 internal static class ServiceFactories
 {
@@ -25,7 +25,7 @@ internal static class ServiceFactories
 
     /// <param name="codec">
     /// WP-05/WP-06: required. LibRaw's last-resort decoder writes straight into a <c>PixelBuffer</c> that this codec takes over
-    /// (WPF app: <c>WpfBitmapSourceCodec</c>; Win32 shell: its pixel codec).
+    /// (the shell passes its pixel codec).
     /// </param>
     public static RawDecoder CreateRawDecoder(IImageDecoder standardDecoder, ISourceReader sourceReader,
         SourceBytesCache? sourceBytesCache, IPlatformImageCodec codec)

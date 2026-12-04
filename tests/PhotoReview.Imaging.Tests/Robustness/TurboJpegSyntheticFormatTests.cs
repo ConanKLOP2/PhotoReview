@@ -115,6 +115,7 @@ public sealed class TurboJpegSyntheticFormatTests(ITestOutputHelper output)
         var chains = new (string Name, IImageDecoder Decoder)[]
         {
             ("Turbo->WicDirect", new FallbackImageDecoder(turbo, DecoderBackend.TurboJpeg, wic)),
+            ("WicDirect", wic), // the backend a user can select on its own, and the shell's fallback (NE-8)
         };
 
         foreach (var (chainName, chain) in chains)

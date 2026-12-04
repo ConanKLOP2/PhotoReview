@@ -32,7 +32,7 @@ namespace PhotoReview.Integration.Tests;
 [Collection("GlobalState")]
 public sealed class SoakLeakTests(SoakFolderFixture folder, ITestOutputHelper output) : IClassFixture<SoakFolderFixture>
 {
-    private static readonly TimeSpan HostTimeout = TimeSpan.FromSeconds(300);
+    private static readonly TimeSpan HostTimeout = TimeSpan.FromSeconds(100);
 
     [Fact(DisplayName = "Soak: 3000 Next/Previous/Jump navigations over 200 JPEGs plateau and keep caches within budget")]
     public async Task Navigation_Soak_Plateaus()
@@ -427,8 +427,9 @@ internal sealed partial class SoakSession
                 services.AddSingleton<IImageDecoderFactory>(p => new SoakTrackingDecoderFactory((IImageDecoderFactory)production(p), tracker));
             },
         });
-        // No window: a fixed 1920x1080 preview box stands in for the viewport the shell would report.
-        app.Services.GetRequiredService<ViewportSizeSource>().TargetDecodeBox = new DecodeBox(1920, 1080);
+        // No window: a fixed 1280x720 preview box stands in for the viewport the shell would report (small enough that the
+        // 3000-navigation soak stays inside the hang guard, large enough that 200 previews overflow the cache budget).
+        app.Services.GetRequiredService<ViewportSizeSource>().TargetDecodeBox = new DecodeBox(1280, 720);
         return new SoakSession
         {
             _app = app,
