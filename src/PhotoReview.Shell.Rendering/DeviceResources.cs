@@ -439,8 +439,6 @@ internal static class DeviceLoss
 {
     public static bool IsDeviceLost(int hr) =>
         hr == D2dConstants.ErrorRecreateTarget || hr == DxgiConstants.ErrorDeviceRemoved || hr == DxgiConstants.ErrorDeviceReset;
-
-    public static string Describe(int hr) => "0x" + ((uint)hr).ToString("X8", System.Globalization.CultureInfo.InvariantCulture);
 }
 
 /// <summary>Ánh xạ C-09 -&gt; D2D1_INTERPOLATION_MODE.</summary>

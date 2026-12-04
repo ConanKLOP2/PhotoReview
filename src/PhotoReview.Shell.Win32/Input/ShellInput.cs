@@ -130,8 +130,6 @@ internal sealed class ShellInput : IDisposable
 
     internal ShellInputEnvironment Environment => _environment;
 
-    internal ShortcutRouter Router => _router;
-
     // ---- cài đặt / trạng thái ----
 
     /// <summary><c>_shortcutRouter.Rebuild(s)</c> khi cài đặt đổi (R2-F-27: không dựng lại mỗi lần bấm phím).</summary>

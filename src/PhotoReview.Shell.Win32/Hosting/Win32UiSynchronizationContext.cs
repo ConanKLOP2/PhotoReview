@@ -17,8 +17,6 @@ internal sealed class Win32UiSynchronizationContext : SynchronizationContext
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
     }
 
-    internal Win32UiDispatcher Dispatcher => _dispatcher;
-
     /// <summary>Cài context cho thread hiện tại (phải là UI thread của dispatcher); Dispose khôi phục context cũ.</summary>
     public static IDisposable Install(Win32UiDispatcher dispatcher)
     {

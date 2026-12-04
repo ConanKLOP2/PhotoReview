@@ -79,7 +79,6 @@ internal sealed class ShellOverlay : IDisposable
     private bool _toolsOpen;
     private bool _infoIdleElapsed;
     private bool _infoWasKeptVisible = true;
-    private SizeD _lastClient;
     private double _lastDpi = 1;
     private bool _disposed;
 
@@ -245,7 +244,6 @@ internal sealed class ShellOverlay : IDisposable
     /// <summary>Chỉ bố cục (test hộp bao, hit-test mà không cần bề mặt vẽ).</summary>
     public void Arrange(SizeD clientDip, double dpiScale)
     {
-        _lastClient = clientDip;
         _lastDpi = dpiScale <= 0 ? 1 : dpiScale;
         _host.Arrange(new OverlayLayoutContext(clientDip, _lastDpi, _options.Text));
     }

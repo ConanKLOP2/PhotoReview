@@ -13,9 +13,6 @@ public sealed class OverlayHost : IDisposable
     private readonly List<OverlayElement> _roots = [];
     private bool _disposed;
 
-    /// <summary>Phần tử gốc theo thứ tự z (cuối = trên cùng).</summary>
-    public IReadOnlyList<OverlayElement> Roots => _roots;
-
     public void Add(OverlayElement root)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -26,12 +23,6 @@ public sealed class OverlayHost : IDisposable
         }
 
         _roots.Add(root);
-    }
-
-    public bool Remove(OverlayElement root)
-    {
-        ArgumentNullException.ThrowIfNull(root);
-        return _roots.Remove(root);
     }
 
     /// <summary>Tìm theo Id trong mọi cây; null nếu không có.</summary>

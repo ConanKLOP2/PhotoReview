@@ -72,7 +72,6 @@ internal static unsafe class D2D1RawCalls
 internal static partial class GraphicsKernel32
 {
     public const uint WaitObject0 = 0;
-    public const uint WaitTimeout = 0x102;
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

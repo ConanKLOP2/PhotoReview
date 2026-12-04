@@ -5,13 +5,9 @@ namespace PhotoReview.Shell.Interop;
 // WP-13a: P/Invoke user32.dll (LibraryImport, không DllImport). Tên hằng WP-01 giữ nguyên làm alias để không đổi Shell.Win32.
 internal static unsafe partial class User32
 {
-    public const uint WmCreate = WindowMessages.WmCreate;
     public const uint WmDestroy = WindowMessages.WmDestroy;
     public const uint WmClose = WindowMessages.WmClose;
-    public const uint WsOverlappedWindow = WindowMessages.WsOverlappedWindow;
     public const int CwUseDefault = unchecked((int)0x80000000);
-    public const int SwShowNoActivate = WindowMessages.SwShowNoActivate;
-    public const int SwShowDefault = WindowMessages.SwShowDefault;
     public const int IdcArrow = 32512;
 
     [LibraryImport("user32.dll", EntryPoint = "RegisterClassExW", SetLastError = true)]
@@ -96,14 +92,8 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll", EntryPoint = "GetThreadDpiAwarenessContext")]
     public static partial nint GetThreadDpiAwarenessContext();
 
-    [LibraryImport("user32.dll", EntryPoint = "GetAwarenessFromDpiAwarenessContext")]
-    public static partial int GetAwarenessFromDpiAwarenessContext(nint context);
-
     [LibraryImport("user32.dll", EntryPoint = "MonitorFromWindow")]
     public static partial nint MonitorFromWindow(nint hwnd, uint flags);
-
-    [LibraryImport("user32.dll", EntryPoint = "MonitorFromRect")]
-    public static partial nint MonitorFromRect(Rect* rect, uint flags);
 
     [LibraryImport("user32.dll", EntryPoint = "MonitorFromPoint")]
     public static partial nint MonitorFromPoint(Point point, uint flags);
@@ -115,10 +105,6 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetMonitorInfoEx(nint monitor, MonitorInfoEx* info);
-
-    [LibraryImport("user32.dll", EntryPoint = "EnumDisplayMonitors", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool EnumDisplayMonitors(nint hdc, Rect* clip, delegate* unmanaged<nint, nint, Rect*, nint, int> callback, nint data);
 
     [LibraryImport("user32.dll", EntryPoint = "GetWindowPlacement", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -145,10 +131,6 @@ internal static unsafe partial class User32
 
     [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     public static partial nint SetWindowLongPtr(nint hwnd, int index, nint value);
-
-    [LibraryImport("user32.dll", EntryPoint = "GetCurrentInputMessageSource")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool GetCurrentInputMessageSource(InputMessageSource* source);
 
     [LibraryImport("user32.dll", EntryPoint = "OpenClipboard", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -157,9 +157,7 @@ public sealed class ImagePresenter
         UpdateCurrentImage(image, w, h);
     }
 
-    public ReviewCatalog Catalog => _catalog;
     public GenerationClock Clock => _clock;
-    public CompareViewModel Compare => _compareViewModel;
     public object? CurrentImage { get; private set; }
     public string? CurrentPresentedPath => _currentNavigationPath;
 

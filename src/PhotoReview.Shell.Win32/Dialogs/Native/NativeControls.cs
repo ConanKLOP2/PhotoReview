@@ -285,8 +285,6 @@ internal static unsafe class ListViewControl
     public static void SetColumnWidth(nint lv, int index, int width)
         => User32.SendMessage(lv, ControlConstants.LvmSetColumnWidth, index, width);
 
-    public static int ColumnWidth(nint lv, int index) => (int)User32.SendMessage(lv, ControlConstants.LvmGetColumnWidth, index, 0);
-
     public static void SetColumnText(nint lv, int index, string text)
     {
         // LVM_SETCOLUMNW = 0x1060

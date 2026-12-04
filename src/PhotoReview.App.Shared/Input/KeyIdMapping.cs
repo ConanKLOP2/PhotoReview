@@ -7,7 +7,6 @@ namespace PhotoReview.App.Input;
 /// </summary>
 public static class KeyIdMapping
 {
-    private const int VkShift = 0x10;
     private const int VkControl = 0x11;
     private const int VkMenu = 0x12;
 

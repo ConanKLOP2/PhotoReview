@@ -107,8 +107,7 @@ public class ButtonElement : OverlayElement
     protected override SizeD MeasureCore(SizeD available, in OverlayLayoutContext context)
     {
         double chrome = BorderThickness * 2;
-        double textWidth = Math.Max(0, available.Width - Padding.Horizontal - chrome);
-        EnsureLayout(context.Text, textWidth);
+        EnsureLayout(context.Text);
         SizeD text = _layout!.Size;
         double width = double.IsNaN(FixedWidth) ? text.Width + Padding.Horizontal + chrome : FixedWidth;
         double height = double.IsNaN(FixedHeight) ? text.Height + Padding.Vertical + chrome : FixedHeight;
@@ -157,7 +156,7 @@ public class ButtonElement : OverlayElement
         }
     }
 
-    private void EnsureLayout(ITextRenderer renderer, double width)
+    private void EnsureLayout(ITextRenderer renderer)
     {
         // Nút luôn một dòng không cắt: chiều rộng không đổi kết quả -> không đưa vào khoá, chỉ đo một lần cho tới khi đổi chữ.
         if (_layout is null || !ReferenceEquals(_layoutOwner, renderer))

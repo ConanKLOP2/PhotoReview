@@ -17,8 +17,6 @@ public sealed class LayerElement : OverlayElement
     {
     }
 
-    public IReadOnlyList<OverlayElement> Children => _children;
-
     public LayerElement Add(OverlayElement child)
     {
         ArgumentNullException.ThrowIfNull(child);

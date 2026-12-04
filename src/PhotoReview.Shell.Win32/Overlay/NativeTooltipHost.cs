@@ -135,9 +135,6 @@ internal sealed unsafe class NativeTooltipHost : IOverlayTooltips
     internal void SetInitialDelay(int milliseconds) =>
         OverlayNative.SendMessage(_tip, OverlayNative.TtmSetDelayTime, OverlayNative.TtdtInitial, milliseconds);
 
-    /// <summary>Control tooltip đang hiện (cửa sổ nhìn thấy được).</summary>
-    internal bool IsShowing => _tip != 0 && OverlayNative.IsWindowVisible(_tip);
-
     /// <summary>Chữ hiện hành của vùng tool <paramref name="index"/> (<c>TTM_GETTEXT</c>).</summary>
     internal string TextOf(int index)
     {

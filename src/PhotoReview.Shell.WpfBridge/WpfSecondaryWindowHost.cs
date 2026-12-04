@@ -22,9 +22,6 @@ internal sealed class WpfSecondaryWindowHost : ISecondaryWindowHost, ISecondaryW
         _services = services ?? throw new ArgumentNullException(nameof(services));
     }
 
-    /// <summary>WPF đã được nạp bởi host này (chẩn đoán/test).</summary>
-    internal bool IsWpfLoaded => _wpfLoaded;
-
     public bool HasModelessWindows => _modelessCount > 0;
 
     public bool ShowSettings(nint ownerHwnd, SettingsTarget target)

@@ -20,7 +20,6 @@ internal enum D3DDriverType : uint
 internal static class D3D11Constants
 {
     public const uint SdkVersion = 7;
-    public const uint CreateDeviceSingleThreaded = 0x1;
     public const uint CreateDeviceBgraSupport = 0x20;
     public const uint BindShaderResource = 0x8;
     public const uint BindRenderTarget = 0x20;

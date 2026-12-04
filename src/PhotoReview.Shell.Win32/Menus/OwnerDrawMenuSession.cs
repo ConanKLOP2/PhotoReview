@@ -38,9 +38,6 @@ internal sealed unsafe partial class OwnerDrawMenuSession : IDisposable
     /// <summary>Brush nền (hbrBack của mọi menu: viền/đệm quanh mục cùng màu nền).</summary>
     internal nint BackgroundBrush => _backgroundBrush;
 
-    /// <summary>Đã gắn vào cửa sổ chủ (nếu SetWindowSubclass thất bại thì menu rơi về dáng hệ thống).</summary>
-    internal bool IsAttached => _attached;
-
     internal bool Attach()
     {
         _self = GCHandle.Alloc(this);

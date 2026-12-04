@@ -9,8 +9,6 @@ namespace PhotoReview.Shell.Win32;
 /// </summary>
 internal static class Program
 {
-    internal const string SmokeArgument = ShellLaunch.SmokeArgument;
-
     [STAThread]
     private static int Main(string[] args) => ShellStartup.Run(args);
 }

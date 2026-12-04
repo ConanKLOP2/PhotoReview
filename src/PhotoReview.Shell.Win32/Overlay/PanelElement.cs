@@ -22,8 +22,6 @@ public class PanelElement : OverlayElement
     {
     }
 
-    public IReadOnlyList<OverlayElement> Children => _children;
-
     /// <summary>Alpha thẳng; mặc định <c>Dark.Overlay</c>.</summary>
     public ColorF Background { get; set; } = DarkPalette.Overlay;
 
@@ -38,12 +36,6 @@ public class PanelElement : OverlayElement
         ArgumentNullException.ThrowIfNull(child);
         _children.Add(child);
         return this;
-    }
-
-    public bool Remove(OverlayElement child)
-    {
-        ArgumentNullException.ThrowIfNull(child);
-        return _children.Remove(child);
     }
 
     public override OverlayElement? FindAt(PointD point)

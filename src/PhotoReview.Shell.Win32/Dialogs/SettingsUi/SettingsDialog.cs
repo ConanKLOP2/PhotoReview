@@ -1161,9 +1161,6 @@ internal sealed unsafe class SettingsDialog : NativeDialog
         RelayoutActivePage();
     }
 
-    internal bool IsControlVisible(int id)
-        => _groupsById.TryGetValue(id, out var group) ? group.Visible : !_hidden.Contains(id);
-
     internal void FocusControl(int id)
     {
         var control = Item(id);

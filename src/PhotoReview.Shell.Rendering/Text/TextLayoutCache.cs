@@ -148,18 +148,6 @@ internal sealed class TextLayoutCache : IDisposable
         }
     }
 
-    /// <summary>Loại hết cache (layout đang được giữ sống tới khi lease cuối Dispose).</summary>
-    public void Clear()
-    {
-        lock (_gate)
-        {
-            while (_lru.Last is { } last)
-            {
-                Evict(last);
-            }
-        }
-    }
-
     public void Dispose()
     {
         lock (_gate)

@@ -318,8 +318,6 @@ internal readonly record struct SettingsKeyCellSpec(Func<string> Label, bool Cle
 /// </summary>
 internal sealed class SettingsKeyGridElement(IReadOnlyList<SettingsKeyCell> cells) : SettingsLayoutElement
 {
-    public IReadOnlyList<SettingsKeyCell> Cells => cells;
-
     public override IEnumerable<int> ControlIds
         => cells.SelectMany(cell => cell.Clear != 0 ? new[] { cell.Label, cell.Box, cell.Clear } : new[] { cell.Label, cell.Box });
 
