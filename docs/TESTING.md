@@ -47,7 +47,7 @@ Seven xUnit projects run by `tools/verify-all.ps1` and CI: `Architecture.Tests`,
 
 ## Perf results as JSON and `compare` (local, optional)
 
-`PhotoReview.Benchmark.Cli --startup-probe ...` also writes a structured result (schema `photoreview.perf-result` v1: scenario, machine CPU/RAM/OS/GPU, commit, runs, background CPU + noise flags, per-metric samples with P50/P95/min/max/MAD) to `work/perf/*.json` (git-ignored) and `<out>/perf-result.json`; `--perf-export <perf-session dir>` does the same for `--perf-session` runs (GC counts/pauses, peak WS, source reads, decode ms, key settle). Compare two files (a baseline and a new run):
+`PhotoReview.Benchmark.Cli --startup-probe ...` also writes a structured result (schema `photoreview.perf-result` v1: scenario, machine CPU/RAM/OS/GPU, commit, runs, background CPU + noise flags, per-metric samples with P50/P95/min/max/MAD) to `work/perf/*.json` (git-ignored) and `<out>/perf-result.json`; `--perf-export <dir>` converts folders recorded by the `--perf-session` mode removed in WP-37 (GC counts/pauses, peak WS, source reads, decode ms, key settle). Compare two files (a baseline and a new run):
 
 ```powershell
 .\tools\diag\perf-compare.ps1 -Baseline tools\perf-baselines\$env:COMPUTERNAME.json -Current work\perf\startup-probe-<machine>-<utc>.json

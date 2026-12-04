@@ -5,7 +5,7 @@ namespace PhotoReview.App.Tests.Viewport;
 
 /// <summary>
 /// WP-16 / G-INPUT: kịch bản <c>input-scripts.v1.json</c> (WP-10, ghi trên MainWindow WPF thật) chạy lại qua controller thật trên
-/// engine thuần phải khớp 100 % checkpoint (zoom 0,001, độ dài 0,5 DIP). Tự Skip khi golden chưa có. Ở App.Tests (không phải
+/// engine thuần phải khớp 100 % checkpoint (zoom 0,001, độ dài 0,5 DIP). Golden is frozen: a missing file fails. Ở App.Tests (không phải
 /// Shell.Tests như thẻ) vì PointerInputController/FitViewController còn ở App tới WP-09. Hai test còn lại kiểm runner.
 /// </summary>
 public sealed class ViewportInputGoldenTests

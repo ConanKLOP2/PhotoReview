@@ -269,6 +269,7 @@ internal static class InputGoldenFixture
         {
             var candidate = Path.Combine(dir.FullName, "tests", "Fixtures", "golden", fileName);
             if (File.Exists(candidate)) return candidate;
+            if (File.Exists(Path.Combine(dir.FullName, "PhotoReview.slnx"))) break;
         }
         return null;
     }
@@ -284,15 +285,11 @@ internal static class InputGoldenFixture
     }
 }
 
-/// <summary>[Fact] tự Skip khi file golden chưa có (WP-10 chưa merge), tự chạy khi có.</summary>
+/// <summary>[Fact] of the golden replay. The golden is frozen (WP-37, cannot be recorded again): a missing file fails, never skips.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 internal sealed class InputGoldenFactAttribute : FactAttribute
 {
-    public InputGoldenFactAttribute(string fileName)
-    {
-        FileName = fileName;
-        if (InputGoldenFixture.Find(fileName) is null) Skip = $"Chờ WP-10: chưa có tests/Fixtures/golden/{fileName}";
-    }
+    public InputGoldenFactAttribute(string fileName) => FileName = fileName;
 
     public string FileName { get; }
 }
