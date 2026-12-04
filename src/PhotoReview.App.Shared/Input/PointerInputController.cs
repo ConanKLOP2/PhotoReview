@@ -314,7 +314,7 @@ internal sealed class PointerInputController
 
     /// <summary>
     /// Applies the configured initial view on an image change (PR-B): the callback wired into
-    /// <c>WpfPresentationSink.ApplyInitialViewMode</c> through <c>ImagePresenter.Sink</c>. <see cref="ViewerState.ApplyInitialViewMode"/>
+    /// <c>Win32PresentationSink.ApplyInitialViewMode</c> through <c>ImagePresenter.Sink</c>. <see cref="ViewerState.ApplyInitialViewMode"/>
     /// does the zoom/mode change (and is a no-op when <see cref="AppSettings.KeepZoomAcrossImages"/> is on); Fit
     /// width/Fit height then get their scroll placement here (per <see cref="AppSettings.FitWidthAnchor"/>,
     /// or always centre for Fit height) because the pointer controller owns the surface.
@@ -325,8 +325,14 @@ internal sealed class PointerInputController
         var settings = _settings();
         if (mode == InitialViewMode.FitWidth && _fitWidthBox is not null && !settings.KeepZoomAcrossImages)
             ApplyFitWidth(); // decided from the client area, not from the layout of the previous image
-        else if (!_viewer.ApplyInitialViewMode(mode, _surface.ViewportWidth, _surface.ViewportHeight, clickZoomPercent, settings.KeepZoomAcrossImages))
-            return;
+        else
+        {
+            // A new image starts from the full client area when the host provides it: the current layout may still carry
+            // the previous image's scrollbars, which would leave Fit height short (nothing overflows, so no correction).
+            double width = _surface.ViewportWidth, height = _surface.ViewportHeight;
+            if (_fitWidthBox?.Invoke() is { } box) (width, height) = (box.ClientWidth, box.ClientHeight);
+            if (!_viewer.ApplyInitialViewMode(mode, width, height, clickZoomPercent, settings.KeepZoomAcrossImages)) return;
+        }
         if (mode is not (InitialViewMode.FitWidth or InitialViewMode.FitHeight)) return;
 
         var isFitWidth = mode == InitialViewMode.FitWidth;

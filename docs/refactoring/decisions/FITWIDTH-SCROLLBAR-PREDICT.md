@@ -2,7 +2,7 @@
 id: FITWIDTH-SCROLLBAR-PREDICT
 order: 1610
 summary: |-
-  CHƯA XÁC NHẬN: Fit width của shell Win32 quyết định trước có thanh cuộn dọc hay không từ kích thước client đầy đủ và tỉ lệ ảnh (không theo layout trước đó); ở vùng sát ngưỡng chọn bề rộng lớn nhất không cần thanh (cao đúng bằng client); một checkpoint golden ghi đúng lỗi cũ được ngoại lệ có tên trong hai bộ replay, file golden giữ nguyên.
+  CHƯA XÁC NHẬN: Fit width của shell Win32 quyết định trước có thanh cuộn dọc hay không từ kích thước client đầy đủ và tỉ lệ ảnh (không theo layout trước đó); ở vùng sát ngưỡng chọn bề rộng lớn nhất không cần thanh (cao đúng bằng client); một checkpoint golden ghi đúng lỗi cũ được ngoại lệ có tên trong hai bộ replay, file golden giữ nguyên. Chế độ xem đầu của shell Win32 nay đi qua `PointerInputController.ApplyInitialViewAsync` (neo cuộn và hiệu chỉnh khi đổi ảnh, như bản WPF).
 ---
 
 # FITWIDTH-SCROLLBAR-PREDICT — Fit width không còn phụ thuộc layout trước đó
@@ -52,16 +52,37 @@ ngoại lệ được dùng đúng một lần, và nó ném lỗi nếu checkpo
 ## Chưa làm
 
 - Fit height có cấu trúc đối xứng (có thể hụt theo chiều cao sau layout có thanh ngang); chưa sửa.
-- Đọc mã cho thấy shell Win32 chưa nối `ShellInput.ApplyInitialViewAsync` vào presentation sink (WP-22 ghi để WP-21 nối):
-  khi chạy thật, chế độ xem đầu đi qua `MainViewModelCompositionRoot.ApplyInitialView` (không neo cuộn, không hiệu chỉnh).
-  Thay đổi này chưa tác động tới đường đó; phím W thì có.
+
+## Nối chế độ xem đầu vào shell Win32
+
+**Lỗi đã xác nhận:** trong shell Win32, `ShellInput.ApplyInitialViewAsync` chỉ có test gọi (WP-22 để lại cho WP-21 nối).
+Khi chạy thật, mỗi lần đổi ảnh đi qua `MainViewModelCompositionRoot.ApplyInitialView`: chỉ đổi zoom, không neo cuộn
+(`FitWidthAnchor`, tâm cho Fit height), không hiệu chỉnh thanh cuộn. Bản WPF (`git show 42f78121`) ghi đè
+`WpfPresentationSink.ApplyInitialViewModeOverride` bằng `_pointer.ApplyInitialViewAsync(...).FireAndLog(...)`.
+
+**Cách làm:** `Win32PresentationSink.ApplyInitialViewModeOverride`, được `ShellMainWindow.RegisterInput` gán và gỡ khi đóng
+cửa sổ. Giữ thứ tự của WPF: lượt đầu (zoom và neo cuộn) chạy đồng bộ ngay trong lời gọi của presenter; presenter không chờ
+lượt hiệu chỉnh; một thao tác viewport mới hơn (đổi ảnh, zoom) làm lượt cũ bị bỏ qua `ViewportOperationVersion`. Presenter
+chỉ gọi sink khi navigation còn hiện hành. Không thêm lần đọc đĩa nào, chỉ tính layout trong bộ nhớ.
+
+**Một điểm khác WPF (CHƯA XÁC NHẬN):** khi host cung cấp `FitWidthBox` (shell), lượt đầu của mọi chế độ nhận client đầy đủ
+như đường mặc định trước đây, không lấy viewport của layout cũ. Nếu nối y nguyên như WPF thì Fit height của ảnh đứng sau ảnh
+có thanh ngang sẽ hụt 10 DIP (không tràn nên không được hiệu chỉnh). Phím H (`FitHeightAsync`) không đổi.
+
+**Giữ nguyên:** các chế độ 100 %, 200 %, mức click zoom không đụng vị trí cuộn; giữ zoom giữa các ảnh không đổi gì; Fit vẫn
+lấp đầy client. Khi cả hai thanh xuất hiện ở lượt đầu, điểm neo lệch tối đa nửa thanh cuộn (5 DIP) so với tâm viewport cuối
+cùng, giống hành vi sẵn có của controller dùng chung.
 
 ## Cách hoàn tác
 
-`git revert` commit mang mã `FITWIDTH-SCROLLBAR-PREDICT` (gồm `FitWidthRule`, tham số `fitWidthBox`, `FitWidthGoldenDeviation`
+`git revert` các commit mang mã `FITWIDTH-SCROLLBAR-PREDICT` (gồm việc nối chế độ xem đầu, `FitWidthRule`, tham số `fitWidthBox`, `FitWidthGoldenDeviation`
 và các test), rồi chạy lại `tools/generate-open-decisions.ps1`. Không có cài đặt hay dữ liệu người dùng nào thay đổi.
 
 ## Test
 
 `FitWidthScrollbarTests` (Shell.Tests): ảnh ngang sau ảnh cao, sát ngưỡng (từ Fit và sau ảnh cao, bấm lại không dao động), ảnh
 cao sau layout của cửa sổ nhỏ hơn, DPI 1,25/1,5/2, đổi kích thước nguồn, giữ zoom, đổi ảnh trong lúc chờ lượt render.
+
+`ShellInitialViewTests` (Shell.Integration.Tests, qua `ShellStartup` thật): Fit width lúc khởi động và khi đổi ảnh, điều
+hướng dồn dập, zoom mới hơn trước lượt render, Fit height (kể cả sau ảnh có thanh ngang), Fit sau ảnh đang zoom, 100 %/200 %/
+click zoom, giữ zoom.

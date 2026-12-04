@@ -48,7 +48,14 @@ internal sealed class Win32PresentationSink : IPresentationSink
 
     public void SetStatusText(string status) => InvokeUi(() => _callbacks.SetStatusText(status));
 
-    public void ApplyInitialViewMode() => InvokeUi(_callbacks.ApplyInitialViewMode);
+    /// <summary>
+    /// Set by the main window once its pointer controller exists (the sink is built earlier, by the shared composition root):
+    /// <c>PointerInputController.ApplyInitialViewAsync</c>, which adds the Fit width/Fit height scroll placement and scrollbar
+    /// correction. Replaces the view-model callback while set.
+    /// </summary>
+    internal Action? ApplyInitialViewModeOverride { get; set; }
+
+    public void ApplyInitialViewMode() => InvokeUi(() => (ApplyInitialViewModeOverride ?? _callbacks.ApplyInitialViewMode)());
 
     public void OnPresented(string path) => InvokeUi(() => _callbacks.OnPresented(path));
 
