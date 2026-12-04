@@ -5,7 +5,7 @@ using PhotoReview.Core.Model;
 
 namespace PhotoReview.App.Tests;
 
-/// <summary>Colour, size and group-status pins for <see cref="RecoveryPresenter"/> found by Stryker (mutation gaps).</summary>
+/// <summary>Colour, size and group-status pins for <see cref="RecoveryPresentation"/> found by Stryker (mutation gaps).</summary>
 [Trait("Category", "HotPath")]
 [Collection("GlobalState")]
 public sealed class RecoveryPresenterMutationGapTests

@@ -175,7 +175,6 @@ public static class DecoderBenchmark
             throw new InvalidOperationException("No valid decoder backends available to benchmark.");
         }
 
-        // Gather image files
         var files = Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly)
             .Where(ImageFileTypes.IsSupported)
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
@@ -285,7 +284,6 @@ public static class DecoderBenchmark
         stopwatch.Stop();
         Console.WriteLine(FormattableString.Invariant($"[DEC-BENCH] Benchmark completed in {stopwatch.Elapsed.TotalSeconds:F1}s."));
 
-        // Compute group statistics
         var groupStats = new List<GroupStatistics>();
         var grouped = records.GroupBy(r => (r.RequestedBackend, r.TargetWidth));
 

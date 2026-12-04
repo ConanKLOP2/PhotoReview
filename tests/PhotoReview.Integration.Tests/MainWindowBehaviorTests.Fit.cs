@@ -46,7 +46,6 @@ public partial class MainWindowBehaviorTests
                     await StaTestHost.WaitForAsync(() => presented.Count > 0, TimeSpan.FromSeconds(10)),
                     "Image never presented");
 
-                // Zoom to 200%
                 window.ViewModel.Viewer.SetZoom(2.0);
                 window.MainImage.UpdateLayout();
                 await StaTestHost.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
@@ -62,7 +61,6 @@ public partial class MainWindowBehaviorTests
 
                 RaiseMainImagePress(window, MouseButton.Left, 2);
 
-                // Wait for Fit to converge
                 var fitConverged = await StaTestHost.WaitForAsync(
                     () => window.ViewModel.Viewer.IsFit &&
                           Math.Abs(window.ImageScroll.HorizontalOffset) < 0.5 &&
@@ -159,7 +157,6 @@ public partial class MainWindowBehaviorTests
 
                 Assert.True(await StaTestHost.WaitForAsync(() => presented.Count > 0, TimeSpan.FromSeconds(10)));
 
-                // Zoom
                 window.ViewModel.Viewer.SetZoom(2.0);
                 window.MainImage.UpdateLayout();
                 await StaTestHost.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
@@ -242,7 +239,6 @@ public partial class MainWindowBehaviorTests
                 // Double-click while panned
                 RaiseMainImagePress(window, MouseButton.Left, 2);
 
-                // Wait for Fit
                 var fitConverged = await StaTestHost.WaitForAsync(
                     () => window.ViewModel.Viewer.IsFit &&
                           Math.Abs(window.ImageScroll.HorizontalOffset) < 0.5,
@@ -299,7 +295,6 @@ public partial class MainWindowBehaviorTests
                     await StaTestHost.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
                 }
 
-                // Should not fit
                 Assert.False(window.ViewModel.Viewer.IsFit, "Right-click should not trigger Fit");
                 Assert.Equal(2.0, window.ViewModel.Viewer.Zoom);
 

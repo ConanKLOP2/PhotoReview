@@ -188,7 +188,6 @@ public static class SyntheticRawBuilder
         // Pad to jpegOffset
         while (ms.Position < jpegOffset) ms.WriteByte(0);
 
-        // Write JPEG payload
         ms.Write(jpegBytes);
 
         return ms.ToArray();

@@ -4,7 +4,7 @@ namespace PhotoReview.Shell.Win32.Dialogs.Native;
 
 // WP-35 GĐ2: các điều khiển bổ sung của khung NativeDialog (combobox, listbox đa chọn owner-draw có huy hiệu, listview report,
 // progress, trackbar, checkbox/radio). Mỗi lớp tĩnh chỉ bọc thông điệp của MỘT lớp cửa sổ chuẩn: dialog manager vẫn lo Tab/phím tắt/
-// IME/UIA; màu tối do <see cref="DarkDialogChrome"/> (chủ đề uxtheme) và các hàm ApplyColors ở đây.
+// IME/UIA; màu tối do <see cref="DarkDialogChrome"/> (chủ đề uxtheme) và phần owner-draw ở đây.
 
 /// <summary>Cấp một lần mỗi tiến trình các lớp common-control (listview, progress, trackbar, tooltip) trước khi tạo template.</summary>
 internal static unsafe class CommonControlsInit

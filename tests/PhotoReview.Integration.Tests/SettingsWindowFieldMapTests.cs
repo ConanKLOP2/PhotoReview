@@ -8,7 +8,7 @@ namespace PhotoReview.Integration.Tests;
 
 /// <summary>
 /// Guard for the "hand-mapped field list" shape in <c>SettingsWindow.xaml.cs</c>: <c>LoadFields</c> (settings ->
-/// UI), <c>Save_Click</c> (UI -> settings) and <c>BuildProbeSettings</c> each hand-list the same ~70
+/// UI) and <c>Save_Click</c> (UI -> settings) each hand-list the same ~70
 /// <see cref="AppSettings"/> properties, and nothing enforces they stay in sync -- exactly the shape that
 /// previously caused a real persistence bug (see <see cref="AppSettings.Clone"/>'s own comment). Existing tests
 /// (<c>SettingsWindowRedesignTests</c>, <c>SettingsWindowRoundTripTests</c>) prove Save_Click doesn't drop a

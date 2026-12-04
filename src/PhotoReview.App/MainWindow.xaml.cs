@@ -37,9 +37,6 @@ public partial class MainWindow : Window
     private readonly PointerInputController _pointer; // feat/mouse-zoom (AR13a)
     private readonly FitViewController _fit; // T89 convergence loop (AR13b)
 
-    // AR02d: read-only properties replacing the public mutable fields that used to be kept in
-    // sync by WireViewModelEvents/SyncFiles (ST06/Q-ST3 exception, superseded by this change).
-
     public IReadOnlyList<string> Files => _viewModel.Catalog.Paths;
     public int CurrentIndex => _viewModel.CurrentIndex;
     public string? CompareSelectedPath => _viewModel.Compare.SelectedPath;

@@ -72,7 +72,6 @@ public static class PreviewSelector
         if (previews == null || previews.Count == 0)
             return null;
 
-        // Filter to JPEG previews (Kind == Jpeg)
         var jpegPreviews = previews.Where(p => p.Kind == EmbeddedPreviewKind.Jpeg).ToList();
         if (jpegPreviews.Count == 0)
         {

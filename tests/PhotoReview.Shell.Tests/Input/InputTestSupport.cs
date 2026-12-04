@@ -337,7 +337,7 @@ internal sealed class InputRig : IDisposable
     /// <summary>Chạy hàng đợi tới khi rỗng (layout ở Render, continuation của thao tác async).</summary>
     public void Drain() => Dispatcher.Drain();
 
-    /// <summary>Đưa ảnh về Fit (như ApplyFit): tới khi hội tụ.</summary>
+    /// <summary>Đưa ảnh về Fit (như ApplyFitAsync): tới khi hội tụ.</summary>
     public void Fit()
     {
         var task = Input.ApplyFitAsync();

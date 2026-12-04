@@ -383,7 +383,6 @@ public sealed partial class MainViewModelNavigationTests : IDisposable
 
         var initialInteraction = _clock.CurrentInteraction;
 
-        // Next
         await vm.NextAsync();
         Assert.Equal(1, vm.CurrentIndex);
         Assert.True(_clock.CurrentInteraction > initialInteraction);
@@ -394,13 +393,11 @@ public sealed partial class MainViewModelNavigationTests : IDisposable
         Assert.False(vm.CanNavigateNext);
         Assert.True(vm.CanNavigatePrevious);
 
-        // Previous
         await vm.PreviousAsync();
         Assert.Equal(1, vm.CurrentIndex);
         Assert.True(vm.CanNavigateNext);
         Assert.True(vm.CanNavigatePrevious);
 
-        // First
         await vm.FirstAsync();
         Assert.Equal(0, vm.CurrentIndex);
         Assert.False(vm.CanNavigatePrevious);

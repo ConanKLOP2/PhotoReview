@@ -58,7 +58,7 @@ public sealed class BenchmarkWorkloadRunnerTests : IDisposable
             BenchmarkWorkloadRunner.CreateSeededRandom(profile.Id), _bin, CancellationToken.None);
         var (correct, metrics) = await measure();
 
-        // RunFileActionAsync's own correctness check already fails if the wrong op ran
+        // PrepareFileActionAsync's own correctness check already fails if the wrong op ran
         // (e.g. delete's op left the source in place, or copy's op removed it), so a true
         // result here is the regression signal for the action-id -> operation mapping.
         Assert.True(correct);

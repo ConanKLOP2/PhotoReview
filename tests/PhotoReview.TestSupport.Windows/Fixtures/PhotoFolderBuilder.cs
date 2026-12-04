@@ -148,7 +148,6 @@ public sealed class PhotoFolderBuilder : IDisposable
 
         bitmap.WritePixels(new System.Windows.Int32Rect(0, 0, width, height), pixels, width * 4, 0);
 
-        // Encode to JPEG
         var encoder = new JpegBitmapEncoder { QualityLevel = 85 };
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
 
