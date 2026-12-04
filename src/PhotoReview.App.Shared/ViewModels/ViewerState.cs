@@ -1,3 +1,4 @@
+using PhotoReview.App.Viewport;
 using PhotoReview.Core.Model;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -227,6 +228,7 @@ public sealed partial class ViewerState : ObservableObject
     {
         _fitAxis = FitAxis.None;
         _fitAxisViewport = 0;
+        _fitWidthBox = null;
     }
 
     /// <summary>
@@ -252,9 +254,13 @@ public sealed partial class ViewerState : ObservableObject
         SourceSizeSwapping?.Invoke(this, EventArgs.Empty);
         var axis = _fitAxis; // SetSourceSize forgets it (a size change); a swap of the SAME image keeps it
         var axisViewport = _fitAxisViewport;
+        var box = _fitWidthBox;
         SetSourceSize(width, height);
+        if (axis == FitAxis.Width && box is { } client && FitWidthRule.Plan(client, width, height) is { } plan)
+            axisViewport = plan.Width; // the new size may cross a scrollbar threshold: decide again, not "same width"
         _fitAxis = axis;
         _fitAxisViewport = axisViewport;
+        _fitWidthBox = box;
         var fitZoom = axis switch
         {
             FitAxis.Width => axisViewport * NormalizeDpi(DpiScale) / width,
@@ -276,13 +282,15 @@ public sealed partial class ViewerState : ObservableObject
     // dimension (DIP) it filled, so SwapSourceSize can keep that dimension filled.
     private FitAxis _fitAxis;
     private double _fitAxisViewport;
+    // Set with a Fit width that was decided from the full client area (FitWidthRule), so a size swap can decide again.
+    private FitWidthBox? _fitWidthBox;
 
     /// <summary>
     /// Đặt mức zoom cụ thể và chuyển chế độ hiển thị sang None (tỉ lệ tự do không kẹp theo viewport).
     /// </summary>
     public void SetZoom(double value) => SetZoomCore(value, FitAxis.None, 0);
 
-    private void SetZoomCore(double value, FitAxis axis, double axisViewport)
+    private void SetZoomCore(double value, FitAxis axis, double axisViewport, FitWidthBox? fitWidthBox = null)
     {
         // NaN survives Math.Clamp and would poison Zoom, ImageWidth/Height and every later step.
         if (double.IsNaN(value)) return;
@@ -291,6 +299,7 @@ public sealed partial class ViewerState : ObservableObject
         MaxImageHeight = double.PositiveInfinity;
         _fitAxis = axis; // before Zoom/ZoomModeChanged: a held original may swap in synchronously from the event
         _fitAxisViewport = axisViewport;
+        _fitWidthBox = fitWidthBox;
         Zoom = Math.Clamp(value, MinZoom, MaxZoom);
         ZoomModeChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -318,6 +327,22 @@ public sealed partial class ViewerState : ObservableObject
     public void ZoomToFitWidth()
     {
         if (FitWidthZoom > 0) SetZoomCore(FitWidthZoom, FitAxis.Width, MaxImageWidth);
+    }
+
+    /// <summary>The Fit width decision for the current image in <paramref name="box"/>; null while either size is unknown.</summary>
+    internal FitWidthPlan? PlanFitWidth(in FitWidthBox box) => FitWidthRule.Plan(box, SourcePixelWidth, SourcePixelHeight);
+
+    /// <summary>True while the current zoom is the one a Fit width applied (not changed since, same image).</summary>
+    internal bool IsFitWidthApplied => _fitAxis == FitAxis.Width;
+
+    /// <summary>The zoom at which the current image is <paramref name="width"/> DIP wide, clamped like every zoom.</summary>
+    internal double ZoomForWidth(double width) => Math.Clamp(width * NormalizeDpi(DpiScale) / SourcePixelWidth, MinZoom, MaxZoom);
+
+    /// <summary>Fit width at <paramref name="width"/> DIP, decided for the full client area <paramref name="box"/>.</summary>
+    internal void ZoomToFitWidth(double width, in FitWidthBox box)
+    {
+        var zoom = SourcePixelWidth > 0 ? width * NormalizeDpi(DpiScale) / SourcePixelWidth : 0;
+        if (double.IsFinite(zoom) && zoom > 0) SetZoomCore(zoom, FitAxis.Width, width, box);
     }
 
     /// <summary>Zooms so the image height exactly fills <see cref="MaxImageHeight"/> (<see cref="FitHeightZoom"/>); no-op when unknown.</summary>
@@ -388,7 +413,11 @@ public sealed partial class ViewerState : ObservableObject
         // RV-A11: a Fit-width/height zoom (Stretch is None) must keep the dimension it fills current, so a later
         // SwapSourceSize refits against the present viewport and not the one of the moment the zoom was applied.
         if (_fitAxis != FitAxis.None && viewportWidth > 1 && viewportHeight > 1 && double.IsFinite(viewportWidth) && double.IsFinite(viewportHeight))
+        {
             _fitAxisViewport = _fitAxis == FitAxis.Width ? viewportWidth : viewportHeight;
+            // A non-forced update reports the client area (window resize / DPI change): later decisions use it.
+            if (!force && _fitWidthBox is { } box) _fitWidthBox = box with { ClientWidth = viewportWidth, ClientHeight = viewportHeight };
+        }
 
         if (!force && Stretch != ViewerStretchMode.Uniform) return;
 

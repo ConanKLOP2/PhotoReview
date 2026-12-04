@@ -32,7 +32,8 @@ internal static class InputScriptRunner
             (script.Setup.ImagePixelWidth, script.Setup.ImagePixelHeight));
         FitViewController? fit = null;
         var pointer = new PointerInputController(surface, viewer, () => settings, version,
-            new PointerCommands(() => true, () => Task.CompletedTask, () => Task.CompletedTask, viewer.ZoomToActualSize, () => fit!.ApplyFitAsync()));
+            new PointerCommands(() => true, () => Task.CompletedTask, () => Task.CompletedTask, viewer.ZoomToActualSize, () => fit!.ApplyFitAsync()),
+            () => surface.FitWidthBox);
         fit = new FitViewController(surface, viewer, version, pointer.CancelPan);
         viewer.ZoomModeChanged += (_, _) => pointer.StopKinetic(); // as the window wires the view model events
 

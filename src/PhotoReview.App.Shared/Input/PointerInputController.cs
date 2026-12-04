@@ -1,4 +1,5 @@
 using PhotoReview.App.ViewModels;
+using PhotoReview.App.Viewport;
 using PhotoReview.Core.Model;
 
 namespace PhotoReview.App.Input;
@@ -26,6 +27,7 @@ internal sealed class PointerInputController
     private readonly Func<AppSettings> _settings;
     private readonly ViewportOperationVersion _viewportVersion;
     private readonly PointerCommands _commands;
+    private readonly Func<FitWidthBox>? _fitWidthBox;
 
     private bool _isPanning;
     private bool _panMoved;
@@ -51,8 +53,10 @@ internal sealed class PointerInputController
         ViewerState viewer,
         Func<AppSettings> settings,
         ViewportOperationVersion viewportVersion,
-        PointerCommands commands)
+        PointerCommands commands,
+        Func<FitWidthBox>? fitWidthBox = null)
     {
+        _fitWidthBox = fitWidthBox;
         _surface = surface ?? throw new ArgumentNullException(nameof(surface));
         _viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -294,7 +298,7 @@ internal sealed class PointerInputController
         StopKinetic();
         var anchor = MainWindowHelpers.CalculateFitWidthAnchorPoint(fitWidthAnchor);
         if (!await ZoomToImagePointAsync(anchor, ViewportCentre, ApplyFitWidth)) return;
-        await CorrectForSideScrollbarAsync(anchor, ApplyFitWidth, widthOnly: true);
+        await CorrectForSideScrollbarAsync(anchor, ApplyPlannedFitWidth, widthOnly: true);
     }
 
     /// <summary>FitHeight shortcut (PR-B): fills the viewport height, always centred (image point (0.5, 0.5)).</summary>
@@ -319,23 +323,55 @@ internal sealed class PointerInputController
     {
         if (!_commands.HasImages()) return;
         var settings = _settings();
-        var applied = _viewer.ApplyInitialViewMode(mode, _surface.ViewportWidth, _surface.ViewportHeight, clickZoomPercent, settings.KeepZoomAcrossImages);
-        if (!applied || mode is not (InitialViewMode.FitWidth or InitialViewMode.FitHeight)) return;
+        if (mode == InitialViewMode.FitWidth && _fitWidthBox is not null && !settings.KeepZoomAcrossImages)
+            ApplyFitWidth(); // decided from the client area, not from the layout of the previous image
+        else if (!_viewer.ApplyInitialViewMode(mode, _surface.ViewportWidth, _surface.ViewportHeight, clickZoomPercent, settings.KeepZoomAcrossImages))
+            return;
+        if (mode is not (InitialViewMode.FitWidth or InitialViewMode.FitHeight)) return;
 
         var isFitWidth = mode == InitialViewMode.FitWidth;
         var anchor = isFitWidth
             ? MainWindowHelpers.CalculateFitWidthAnchorPoint(settings.FitWidthAnchor)
             : new MainWindowHelpers.ZoomImagePoint(0.5, 0.5);
-        // The zoom was already applied by ViewerState above; this pass only places the scroll offsets.
+        // The zoom was already applied above; this pass only places the scroll offsets.
         if (!await ZoomToImagePointAsync(anchor, ViewportCentre, static () => { })) return;
-        await CorrectForSideScrollbarAsync(anchor, isFitWidth ? ApplyFitWidth : ApplyFitHeight, widthOnly: isFitWidth);
+        await CorrectForSideScrollbarAsync(anchor, isFitWidth ? ApplyPlannedFitWidth : ApplyFitHeight, widthOnly: isFitWidth);
     }
 
+    /// <summary>
+    /// First pass of Fit width. When the plan (<see cref="FitWidthRule"/>) needs no vertical bar its width is applied at
+    /// once. When it needs the bar, this pass still fills the viewport of the current layout, so the scroll anchoring of
+    /// the two passes stays as it was; <see cref="CorrectForSideScrollbarAsync"/> then settles on the planned width.
+    /// </summary>
     private void ApplyFitWidth()
     {
         _viewer.UpdateViewport(_surface.ViewportWidth, _surface.ViewportHeight, force: true);
-        _viewer.ZoomToFitWidth();
+        if (PlanFitWidth() is not var (box, plan)) _viewer.ZoomToFitWidth();
+        else _viewer.ZoomToFitWidth(plan.VerticalBar && _surface.ViewportWidth > 1 ? _surface.ViewportWidth : plan.Width, box);
     }
+
+    private void ApplyPlannedFitWidth()
+    {
+        if (PlanFitWidth() is not var (box, plan))
+        {
+            ApplyFitWidth();
+            return;
+        }
+        _viewer.UpdateViewport(_surface.ViewportWidth, _surface.ViewportHeight, force: true);
+        _viewer.ZoomToFitWidth(plan.Width, box);
+    }
+
+    private (FitWidthBox Box, FitWidthPlan Plan)? PlanFitWidth()
+    {
+        if (_fitWidthBox is null) return null;
+        var box = _fitWidthBox();
+        return _viewer.PlanFitWidth(box) is { } plan ? (box, plan) : null;
+    }
+
+    // Underflow as well as overflow: the first pass left a Fit width that is not the planned one. A viewer that has left
+    // that Fit width meanwhile (another image) is not touched.
+    private bool MissesPlannedFitWidth() =>
+        _viewer.IsFitWidthApplied && PlanFitWidth() is var (_, plan) && Math.Abs(_viewer.Zoom - _viewer.ZoomForWidth(plan.Width)) > 1e-9;
 
     private void ApplyFitHeight()
     {
@@ -349,7 +385,8 @@ internal sealed class PointerInputController
     /// (by design -- that is how you reach the rest of the image); but that scrollbar eats into the viewport size
     /// the fit was computed against, so the fitted dimension no longer exactly fills it either, leaving a thin,
     /// unwanted scrollbar there too. Re-applying once against the now-current (narrower) viewport settles it.
-    /// Callers run this only when the first pass was not superseded: a newer viewport operation (zoom, navigation)
+    /// Fit width also re-applies when it ended NARROWER than planned (<see cref="MissesPlannedFitWidth"/>), which no
+    /// overflow shows. Callers run this only when the first pass was not superseded: a newer viewport operation (zoom, navigation)
     /// must not be overridden by a fresh-versioned re-application of the obsolete Fit (R04).
     /// </summary>
     private async Task CorrectForSideScrollbarAsync(MainWindowHelpers.ZoomImagePoint anchor, Action reapply, bool widthOnly)
@@ -357,7 +394,7 @@ internal sealed class PointerInputController
         var overflowed = widthOnly
             ? _surface.ExtentWidth > _surface.ViewportWidth + 0.5
             : _surface.ExtentHeight > _surface.ViewportHeight + 0.5;
-        if (overflowed) await ZoomToImagePointAsync(anchor, ViewportCentre, reapply);
+        if (overflowed || (widthOnly && MissesPlannedFitWidth())) await ZoomToImagePointAsync(anchor, ViewportCentre, reapply);
     }
 
     /// <summary>The image point under <paramref name="mouse"/> as a fraction of the displayed image.</summary>

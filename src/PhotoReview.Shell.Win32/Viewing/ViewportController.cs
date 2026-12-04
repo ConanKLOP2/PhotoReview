@@ -144,6 +144,19 @@ internal sealed class ViewportController : IDisposable
         InvalidateLayout();
     }
 
+    /// <summary>
+    /// Full client area plus the space a scrollbar takes from it: what Fit width is decided from (FitWidthRule). Not part of
+    /// the frozen C-07 interfaces.
+    /// </summary>
+    public FitWidthBox FitWidthBox
+    {
+        get
+        {
+            var (width, height) = ViewportSize;
+            return new FitWidthBox(width, height, _options.ScrollBars == ScrollBarPolicy.Auto ? _options.ScrollBarThickness : 0);
+        }
+    }
+
     // ---- thành viên của IFitSurface (C-07) ----
 
     /// <summary>Kích thước vùng ảnh (ImageScroll trong viền = toàn client): khoảng Fit lấp đầy.</summary>

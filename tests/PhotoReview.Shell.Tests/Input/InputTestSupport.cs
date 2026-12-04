@@ -334,6 +334,15 @@ internal sealed class InputRig : IDisposable
         Viewer.UpdateViewport(width, height);
     }
 
+    /// <summary>A navigation as the shell sees it: new bitmap and source size, then a layout pass.</summary>
+    public void LoadImage(int width, int height)
+    {
+        _bitmap = (width, height);
+        Viewer.SetSourceSize(width, height, newImage: true);
+        Viewport.InvalidateLayout();
+        Drain();
+    }
+
     /// <summary>Chạy hàng đợi tới khi rỗng (layout ở Render, continuation của thao tác async).</summary>
     public void Drain() => Dispatcher.Drain();
 

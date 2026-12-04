@@ -16,11 +16,15 @@ public sealed class ViewportInputGoldenTests
         var scripts = InputGoldenFixture.ReadCases<GoldenInputScript>(File.ReadAllText(InputGoldenFixture.Find(InputGoldenFixture.InputScriptsFile)!));
         Assert.True(scripts.Count >= 60, $"G-INPUT cần >= 60 kịch bản (NO-WPF-EXEC-PLAN 7.3), file có {scripts.Count}");
         var failures = new List<string>();
+        var exceptionsUsed = 0;
         foreach (var script in scripts)
         {
             var actual = InputScriptRunner.Run(script).ToDictionary(c => c.AfterStep);
-            foreach (var expected in script.Expected)
+            foreach (var recorded in script.Expected)
             {
+                // FITWIDTH-SCROLLBAR-PREDICT: one frozen checkpoint records the fixed bug.
+                var expected = FitWidthGoldenDeviation.Apply(script.Name, recorded);
+                if (FitWidthGoldenDeviation.Covers(script.Name, recorded)) exceptionsUsed++;
                 var diffs = actual.TryGetValue(expected.AfterStep, out var got)
                     ? InputScriptRunner.Diff(expected, got).ToList()
                     : ["thiếu checkpoint"];
@@ -28,6 +32,7 @@ public sealed class ViewportInputGoldenTests
             }
         }
         Assert.True(failures.Count == 0, $"{failures.Count} checkpoint lệch:\n" + string.Join('\n', failures.Take(30)));
+        Assert.Equal(1, exceptionsUsed); // the exception must keep applying, or be deleted
     }
 
     [Fact]
