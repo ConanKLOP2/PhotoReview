@@ -89,7 +89,12 @@ jobs:
           if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && git rev-parse -q --verify 'HEAD^1' >/dev/null; then
             # On pull_request HEAD is the merge commit: HEAD^1 is the base tip, so this is exactly the PR's changes.
             files=$(git diff --name-only 'HEAD^1' HEAD)
-            if [ -n "${files}" ] && ! printf '%s\n' "${files}" | grep -qvE '^(docs/|README\.md$|CLAUDE\.md$|task_on_progress\.md$)'; then
+            # Exit status 1 = no line outside the list. Not `printf | grep -q`: grep exits at the first match, printf then
+            # dies of a broken pipe on a long file list and pipefail made that look like "docs only". Any other status
+            # (match found, grep error) keeps code=true.
+            status=0
+            grep -qvE '^(docs/|README\.md$|CLAUDE\.md$|task_on_progress\.md$)' <<<"${files}" || status=$?
+            if [ -n "${files}" ] && [ "${status}" -eq 1 ]; then
               code=false
             fi
             printf 'Changed files:\n%s\n' "${files}"
