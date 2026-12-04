@@ -78,11 +78,6 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
             : string.Join("|", Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
                 .Select(f => f + ":" + new FileInfo(f).Length + ":" + File.GetLastWriteTimeUtc(f).Ticks));
 
-    private static Window VisibleWindow() => Application.Current.Windows.OfType<Window>().Single(w => w.IsVisible);
-
-    private static void Invoke(Window window, string method)
-        => window.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [window, new RoutedEventArgs()]);
-
     [Fact]
     public async Task Registration_ResolvesTheRealPort_LazilyAndSharedByDialogsAndZoom()
     {

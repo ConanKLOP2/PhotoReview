@@ -132,8 +132,6 @@ internal sealed class FaultRig
 
     public string ContentOf(string pathOrName) => _contentByName[Path.GetFileName(pathOrName)];
 
-    public bool KnownName(string path) => _contentByName.ContainsKey(Path.GetFileName(path));
-
     /// <summary>The folders every snapshot lists (non-recursive each): the seed folders, the usual destination and one nested destination (<c>sel\sub</c>).</summary>
     public static IEnumerable<string> Folders => [Photos, Sel, Other, @"C:\photos\sel\sub"];
 

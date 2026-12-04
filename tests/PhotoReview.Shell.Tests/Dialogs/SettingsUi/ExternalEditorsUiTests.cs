@@ -150,7 +150,7 @@ public sealed unsafe class ExternalEditorsUiTests(ITestOutputHelper output)
             ListBoxControl.SelectSingle(Item(d, ExternalEditorsDialog.ListId), 0); // Lightroom
             Command(d, ExternalEditorsDialog.ListId, ControlConstants.LbnSelChange);
             Command(d, ExternalEditorsDialog.RemoveId);
-            Command(d, IdOkOf(d));
+            Command(d, NativeDialog.IdOk);
         }));
 
         Assert.Equal(NativeDialog.IdOk, result);
@@ -170,10 +170,10 @@ public sealed unsafe class ExternalEditorsUiTests(ITestOutputHelper output)
         {
             Command(d, ExternalEditorsDialog.RemoveId); // Lightroom (selected = the default) goes
             SetText(d, ExternalEditorsDialog.PathId, "   "); // the now selected editor loses its program
-            Command(d, IdOkOf(d));
+            Command(d, NativeDialog.IdOk);
             Assert.Single(warnings.Shown); // refused: the dialog is still open
             SetText(d, ExternalEditorsDialog.PathId, @"C:\Topaz\topaz.exe");
-            Command(d, IdOkOf(d));
+            Command(d, NativeDialog.IdOk);
         }));
 
         Assert.Equal(NativeDialog.IdOk, result);
@@ -190,8 +190,6 @@ public sealed unsafe class ExternalEditorsUiTests(ITestOutputHelper output)
 
         Assert.Equal(NativeDialog.IdCancel, result);
     }
-
-    private static int IdOkOf(NativeDialog dialog) => NativeDialog.IdOk;
 
     // ---- name prompt and default choice -----------------------------------------------------------------------------------------
 

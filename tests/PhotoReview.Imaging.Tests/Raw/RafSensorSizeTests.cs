@@ -12,9 +12,6 @@ namespace PhotoReview.Imaging.Tests.Raw;
 [Trait("Category", "HotPath")]
 public sealed class RafSensorSizeTests
 {
-    private static readonly string CorpusDir = Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "../../../../../tests/Fixtures/raw-corpus"));
-
     private static RawContainerInfo Read(byte[] data) =>
         new RafContainerReader().Read(new InMemoryRawHeaderSource(data), CancellationToken.None);
 

@@ -13,7 +13,6 @@ namespace PhotoReview.Core.Tests.FileActions;
 public sealed class ReconcileDestinationIdentityTests
 {
     private static readonly DateTime Stamp = new(2026, 9, 29, 0, 0, 0, DateTimeKind.Utc);
-    private static readonly DateTime OtherStamp = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     private const string Source = @"C:\photos\a.jpg";
     private const string Destination = @"C:\selected\a.jpg";
 

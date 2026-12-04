@@ -59,9 +59,8 @@ public sealed class BenchmarkPresenterTests
         }
     }
 
-    private sealed class FakeSession(BenchmarkProfile profile, Func<FakeSession, CancellationToken, Task<BenchmarkReport>> run) : IBenchmarkProfileSession
+    private sealed class FakeSession(Func<FakeSession, CancellationToken, Task<BenchmarkReport>> run) : IBenchmarkProfileSession
     {
-        public BenchmarkProfile Profile { get; } = profile;
         public IProgress<BenchmarkProgress>? Progress { get; private set; }
         public bool Disposed { get; private set; }
         public CancellationToken Token { get; private set; }
@@ -109,7 +108,7 @@ public sealed class BenchmarkPresenterTests
                 {
                     if (FactoryOverride is not null) return FactoryOverride(profile, files);
                     var behavior = Behaviors.TryGetValue(profile.Id, out var b) ? b : (_, _) => Ok(profile.Id, [10, 20, 30]);
-                    var session = new FakeSession(profile, behavior);
+                    var session = new FakeSession(behavior);
                     Sessions.Add(session);
                     return session;
                 },
@@ -598,7 +597,7 @@ public sealed class BenchmarkPresenterTests
         h.FactoryOverride = (p, _) =>
         {
             seen = p;
-            var s = new FakeSession(p, (_, _) => Ok(p.Id, [1]));
+            var s = new FakeSession((_, _) => Ok(p.Id, [1]));
             h.Sessions.Add(s);
             return s;
         };
@@ -717,7 +716,7 @@ public sealed class BenchmarkPresenterTests
         {
             var summary = Path.Combine(dir, "summary.json");
             var h2 = new Harness();
-            var presenter = new BenchmarkPresenter(h2.View, h2.Ui, (p, _) => new FakeSession(p, (_, _) => Ok(p.Id, [1])),
+            var presenter = new BenchmarkPresenter(h2.View, h2.Ui, (p, _) => new FakeSession((_, _) => Ok(p.Id, [1])),
                 (_, _, _) => ["a.jpg"], _ => Task.FromResult(summary));
             await Await(presenter.RunSelectedAsync([Harness.P("fast-sequential")], "C:\\bench", ""));
 

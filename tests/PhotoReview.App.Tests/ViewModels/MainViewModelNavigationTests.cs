@@ -196,10 +196,8 @@ public sealed partial class MainViewModelNavigationTests : IDisposable
         // CA1822: Recycle and IsAccessible implement IRecycleBin (an instance interface
         // contract), so they cannot be marked static regardless of body content.
 #pragma warning disable CA1822
-        public void Recycle(string path) { }
         public void SendToRecycleBin(string path) { }
         public bool TryRestore(string path, long length, DateTime lastWriteUtc) => false;
-        public bool IsAccessible => true;
 #pragma warning restore CA1822
     }
 

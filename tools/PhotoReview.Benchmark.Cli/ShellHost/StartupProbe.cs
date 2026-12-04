@@ -23,17 +23,6 @@ internal sealed record ProbeOptions(
     IReadOnlyList<ProbeApp> Apps, int Rounds, int WarmupRounds, int Seed, string OutDirectory,
     double RegressionPercent = 5.0, double RegressionMinMs = 1.0);
 
-/// <summary>Ngưỡng perf gate đợt 3 (NO-WPF-EXEC-PLAN-WP mục 7.4 + thẻ WP-20/NW-5).</summary>
-internal static class WaveThreeTargets
-{
-    public const double FirstFrameMs = 600;       // NW-5 (a) R2R; thẻ WP-20 ghi 450 (mục tiêu cuối đợt 3)
-    public const double FirstFrameStretchMs = 450;
-    public const double WindowVisibleMs = 150;
-    public const double KeyToFrameP95Ms = 3;
-    public const double SettingsSecondOpenMs = 150;
-    public const double RegressionPercent = 5;
-}
-
 internal sealed record AppAggregate(
     string App, int Runs, int FailedRuns, int ForcedKills,
     SampleSummary FirstFrame, SampleSummary WindowShown, SampleSummary WindowRevealed,

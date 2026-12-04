@@ -294,8 +294,8 @@ public sealed partial class ImagePresenterTests
     [Fact]
     public async Task RetargetPath_CompareVisible_ClearsCompareAndReturnsFalseButRekeysFileIdentity()
     {
-        var f1 = CreateFakeImageFile("photo.jpg", 1000);
-        var f2 = CreateFakeImageFile("photo (1).jpg", 2000);
+        var f1 = CreateFakeImageFile("photo.jpg");
+        var f2 = CreateFakeImageFile("photo (1).jpg");
         _catalog.Reset([f1, f2]);
         _settings.CompareSizeEnabled = true;
         _settings.CompareHashEnabled = false;

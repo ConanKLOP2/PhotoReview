@@ -58,9 +58,6 @@ public sealed class FolderLoadSkippedFilesTests : IDisposable
 
     private sealed class NoExplorerOrder : IExplorerOrderProvider
     {
-        public Task<ExplorerViewSnapshot> TryGetSnapshotAsync(string folder, TimeSpan timeout, CancellationToken cancellationToken) =>
-            TryGetSnapshotProgressiveAsync(folder, timeout, cancellationToken: cancellationToken);
-
         public Task<ExplorerViewSnapshot> TryGetSnapshotProgressiveAsync(
             string folder, TimeSpan timeout, IProgress<ExplorerQueryProgress>? progress = null,
             int progressiveBatchSize = 16, CancellationToken cancellationToken = default) =>

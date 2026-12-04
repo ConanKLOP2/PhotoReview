@@ -53,8 +53,6 @@ public sealed class PresentationStaleOrderTests
 
         public ManualDispatcher Dispatcher => _dispatcher;
 
-        public int File => _file;
-
         public int PendingDeadlines => _scheduled.Count - _firedDeadlines;
 
         public PixelBuffer NewBuffer(int file, int quality)

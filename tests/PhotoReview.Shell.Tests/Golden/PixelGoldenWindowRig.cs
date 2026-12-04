@@ -62,8 +62,6 @@ internal sealed class PixelGoldenWindowRig : IDisposable
 
     internal ViewerState Viewer => _rig.Viewer;
 
-    internal ViewportController Viewport => _rig.Viewport;
-
     /// <summary>Surface size in device pixels (what <c>Present</c> compares with the client size).</summary>
     internal (int Width, int Height) SurfacePixels => (_surface.PixelWidth, _surface.PixelHeight);
 

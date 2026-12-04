@@ -49,9 +49,6 @@ internal sealed class FakeExplorerOrderProvider : IExplorerOrderProvider
     /// <summary>Lets the pending (and any later) snapshot call finish.</summary>
     public void Release() => _gate.TrySetResult();
 
-    public Task<ExplorerViewSnapshot> TryGetSnapshotAsync(string folder, TimeSpan timeout, CancellationToken cancellationToken)
-        => TryGetSnapshotProgressiveAsync(folder, timeout, cancellationToken: cancellationToken);
-
     public async Task<ExplorerViewSnapshot> TryGetSnapshotProgressiveAsync(string folder, TimeSpan timeout,
         IProgress<ExplorerQueryProgress>? progress = null, int batchSize = 16, CancellationToken cancellationToken = default)
     {

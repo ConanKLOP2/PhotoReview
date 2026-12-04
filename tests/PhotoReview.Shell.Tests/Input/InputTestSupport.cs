@@ -126,8 +126,6 @@ internal sealed class FakeShellWindow : IShellWindow
     /// <summary>Gốc toạ độ client trong toạ độ màn hình (pixel) cho <see cref="ScreenToClientDip"/>.</summary>
     public PointD ClientOriginPixel { get; set; }
 
-    public IReadOnlyList<IWindowMessageHandler> Handlers => _handlers;
-
     public event EventHandler? ClientSizeChanged;
 
     public event EventHandler? DpiChanged
@@ -389,9 +387,6 @@ internal sealed class InputRig : IDisposable
         return Send(system ? PhotoReview.Shell.Interop.WindowMessages.WmSysKeyDown : PhotoReview.Shell.Interop.WindowMessages.WmKeyDown,
             virtualKey, (nint)lParam);
     }
-
-    public (bool Handled, nint Result) KeyDown(KeyId key, bool repeat = false, bool system = false) =>
-        KeyDown(KeyIdMapping.ToVirtualKey(key), repeat, system);
 
     public void Dispose()
     {

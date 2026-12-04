@@ -207,7 +207,7 @@ public sealed class PerfTraceTests : IDisposable
     private static PreviewImageService CreatePreviewService(string diskCache)
         => new(new ReviewMetrics(), () => false, () => 512, WpfBitmapSourceCodec.Instance, capacityBytes: 64L * 1024 * 1024, diskCacheDirectory: diskCache);
 
-    private static async Task RetireAsync(PreviewImageService service, string diskCache)
+    private static async Task RetireAsync(PreviewImageService service)
     {
         await service.ShutdownPersistWorkersAsync();
         await service.WaitForPruneAsync(TimeSpan.FromSeconds(5));
@@ -248,7 +248,7 @@ public sealed class PerfTraceTests : IDisposable
         }
         finally
         {
-            await RetireAsync(service, diskCache);
+            await RetireAsync(service);
         }
     }
 
@@ -271,7 +271,7 @@ public sealed class PerfTraceTests : IDisposable
             await service.GetPreviewAsync(image);
             // Drain the persist queue first: ClearCache bumps the epoch, and a persist request that
             // is still queued at that point is (correctly) dropped instead of written.
-            await RetireAsync(service, diskCache);
+            await RetireAsync(service);
             service.ClearCache();
             Assert.NotEmpty(Directory.GetFiles(diskCache, "*.pv4"));
 
@@ -288,7 +288,7 @@ public sealed class PerfTraceTests : IDisposable
         }
         finally
         {
-            await RetireAsync(service, diskCache);
+            await RetireAsync(service);
         }
     }
 
@@ -323,7 +323,7 @@ public sealed class PerfTraceTests : IDisposable
         }
         finally
         {
-            await RetireAsync(service, diskCache);
+            await RetireAsync(service);
         }
     }
 

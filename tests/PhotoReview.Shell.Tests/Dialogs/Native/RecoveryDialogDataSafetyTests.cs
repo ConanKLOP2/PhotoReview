@@ -25,8 +25,6 @@ namespace PhotoReview.Shell.Tests.Dialogs.Native;
 [Trait("Category", "UI")]
 public sealed class RecoveryDialogDataSafetyTests
 {
-    private static readonly TimeSpan Bound = RecoveryRig.Bound;
-
     private static Func<JournalEntry, Task<RecoveryRetryResult>> RealRetry(RecoveryRig rig, List<(string Id, bool Confirmed)>? calls = null)
         => entry =>
         {

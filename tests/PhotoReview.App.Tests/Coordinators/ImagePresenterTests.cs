@@ -83,7 +83,7 @@ public sealed partial class ImagePresenterTests : IDisposable
         0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82
     ];
 
-    private string CreateFakeImageFile(string name, int? dummySize = null)
+    private string CreateFakeImageFile(string name)
     {
         var filePath = Path.Combine(_tempDir, name);
         File.WriteAllBytes(filePath, ValidPngBytes);
@@ -114,8 +114,8 @@ public sealed partial class ImagePresenterTests : IDisposable
     public async Task PresentAsync_WhenFileMissing_RemovesFromCatalogAndAdvances()
     {
         var f1 = Path.Combine(_tempDir, "missing1.jpg");
-        var f2 = CreateFakeImageFile("exists2.jpg", 2048);
-        var f3 = CreateFakeImageFile("exists3.jpg", 4096);
+        var f2 = CreateFakeImageFile("exists2.jpg");
+        var f3 = CreateFakeImageFile("exists3.jpg");
         _catalog.Reset([f1, f2, f3]);
 
         var presenter = CreatePresenter();
@@ -231,8 +231,8 @@ public sealed partial class ImagePresenterTests : IDisposable
     [Fact]
     public async Task PresentAsync_WhenComparePairExists_ActivatesCompareViewModel()
     {
-        var f1 = CreateFakeImageFile("photo.jpg", 1000);
-        var f2 = CreateFakeImageFile("photo (1).jpg", 2000);
+        var f1 = CreateFakeImageFile("photo.jpg");
+        var f2 = CreateFakeImageFile("photo (1).jpg");
         _catalog.Reset([f1, f2]);
 
         _settings.CompareSizeEnabled = true;
@@ -394,7 +394,7 @@ public sealed partial class ImagePresenterTests : IDisposable
     [Fact]
     public async Task PresentAsync_WhenSingleImage_DisplaysFormattedStatusWithDimensions()
     {
-        var f1 = CreateFakeImageFile("single.jpg", 1024);
+        var f1 = CreateFakeImageFile("single.jpg");
         _catalog.Reset([f1]);
 
         var presentedPath = string.Empty;
@@ -412,7 +412,7 @@ public sealed partial class ImagePresenterTests : IDisposable
     [Fact]
     public async Task PresentAsync_WhenSessionActive_UpdatesAndSavesSessionCurrentPath()
     {
-        var f1 = CreateFakeImageFile("item1.jpg", 1024);
+        var f1 = CreateFakeImageFile("item1.jpg");
         _catalog.Reset([f1]);
 
         var session = new SessionState { Folder = _tempDir, CurrentPath = "" };
@@ -429,8 +429,8 @@ public sealed partial class ImagePresenterTests : IDisposable
     [Fact(DisplayName = "With a SessionWriter the session is debounced, not saved per presented image, and Flush persists it")]
     public async Task PresentAsync_WithSessionWriter_DefersSessionWriteUntilFlush()
     {
-        var f1 = CreateFakeImageFile("item1.jpg", 1024);
-        var f2 = CreateFakeImageFile("item2.jpg", 1024);
+        var f1 = CreateFakeImageFile("item1.jpg");
+        var f2 = CreateFakeImageFile("item2.jpg");
         _catalog.Reset([f1, f2]);
         var session = new SessionState { Folder = _tempDir, CurrentPath = "" };
         // TC09: AUDIT - Replace with barrier (TaskCompletionSource) or IUiScheduler clock fake
@@ -448,8 +448,8 @@ public sealed partial class ImagePresenterTests : IDisposable
     [Fact]
     public async Task PresentAsync_PreloadController_PreloadAroundTriggered()
     {
-        var f1 = CreateFakeImageFile("img1.jpg", 1024);
-        var f2 = CreateFakeImageFile("img2.jpg", 1024);
+        var f1 = CreateFakeImageFile("img1.jpg");
+        var f2 = CreateFakeImageFile("img2.jpg");
         _catalog.Reset([f1, f2]);
 
         var presenter = CreatePresenter();

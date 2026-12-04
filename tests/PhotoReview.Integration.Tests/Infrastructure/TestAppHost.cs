@@ -190,7 +190,6 @@ internal sealed class RecordingDialogs
     private readonly object _gate = new();
     private readonly List<(string Title, string Message)> _confirmations = [];
     private readonly List<(string Title, string Message)> _errors = [];
-    private readonly List<(string Title, string Message)> _messages = [];
 
     /// <summary>The answer returned by <c>ShowConfirmation</c>.</summary>
     public Func<string, string, bool> ConfirmationAnswer { get; set; } = (_, _) => false;
@@ -201,8 +200,6 @@ internal sealed class RecordingDialogs
     public IReadOnlyList<(string Title, string Message)> Confirmations { get { lock (_gate) return [.. _confirmations]; } }
 
     public IReadOnlyList<(string Title, string Message)> Errors { get { lock (_gate) return [.. _errors]; } }
-
-    public IReadOnlyList<(string Title, string Message)> Messages { get { lock (_gate) return [.. _messages]; } }
 
     internal IDialogService Attach(IDialogService inner) => new Service(this, inner);
 
@@ -217,7 +214,6 @@ internal sealed class RecordingDialogs
 
         public void ShowMessage(string title, string message)
         {
-            lock (owner._gate) owner._messages.Add((title, message));
         }
 
         public void ShowError(string title, string message)

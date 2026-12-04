@@ -91,7 +91,7 @@ public sealed unsafe class SettingsComboFocusPaintTests(ITestOutputHelper output
                         foreach (var state in States)
                         {
                             measured++;
-                            MeasureState(dlg, item.Id, combo, state, $"{language}-{dpi}-p{page}-c{item.Id}-{state}", dump, failures);
+                            MeasureState(dlg, combo, state, $"{language}-{dpi}-p{page}-c{item.Id}-{state}", dump, failures);
                         }
                     }
                 }
@@ -109,7 +109,7 @@ public sealed unsafe class SettingsComboFocusPaintTests(ITestOutputHelper output
         });
     }
 
-    private static void MeasureState(SettingsDialog dlg, int id, nint combo, string state, string tag, string? dump, List<string> failures)
+    private static void MeasureState(SettingsDialog dlg, nint combo, string state, string tag, string? dump, List<string> failures)
     {
         // Neutral start: focus on the navigation list, cues hidden, enabled.
         User32.SendMessage(dlg.Hwnd, 0x0127, (nint)(1 | ((0x1 | 0x2) << 16)), 0); // UIS_SET hide focus + accel

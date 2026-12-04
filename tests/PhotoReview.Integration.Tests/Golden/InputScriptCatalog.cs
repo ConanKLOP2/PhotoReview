@@ -460,7 +460,4 @@ internal static class InputScriptCatalog
             return this;
         }
     }
-
-    internal static string Describe(GoldenInputScript script) =>
-        string.Create(CultureInfo.InvariantCulture, $"{script.Name} ({script.Steps.Count} steps)");
 }

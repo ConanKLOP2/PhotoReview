@@ -8,10 +8,7 @@ namespace PhotoReview.Shell.Integration.Tests.Menus;
 /// </summary>
 internal static partial class MenuCapture
 {
-    internal readonly record struct Shot(int Width, int Height, uint[] Pixels)
-    {
-        public uint At(int x, int y) => Pixels[(y * Width) + x];
-    }
+    internal readonly record struct Shot(int Width, int Height, uint[] Pixels);
 
     [LibraryImport("user32.dll", EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial nint FindWindow(string cls, string? title);

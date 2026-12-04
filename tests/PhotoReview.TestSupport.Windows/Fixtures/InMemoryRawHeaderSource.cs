@@ -19,11 +19,6 @@ public sealed class InMemoryRawHeaderSource : IRawHeaderSource
     private readonly HashSet<long> _touchedBlocks = [];
     private long _totalBytesRead;
 
-    public InMemoryRawHeaderSource(ReadOnlyMemory<byte> memory)
-    {
-        _memory = memory;
-    }
-
     public InMemoryRawHeaderSource(byte[] bytes)
     {
         ArgumentNullException.ThrowIfNull(bytes);

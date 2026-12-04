@@ -161,7 +161,7 @@ internal static class PixelGoldenCompareComparer
         var borderMax = 0;
         foreach (var border in new[] { shell.LeftBorder, shell.RightBorder })
         {
-            foreach (var strip in BorderStrips(border, golden, shell))
+            foreach (var strip in BorderStrips(border, shell))
             {
                 borderMax = Math.Max(borderMax, PixelMetrics.MaxAbsoluteError(golden, actual, strip));
             }
@@ -194,7 +194,7 @@ internal static class PixelGoldenCompareComparer
     }
 
     /// <summary>The 2 DIP border as four strips (device px), measured from the shell's own box.</summary>
-    private static IEnumerable<FrameRect> BorderStrips(FrameRect border, PixelFrame golden, CompareShellFrame shell)
+    private static IEnumerable<FrameRect> BorderStrips(FrameRect border, CompareShellFrame shell)
     {
         var t = Math.Max(1, shell.BorderPixels);
         yield return new FrameRect(border.X, border.Y, border.Width, t);

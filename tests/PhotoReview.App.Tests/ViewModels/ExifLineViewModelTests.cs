@@ -247,10 +247,8 @@ public sealed class ExifLineViewModelTests : IDisposable
     private sealed class NoRecycleBin : IRecycleBin
     {
 #pragma warning disable CA1822 // interface members
-        public void Recycle(string path) { }
         public void SendToRecycleBin(string path) { }
         public bool TryRestore(string path, long length, DateTime lastWriteUtc) => false;
-        public bool IsAccessible => true;
 #pragma warning restore CA1822
     }
 

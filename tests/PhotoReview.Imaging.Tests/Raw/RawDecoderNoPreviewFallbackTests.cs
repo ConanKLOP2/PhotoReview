@@ -14,9 +14,6 @@ public sealed class RawDecoderNoPreviewFallbackTests
 {
     private const string LeicaDng = "Leica - M8 - 8bit 8bit uncompressed (3_2).DNG";
 
-    private static readonly string CorpusDir = Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "../../../../../tests/Fixtures/raw-corpus"));
-
     /// <summary>TIFF whose JPEG tags point at a zero-length range: a well-formed RAW container with no usable preview.</summary>
     private static string WriteRawWithoutPreview(TempRoot temp, string name) =>
         temp.File(name, SyntheticRawBuilder.BuildTiff(littleEndian: true, jpegBytes: []));

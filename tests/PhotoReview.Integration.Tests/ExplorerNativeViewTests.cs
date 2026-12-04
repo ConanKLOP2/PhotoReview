@@ -264,7 +264,6 @@ public sealed class ExplorerNativeViewTests : IDisposable
         public string[] Paths { get; }
 
         // where it fails / what it reports
-        public int BrowserServiceHr { get; set; }
         public int ActiveViewHr { get; set; }
         public bool SupportsFolderView2 { get; set; } = true;
         public int ItemCountHr { get; set; }

@@ -97,12 +97,6 @@ internal sealed class ShellRun : IDisposable
         return run;
     }
 
-    public bool WaitForMark(string name, TimeSpan? timeout = null)
-    {
-        SpinWait.SpinUntil(() => MarkNames.Contains(name) || _exited.IsSet, timeout ?? DefaultWait);
-        return MarkNames.Contains(name);
-    }
-
     public bool WaitForMain(TimeSpan? timeout = null) => CaptureOnTimeout(_mainReady.Wait(timeout ?? DefaultWait));
 
     public bool WaitForExit(TimeSpan? timeout = null) => CaptureOnTimeout(_exited.Wait(timeout ?? DefaultWait));
@@ -150,23 +144,6 @@ internal sealed class ShellRun : IDisposable
         }
 
         return signaled;
-    }
-
-    /// <summary>Thời điểm (Stopwatch) của mốc đầu tiên tên <paramref name="name"/>, hoặc null.</summary>
-    public long? TimestampOf(string name)
-    {
-        lock (_gate)
-        {
-            foreach (var (markName, timestamp) in _marks)
-            {
-                if (markName == name)
-                {
-                    return timestamp;
-                }
-            }
-        }
-
-        return null;
     }
 
     /// <summary>Đóng cửa sổ như nút X (WM_CLOSE từ thread khác, an toàn).</summary>
