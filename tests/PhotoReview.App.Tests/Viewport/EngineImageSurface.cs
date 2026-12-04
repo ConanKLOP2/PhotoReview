@@ -45,6 +45,9 @@ internal sealed class EngineImageSurface : IImageSurface, IFitSurface
 
     public bool IsLoaded { get; set; } = true;
 
+    /// <summary>What <c>ViewportController.FitWidthBox</c> gives the pointer controller in the shell.</summary>
+    public FitWidthBox FitWidthBox => new(_clientWidth, _clientHeight, ScrollBarThickness);
+
     /// <summary>Cửa sổ đổi kích thước: ImageScroll_SizeChanged -> UpdateFitSize, rồi layout.</summary>
     public void Resize(double clientWidth, double clientHeight)
     {

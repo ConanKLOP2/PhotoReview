@@ -35,7 +35,8 @@ public sealed class EngineDrivenViewportTests
         _viewer.SetSourceSize(pixelWidth, pixelHeight, newImage: true);
         _surface = new EngineImageSurface(_viewer, clientWidth, clientHeight, (pixelWidth / 4.0, pixelHeight / 4.0));
         _pointer = new PointerInputController(_surface, _viewer, () => _settings, _version,
-            new PointerCommands(() => true, () => Task.CompletedTask, () => Task.CompletedTask, _viewer.ZoomToActualSize, () => _fit.ApplyFitAsync()));
+            new PointerCommands(() => true, () => Task.CompletedTask, () => Task.CompletedTask, _viewer.ZoomToActualSize, () => _fit.ApplyFitAsync()),
+            () => _surface.FitWidthBox);
         _fit = new FitViewController(_surface, _viewer, _version, _pointer.CancelPan);
         _viewer.ResetFit(clientWidth, clientHeight);
         _surface.Pump();

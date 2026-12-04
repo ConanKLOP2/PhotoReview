@@ -83,7 +83,8 @@ internal sealed class ShellInput : IDisposable
 
         Surface = new ViewportImageSurface(viewport, viewer);
         Pointer = new PointerInputController(Surface, viewer, settings, _version,
-            new PointerCommands(() => host.HasImages, host.NextAsync, host.PreviousAsync, host.ZoomActualSize, ApplyFitAsync));
+            new PointerCommands(() => host.HasImages, host.NextAsync, host.PreviousAsync, host.ZoomActualSize, ApplyFitAsync),
+            () => viewport.FitWidthBox);
         Fit = new FitViewController(Surface, viewer, _version, Pointer.CancelPan);
         _router = new ShortcutRouter(settings());
 

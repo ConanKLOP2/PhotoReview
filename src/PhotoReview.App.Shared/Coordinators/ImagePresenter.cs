@@ -64,7 +64,7 @@ public sealed class ImagePresenter
     private static readonly TimeSpan BusyRetryDelay = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
-    /// PR-B: lets <c>MainWindow</c> hook <c>WpfPresentationSink.ApplyInitialViewModeOverride</c> to
+    /// PR-B: lets the main window hook <c>Win32PresentationSink.ApplyInitialViewModeOverride</c> to
     /// <c>PointerInputController.ApplyInitialViewAsync</c> after the pointer controller (which owns the surface) is
     /// constructed -- the sink itself is built earlier, in <c>MainViewModelCompositionRoot</c>, before the window exists.
     /// </summary>

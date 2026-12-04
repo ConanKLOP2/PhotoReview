@@ -57,10 +57,10 @@ internal static class MainViewModelCompositionRoot
         var sink = sp.GetRequiredService<IPresentationSinkFactory>().Create(new MainViewModelSinkCallbacks(
             SetCurrentImage: (_, isFileChange) => vm?.NotifyCurrentImageChanged(isFileChange),
             SetStatusText: _ => vm?.NotifyPresentationChanged(),
-            // PR-B: default (no scroll placement) used until MainWindow wires WpfPresentationSink.ApplyInitialViewModeOverride
+            // PR-B: default (no scroll placement) used until the main window wires Win32PresentationSink.ApplyInitialViewModeOverride
             // to PointerInputController.ApplyInitialViewAsync (which does Fit width/Fit height placement -- the pointer
             // controller owns the surface, built after the ViewModel/sink here). Tests that build a MainViewModel
-            // without a MainWindow keep getting a correct zoom/mode change, just without the scroll placement.
+            // without a window keep getting a correct zoom/mode change, just without the scroll placement.
             ApplyInitialViewMode: () => ApplyInitialView(vm, viewport, settingsStore),
             OnPresented: observer.OnPresented));
 

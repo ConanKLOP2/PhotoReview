@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using PhotoReview.App;
 using PhotoReview.App.Input;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Abstractions;
@@ -59,6 +60,14 @@ internal sealed partial class ShellMainWindow : IShellInputHost
             settingsStore.Changed += _onSettingsChangedForInput;
         }
 
+        // PR-B: the initial view of every presented image goes through the pointer controller (it owns the surface). The first
+        // pass runs synchronously inside the presenter's call; the correction after the render pass is dropped when a newer
+        // viewport operation started meanwhile.
+        if (_viewModel.Presenter.Sink is Win32PresentationSink sink)
+        {
+            sink.ApplyInitialViewModeOverride = () => _input.ApplyInitialViewAsync().FireAndLog("Initial view failed");
+        }
+
         // feat/mouse-zoom: điều hướng dừng đà (đổi bản đầy đủ của cùng ảnh thì không).
         _onViewModelChangedForInput = (_, e) =>
         {
@@ -89,6 +98,11 @@ internal sealed partial class ShellMainWindow : IShellInputHost
         if (_onViewModelChangedForInput is { } vmHandler)
         {
             _viewModel.PropertyChanged -= vmHandler;
+        }
+
+        if (_viewModel.Presenter.Sink is Win32PresentationSink sink)
+        {
+            sink.ApplyInitialViewModeOverride = null;
         }
 
         // Window_Closed: dừng đà (hạ hook khung render) và kết thúc pan; kéo-thả thôi nhận khi cửa sổ còn HWND.
