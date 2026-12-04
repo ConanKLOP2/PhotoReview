@@ -1,4 +1,3 @@
-using System.IO;
 using System.Windows;
 using PhotoReview.App;
 using PhotoReview.Core.Abstractions;

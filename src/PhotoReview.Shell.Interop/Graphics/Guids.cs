@@ -42,11 +42,8 @@ internal static class GraphicsGuids
     public const string DWriteTextFormat = "9c906818-31d7-4fd3-a151-7c5e225db55a";
     public const string DWriteTextLayout = "53737037-6d14-410b-9bfe-0b182bb70961";
 
-    public static readonly Guid IidDxgiDevice = new(DxgiDevice);
     public static readonly Guid IidDxgiSurface = new(DxgiSurface);
     public static readonly Guid IidDxgiFactory2 = new(DxgiFactory2);
-    public static readonly Guid IidDxgiSwapChain2 = new(DxgiSwapChain2);
-    public static readonly Guid IidD3D11Device = new(D3D11Device);
     public static readonly Guid IidD2D1Factory1 = new(D2D1Factory1);
     public static readonly Guid IidDWriteFactory = new(DWriteFactory);
 }

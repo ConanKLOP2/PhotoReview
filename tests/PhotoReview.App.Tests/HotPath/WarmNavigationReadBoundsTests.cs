@@ -1,7 +1,4 @@
-using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
-using PhotoReview.App;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core;
@@ -10,12 +7,6 @@ using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
-using PhotoReview.Imaging;
-using PhotoReview.Imaging.Caching;
-using PhotoReview.TestSupport;
-using PhotoReview.TestSupport.Windows.Fixtures;
-using Xunit;
 
 namespace PhotoReview.App.Tests.HotPath;
 
@@ -74,7 +65,6 @@ public sealed class WarmNavigationReadBoundsTests : IAsyncLifetime
     }
 
     private (MainViewModel ViewModel, FileActionService FileActions) CreateViewModelWithActions(
-        string albumFolder,
         AppSettings? settings = null,
         IPresentationSink? presentationSink = null)
     {
@@ -193,7 +183,7 @@ public sealed class WarmNavigationReadBoundsTests : IAsyncLifetime
         Assert.True(files.Length >= 20, "Fixture needs at least 20 images");
 
         // Use production stack without WPF binding (no hang risk).
-        var (vm, fileActions) = CreateViewModelWithActions(_fixtureFolder);
+        var (vm, fileActions) = CreateViewModelWithActions();
         var probe = new ReadBudgetProbe(new PhysicalFileSystem(), vm.Metrics);
 
         // Open folder and wait to complete
@@ -245,7 +235,7 @@ public sealed class WarmNavigationReadBoundsTests : IAsyncLifetime
 
         var presented = new List<string>();
         var sink = new RecordingPresentationSink(presented);
-        var (vm, _) = CreateViewModelWithActions(_fixtureFolder!, presentationSink: sink);
+        var (vm, _) = CreateViewModelWithActions(presentationSink: sink);
         await vm.OpenFolderAsync(_fixtureFolder!).WithTimeout(TimeSpan.FromSeconds(20), "OpenFolderAsync");
         Assert.Equal(0, vm.CurrentIndex);
 
@@ -315,7 +305,7 @@ public sealed class WarmNavigationReadBoundsTests : IAsyncLifetime
     {
         Assert.NotNull(_fixtureFolder);
 
-        var (vm, _) = CreateViewModelWithActions(_fixtureFolder!);
+        var (vm, _) = CreateViewModelWithActions();
         await vm.OpenFolderAsync(_fixtureFolder!).WithTimeout(TimeSpan.FromSeconds(20), "OpenFolderAsync");
         var orderedFiles = vm.Catalog.Paths.ToArray();
         var total = vm.TotalFiles;
@@ -375,7 +365,7 @@ public sealed class WarmNavigationReadBoundsTests : IAsyncLifetime
 
         // APP-T19: a recording sink instead of the no-op stub, so "presented without duplicates" is actually observed.
         var presented = new List<string>();
-        var (vm, _) = CreateViewModelWithActions(_fixtureFolder, presentationSink: new RecordingPresentationSink(presented));
+        var (vm, _) = CreateViewModelWithActions(presentationSink: new RecordingPresentationSink(presented));
         await vm.OpenFolderAsync(_fixtureFolder).WithTimeout(TimeSpan.FromSeconds(20), "OpenFolderAsync");
 
         Assert.Equal(0, vm.CurrentIndex);
@@ -441,7 +431,7 @@ public sealed class WarmNavigationReadBoundsTests : IAsyncLifetime
             CreateImageFile(tempAlbum, "img4.jpg");
 
             // Step 2: Create MainViewModel and load folder
-            var (vm, fileActions) = CreateViewModelWithActions(tempAlbum);
+            var (vm, fileActions) = CreateViewModelWithActions();
             await vm.OpenFolderAsync(tempAlbum);
 
             Assert.True(vm.HasImages);

@@ -74,8 +74,6 @@ internal readonly record struct PixelRect(int X, int Y, int Width, int Height)
     public int Right => X + Width;
 
     public int Bottom => Y + Height;
-
-    public bool IsEmpty => Width <= 0 || Height <= 0;
 }
 
 /// <summary>Một tile: <see cref="Texture"/> = vùng nằm trong texture (có viền chồng); <see cref="Core"/> = vùng tile này vẽ.</summary>

@@ -1,4 +1,3 @@
-using PhotoReview.App.Input;
 using PhotoReview.Shell.Integration.Tests.Input;
 using PhotoReview.Shell.Integration.Tests.Startup;
 using PhotoReview.Shell.Interop;

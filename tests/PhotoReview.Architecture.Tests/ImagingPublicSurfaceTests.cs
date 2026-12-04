@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 
 namespace PhotoReview.Architecture.Tests;
@@ -32,7 +30,6 @@ public sealed class ImagingPublicSurfaceTests
 
         foreach (var type in publicTypes)
         {
-            // Check public properties
             foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
                 if (IsForbiddenMediaType(prop.PropertyType))
@@ -41,7 +38,6 @@ public sealed class ImagingPublicSurfaceTests
                 }
             }
 
-            // Check public methods
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
                 if (method.IsSpecialName) continue; // Property getters/setters & event add/remove are checked via properties/events
@@ -60,7 +56,6 @@ public sealed class ImagingPublicSurfaceTests
                 }
             }
 
-            // Check public constructors
             foreach (var ctor in type.GetConstructors(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
                 foreach (var param in ctor.GetParameters())
@@ -72,7 +67,6 @@ public sealed class ImagingPublicSurfaceTests
                 }
             }
 
-            // Check public fields
             foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
                 if (IsForbiddenMediaType(field.FieldType))
@@ -81,7 +75,6 @@ public sealed class ImagingPublicSurfaceTests
                 }
             }
 
-            // Check public events
             foreach (var evt in type.GetEvents(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
                 if (evt.EventHandlerType != null && IsForbiddenMediaType(evt.EventHandlerType))

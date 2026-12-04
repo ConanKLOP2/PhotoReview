@@ -1,7 +1,3 @@
-using System.Linq;
-using System.Threading.Tasks;
-using Xunit;
-
 namespace PhotoReview.App.Tests.Coordinators;
 
 public sealed partial class FolderLoadCoordinatorTests

@@ -1,4 +1,3 @@
-using System.IO;
 using System.Buffers.Binary;
 using PhotoReview.Imaging.Metadata;
 using PhotoReview.Imaging.Raw.Tiff;

@@ -1,6 +1,5 @@
 ﻿using System.Reflection;
 using PhotoReview.Core.Localization;
-using Xunit;
 
 namespace PhotoReview.App.Tests;
 

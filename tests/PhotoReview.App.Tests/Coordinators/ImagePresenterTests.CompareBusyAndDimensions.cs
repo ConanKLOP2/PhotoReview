@@ -1,12 +1,8 @@
 using System.IO;
-using System.Threading.Tasks;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Model;
-using PhotoReview.Imaging.Caching;
-using PhotoReview.Imaging.Decoding;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

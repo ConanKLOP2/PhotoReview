@@ -1,11 +1,8 @@
 using System.IO;
 using System.Windows.Media.Imaging;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Decoding.Wic;
 using PhotoReview.Imaging.Metadata;
 using PhotoReview.Imaging.Tests.Metadata;
-using PhotoReview.TestSupport;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests.Decoding;
 

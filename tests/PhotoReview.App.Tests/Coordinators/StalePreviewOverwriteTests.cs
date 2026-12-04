@@ -1,6 +1,4 @@
 using System.IO;
-using PhotoReview.Imaging.Caching;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

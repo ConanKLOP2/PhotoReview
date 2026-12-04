@@ -1,5 +1,4 @@
 using PhotoReview.App.Input;
-using PhotoReview.Shell.Interop;
 using PhotoReview.Shell.Interop.Graphics;
 
 namespace PhotoReview.Shell.Rendering;
@@ -145,18 +144,6 @@ internal sealed class TextLayoutCache : IDisposable
             {
                 entry.Dispose();
                 _pending--;
-            }
-        }
-    }
-
-    /// <summary>Loại hết cache (layout đang được giữ sống tới khi lease cuối Dispose).</summary>
-    public void Clear()
-    {
-        lock (_gate)
-        {
-            while (_lru.Last is { } last)
-            {
-                Evict(last);
             }
         }
     }

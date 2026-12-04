@@ -1,5 +1,3 @@
-using Xunit;
-
 namespace PhotoReview.Core.Tests.FileActions;
 
 /// <summary>"Move to… / Copy to…": a picked or remembered destination folder (pure path logic; existence is injected).</summary>

@@ -1,8 +1,4 @@
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using PhotoReview.App.Coordinators;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

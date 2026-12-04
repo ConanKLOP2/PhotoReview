@@ -17,7 +17,7 @@ public sealed class OverlayLayoutTests
     private static TextElement Text(string id, string text, double size = 10) =>
         new(id) { Text = text, Style = new TextStyle("Segoe UI", size) };
 
-    private static PanelElement Badge(string id, string text, OverlayHorizontalAlignment h, OverlayVerticalAlignment v) =>
+    private static PanelElement Badge(string id, OverlayHorizontalAlignment h, OverlayVerticalAlignment v) =>
         new(id)
         {
             HorizontalAlignment = h,
@@ -32,9 +32,9 @@ public sealed class OverlayLayoutTests
     {
         var fake = new FakeTextRenderer();
         // "ABCDEFGHIJ" = 10 ký tự x 5 = 50 rộng, 15 cao.
-        PanelElement bottomLeft = Badge("A", "", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Bottom).Add(Text("a", "ABCDEFGHIJ"));
-        PanelElement topRight = Badge("B", "", OverlayHorizontalAlignment.Right, OverlayVerticalAlignment.Top).Add(Text("b", "ABCDEFGHIJ"));
-        PanelElement center = Badge("C", "", OverlayHorizontalAlignment.Center, OverlayVerticalAlignment.Top).Add(Text("c", "ABCDEFGHIJ"));
+        PanelElement bottomLeft = Badge("A", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Bottom).Add(Text("a", "ABCDEFGHIJ"));
+        PanelElement topRight = Badge("B", OverlayHorizontalAlignment.Right, OverlayVerticalAlignment.Top).Add(Text("b", "ABCDEFGHIJ"));
+        PanelElement center = Badge("C", OverlayHorizontalAlignment.Center, OverlayVerticalAlignment.Top).Add(Text("c", "ABCDEFGHIJ"));
         center.Margin = new OverlayThickness(8, 44, 8, 8);
 
         foreach (PanelElement p in new[] { bottomLeft, topRight, center })
@@ -65,7 +65,7 @@ public sealed class OverlayLayoutTests
         var status = Text("StatusText", "IMG_0042.JPG", 12);                    // 12 ký tự x 6 = 72, cao 18
         var exif = Text("ExifInfoText", "Canon EOS R5 85 mm f/1.8", 11);       // 24 x 5,5 = 132, cao 16,5
         exif.Margin = new OverlayThickness(0, 2, 0, 0);
-        var panel = Badge("StatusPanel", "", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Bottom).Add(status).Add(exif);
+        var panel = Badge("StatusPanel", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Bottom).Add(status).Add(exif);
 
         panel.Arrange(Context(fake));
 
@@ -84,7 +84,7 @@ public sealed class OverlayLayoutTests
         var fake = new FakeTextRenderer();
         var folder = Text("FolderInfoText", new string('x', 400), 10);          // 400 x 5 = 2000 rộng
         folder.Trimming = TextTrimming.CharacterEllipsis;
-        var panel = Badge("FolderInfoPanel", "", OverlayHorizontalAlignment.Right, OverlayVerticalAlignment.Bottom).Add(folder);
+        var panel = Badge("FolderInfoPanel", OverlayHorizontalAlignment.Right, OverlayVerticalAlignment.Bottom).Add(folder);
         panel.MaxWidth = 640;
 
         panel.Arrange(Context(fake, 1920, 1080));
@@ -104,7 +104,7 @@ public sealed class OverlayLayoutTests
         var fake = new FakeTextRenderer();
         var text = Text("t", new string('y', 100), 10);                          // 500 rộng
         text.Trimming = TextTrimming.CharacterEllipsis;
-        var panel = Badge("P", "", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(text);
+        var panel = Badge("P", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(text);
 
         panel.Arrange(Context(fake, 300, 200));
 
@@ -121,7 +121,7 @@ public sealed class OverlayLayoutTests
         var first = Text("a", "AAAA", 10);
         var hidden = Text("b", "BBBBBBBB", 10);
         hidden.IsVisible = false;
-        var panel = Badge("P", "", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(first).Add(hidden);
+        var panel = Badge("P", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(first).Add(hidden);
         var dc = new RecordingDrawContext();
 
         panel.Arrange(Context(fake));
@@ -139,7 +139,7 @@ public sealed class OverlayLayoutTests
     public void HiddenPanel_DrawsNothing_AndBalancesNothing()
     {
         var fake = new FakeTextRenderer();
-        var panel = Badge("P", "", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(Text("a", "AAAA"));
+        var panel = Badge("P", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(Text("a", "AAAA"));
         panel.IsVisible = false;
         var dc = new RecordingDrawContext();
 
@@ -154,7 +154,7 @@ public sealed class OverlayLayoutTests
     public void Render_FillsRoundedBackground_ThenText_WithBalancedOpacityAndClip()
     {
         var fake = new FakeTextRenderer();
-        var panel = Badge("P", "", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(Text("a", "AAAA"));
+        var panel = Badge("P", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(Text("a", "AAAA"));
         panel.Opacity = 0.5f;
         var dc = new RecordingDrawContext();
 
@@ -175,7 +175,7 @@ public sealed class OverlayLayoutTests
     public void ZeroOpacity_SkipsDrawing()
     {
         var fake = new FakeTextRenderer();
-        var panel = Badge("P", "", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(Text("a", "AAAA"));
+        var panel = Badge("P", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(Text("a", "AAAA"));
         panel.Opacity = 0f;
         var dc = new RecordingDrawContext();
 
@@ -189,7 +189,7 @@ public sealed class OverlayLayoutTests
     public void Layout_IsIndependentOfDpiScale_ButTextRendererStaysTheSame()
     {
         var fake = new FakeTextRenderer();
-        PanelElement Build() => Badge("P", "", OverlayHorizontalAlignment.Right, OverlayVerticalAlignment.Bottom).Add(Text("a", "ZZZZZZ", 12));
+        PanelElement Build() => Badge("P", OverlayHorizontalAlignment.Right, OverlayVerticalAlignment.Bottom).Add(Text("a", "ZZZZZZ", 12));
         PanelElement at1 = Build();
         PanelElement at15 = Build();
 
@@ -204,7 +204,7 @@ public sealed class OverlayLayoutTests
     {
         var fake = new FakeTextRenderer();
         var text = Text("a", "hello", 10);
-        var panel = Badge("P", "", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(text);
+        var panel = Badge("P", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Top).Add(text);
         var ctx = Context(fake);
 
         panel.Arrange(ctx);
@@ -280,7 +280,7 @@ public sealed class OverlayLayoutTests
     public void VerticalCenter_PlacesPanelInTheMiddleOfTheClient()
     {
         var fake = new FakeTextRenderer();
-        PanelElement panel = Badge("P", "", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Center).Add(Text("a", "ABCDEFGHIJ"));
+        PanelElement panel = Badge("P", OverlayHorizontalAlignment.Left, OverlayVerticalAlignment.Center).Add(Text("a", "ABCDEFGHIJ"));
 
         panel.Arrange(Context(fake));
 

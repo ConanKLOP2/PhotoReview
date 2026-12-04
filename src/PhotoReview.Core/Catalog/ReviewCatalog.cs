@@ -191,7 +191,7 @@ public sealed class ReviewCatalog
     /// <summary>
     /// Removes the entry with the specified path and returns the new <see cref="CurrentIndex"/> (-1 once the catalog is empty).
     /// Removing the CURRENT entry (or any entry while there is no current one) selects the entry that took its place:
-    /// Math.Min(removedIndex, Count - 1), the same formula as AdvanceBeforeFileActionAsync. Removing another entry keeps
+    /// Math.Min(removedIndex, Count - 1). Removing another entry keeps
     /// the same current photo (RV-C09): an entry before it shifts <see cref="CurrentIndex"/> down by one, an entry after it
     /// leaves the index unchanged.
     /// </summary>

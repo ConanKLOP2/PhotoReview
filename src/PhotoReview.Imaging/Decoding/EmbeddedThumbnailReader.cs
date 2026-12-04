@@ -1,4 +1,3 @@
-using System.IO;
 using System.Runtime.InteropServices;
 using PhotoReview.Imaging.Decoding.Wic;
 using PhotoReview.Imaging.Pixels;

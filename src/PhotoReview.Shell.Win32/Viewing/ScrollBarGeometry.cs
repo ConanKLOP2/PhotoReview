@@ -100,8 +100,6 @@ internal readonly record struct ScrollBarBox(
 /// <summary>Hình học của cả hai thanh cuộn và ô góc.</summary>
 internal readonly record struct ScrollBarLayout(ScrollBarBox Vertical, ScrollBarBox Horizontal, RectD Corner, bool HasCorner)
 {
-    public static ScrollBarLayout None { get; } = new(ScrollBarBox.Hidden(ScrollAxis.Vertical), ScrollBarBox.Hidden(ScrollAxis.Horizontal), default, false);
-
     public bool AnyVisible => Vertical.Visible || Horizontal.Visible;
 
     public ScrollBarBox Box(ScrollAxis axis) => axis == ScrollAxis.Vertical ? Vertical : Horizontal;
@@ -136,10 +134,10 @@ internal static class ScrollBarGeometry
             : default;
 
         var vertical = verticalVisible
-            ? BuildBox(ScrollAxis.Vertical, verticalBar, layout.MaxVerticalOffset, verticalOffset, layout.ViewportHeight, layout.ExtentHeight, metrics)
+            ? BuildBox(ScrollAxis.Vertical, verticalBar, layout.MaxVerticalOffset, verticalOffset, layout.ViewportHeight, metrics)
             : ScrollBarBox.Hidden(ScrollAxis.Vertical);
         var horizontal = horizontalVisible
-            ? BuildBox(ScrollAxis.Horizontal, horizontalBar, layout.MaxHorizontalOffset, horizontalOffset, layout.ViewportWidth, layout.ExtentWidth, metrics)
+            ? BuildBox(ScrollAxis.Horizontal, horizontalBar, layout.MaxHorizontalOffset, horizontalOffset, layout.ViewportWidth, metrics)
             : ScrollBarBox.Hidden(ScrollAxis.Horizontal);
 
         var both = verticalVisible && horizontalVisible;
@@ -147,7 +145,7 @@ internal static class ScrollBarGeometry
         return new ScrollBarLayout(vertical, horizontal, corner, both);
     }
 
-    private static ScrollBarBox BuildBox(ScrollAxis axis, RectD bar, double maxOffset, double offset, double viewportLength, double extent,
+    private static ScrollBarBox BuildBox(ScrollAxis axis, RectD bar, double maxOffset, double offset, double viewportLength,
         in ScrollBarMetrics metrics)
     {
         var vertical = axis == ScrollAxis.Vertical;

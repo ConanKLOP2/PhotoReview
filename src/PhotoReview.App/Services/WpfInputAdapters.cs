@@ -7,7 +7,7 @@ namespace PhotoReview.App.Services;
 /// <summary>
 /// C-06 adapter: WPF input types -> WPF-free input types of <c>PhotoReview.App.Input</c>. The numeric values are identical by
 /// construction (<c>KeyId</c> is a 1:1 copy of <see cref="Key"/>, <see cref="PointerButton"/> of <see cref="MouseButton"/>,
-/// <see cref="KeyModifiers"/> of <see cref="ModifierKeys"/>), which <c>ContractMirrorTests</c> and <c>WpfInputAdaptersTests</c> pin.
+/// <see cref="KeyModifiers"/> of <see cref="ModifierKeys"/>), which <c>ContractMirrorTests</c> pins.
 /// </summary>
 internal static class WpfInputAdapters
 {

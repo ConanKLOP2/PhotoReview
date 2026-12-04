@@ -1,6 +1,4 @@
-using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using PhotoReview.App.ViewModels;
 
 namespace PhotoReview.App.Tests.ViewModels;

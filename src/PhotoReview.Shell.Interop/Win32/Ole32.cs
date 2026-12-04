@@ -8,9 +8,6 @@ internal static partial class Ole32
     [LibraryImport("ole32.dll", EntryPoint = "OleInitialize")]
     public static partial int OleInitialize(nint reserved);
 
-    [LibraryImport("ole32.dll", EntryPoint = "OleUninitialize")]
-    public static partial void OleUninitialize();
-
     /// <summary>HRESULT RegisterDragDrop. <paramref name="dropTarget"/> là IDropTarget* (WP-13b cung cấp vtable).</summary>
     [LibraryImport("ole32.dll", EntryPoint = "RegisterDragDrop")]
     public static partial int RegisterDragDrop(nint hwnd, nint dropTarget);

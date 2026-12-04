@@ -1,8 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.LibRaw;
-using Xunit;
 
 #pragma warning disable CA2201 // OutOfMemoryException is thrown on purpose: the code under test treats it specially
 

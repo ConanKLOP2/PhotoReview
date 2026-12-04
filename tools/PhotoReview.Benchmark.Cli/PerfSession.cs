@@ -1,7 +1,6 @@
 using PhotoReview.Benchmark.Cli;
 using System.Collections;
 using System.Diagnostics;
-using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -13,7 +12,6 @@ using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App;
 using PhotoReview.App.Composition;
-using PhotoReview.App.Diagnostics;
 using PhotoReview.App.Services;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;

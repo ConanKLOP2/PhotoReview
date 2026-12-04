@@ -1,4 +1,3 @@
-using System.IO;
 using System.Security.Cryptography;
 using System.Collections.Concurrent;
 using PhotoReview.Core.Caching;

@@ -2,7 +2,6 @@ using PhotoReview.App.Input;
 using PhotoReview.Core.Model;
 using PhotoReview.Shell.Interop;
 using PhotoReview.Shell.Win32.Hosting;
-using PhotoReview.Shell.Win32.Input;
 
 namespace PhotoReview.Shell.Tests.Input;
 

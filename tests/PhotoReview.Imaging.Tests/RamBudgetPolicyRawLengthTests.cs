@@ -1,6 +1,4 @@
 using PhotoReview.Core.Catalog;
-using PhotoReview.Imaging.Preload;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests;
 

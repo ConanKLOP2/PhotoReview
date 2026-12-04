@@ -1,7 +1,6 @@
 using System.IO;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Diagnostics;
-using PhotoReview.Imaging.Decoding;
 
 namespace PhotoReview.Imaging.Tests.Caching;
 

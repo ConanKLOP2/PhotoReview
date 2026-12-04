@@ -24,7 +24,6 @@ public sealed class PreviewCacheFormatBenchmarkTests
     private const int SourceWidth = 5760;
     private const int SourceHeight = 3840;
     private const int PreviewWidth = 2190;
-    private const int PreviewHeight = 1460;
     private const int Iterations = 5;
 
     [Fact(DisplayName = "Measure JPEG q92/q95 vs raw Bgr32 for the preview disk-cache payload")]

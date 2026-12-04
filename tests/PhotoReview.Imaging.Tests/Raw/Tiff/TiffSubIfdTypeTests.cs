@@ -1,6 +1,5 @@
 using PhotoReview.Imaging.Metadata;
 using PhotoReview.Imaging.Raw.Tiff;
-using Xunit;
 using static PhotoReview.Imaging.Tests.Raw.Tiff.TiffBytes;
 
 namespace PhotoReview.Imaging.Tests.Raw.Tiff;

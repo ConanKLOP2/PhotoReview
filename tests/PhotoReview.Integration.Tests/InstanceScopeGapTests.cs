@@ -1,10 +1,8 @@
 using System.IO;
-using System.Threading;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Instance;
 using PhotoReview.Core.Model;
 using PhotoReview.Platform.Windows;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.Integration.Tests;
 

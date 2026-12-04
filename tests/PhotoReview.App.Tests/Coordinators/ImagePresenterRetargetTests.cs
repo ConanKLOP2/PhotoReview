@@ -1,16 +1,8 @@
 using System.Collections.Concurrent;
-using System.Collections.Generic;
 using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
 using PhotoReview.App.Coordinators;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Core.Catalog;
 using PhotoReview.Core.IO;
-using PhotoReview.Core.Model;
-using PhotoReview.Imaging;
-using PhotoReview.Imaging.Decoding;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 
@@ -302,8 +294,8 @@ public sealed partial class ImagePresenterTests
     [Fact]
     public async Task RetargetPath_CompareVisible_ClearsCompareAndReturnsFalseButRekeysFileIdentity()
     {
-        var f1 = CreateFakeImageFile("photo.jpg", 1000);
-        var f2 = CreateFakeImageFile("photo (1).jpg", 2000);
+        var f1 = CreateFakeImageFile("photo.jpg");
+        var f2 = CreateFakeImageFile("photo (1).jpg");
         _catalog.Reset([f1, f2]);
         _settings.CompareSizeEnabled = true;
         _settings.CompareHashEnabled = false;

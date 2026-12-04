@@ -1,7 +1,4 @@
 using System.IO;
-using PhotoReview.Imaging.Decoding;
-using PhotoReview.Imaging.Raw.Tiff;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests.Raw.Tiff;
 

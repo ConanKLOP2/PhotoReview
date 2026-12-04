@@ -166,7 +166,6 @@ function Generate-TestReport {
     $allTests = @()
     $projectTimings = @{}
 
-    # Parse all trx files
     foreach ($trxFile in $trxFiles) {
         $tests = Parse-TrxFile -TrxFile $trxFile
         $allTests += $tests

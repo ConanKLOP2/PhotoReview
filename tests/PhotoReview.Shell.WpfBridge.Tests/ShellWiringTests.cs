@@ -1,16 +1,13 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
-using System.Windows.Interop;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App.Services;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Win32.Dialogs;
-using PhotoReview.Shell.Win32.Hosting;
 using PhotoReview.Shell.Win32.Startup;
-using PhotoReview.Shell.Win32.Viewing;
 using PhotoReview.TestSupport;
 using Xunit.Abstractions;
 
@@ -80,11 +77,6 @@ public sealed class ShellWiringTests(ITestOutputHelper output)
             ? "(none)"
             : string.Join("|", Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
                 .Select(f => f + ":" + new FileInfo(f).Length + ":" + File.GetLastWriteTimeUtc(f).Ticks));
-
-    private static Window VisibleWindow() => Application.Current.Windows.OfType<Window>().Single(w => w.IsVisible);
-
-    private static void Invoke(Window window, string method)
-        => window.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [window, new RoutedEventArgs()]);
 
     [Fact]
     public async Task Registration_ResolvesTheRealPort_LazilyAndSharedByDialogsAndZoom()

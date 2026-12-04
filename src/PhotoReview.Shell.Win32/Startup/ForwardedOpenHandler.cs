@@ -1,5 +1,4 @@
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Core.Diagnostics;
 
 namespace PhotoReview.Shell.Win32.Startup;
 

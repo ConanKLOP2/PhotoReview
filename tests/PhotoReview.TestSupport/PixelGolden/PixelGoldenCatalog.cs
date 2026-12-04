@@ -99,9 +99,6 @@ public static class PixelGoldenCatalog
     /// <summary>Canvas colour of the main window (<c>Dark.Canvas</c>, #101010).</summary>
     public static readonly (byte B, byte G, byte R) Canvas = (0x10, 0x10, 0x10);
 
-    /// <summary>Scroll bar thickness (DIP) of the dark scroll bar style.</summary>
-    public const double ScrollBarThickness = 10;
-
     public const string StatusLine = "IMG_0042.JPG  (42/1280)  6000 x 4000  14,2 MB";
     public const string ExifLine = "Canon EOS R5  |  85 mm  f/1.8  1/200 s  ISO 100  |  Taken: 2026-10-01 14:23";
     public const string FolderLine = "D:\\Photos\\2026\\Trip to Da Lat  -  1280 images";

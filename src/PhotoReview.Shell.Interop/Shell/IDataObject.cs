@@ -26,17 +26,10 @@ internal static class DataViewAspect
     public const uint Content = 1;
 }
 
-internal static class DataObjectDirection
-{
-    public const uint Get = 1;
-    public const uint Set = 2;
-}
-
 /// <summary>DV_E_FORMATETC: định dạng không có trong data object.</summary>
 internal static class OleErrors
 {
     public const int DvEFormatEtc = unchecked((int)0x80040064);
-    public const int DragDropSEffectNone = 0;
 }
 
 /// <summary>FORMATETC (32 byte trên x64).</summary>

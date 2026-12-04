@@ -1,7 +1,6 @@
 using System.IO;
 using PhotoReview.App.Services;
 using PhotoReview.Core.Diagnostics;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Services;
 

@@ -1,7 +1,6 @@
 using Microsoft.Win32;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Platform.Windows;
-using Xunit;
 
 namespace PhotoReview.App.Tests.HotPath;
 

@@ -27,7 +27,7 @@ internal sealed class ViewportImageSurface(ViewportController viewport, ViewerSt
 
     public Task YieldToRenderAsync() => viewport.YieldToRenderAsync();
 
-    /// <summary>Cùng các trường mà <c>MainWindow.CaptureViewportSnapshot</c> so giữa hai pass của Fit (T89).</summary>
+    /// <summary>Các trường được so giữa hai pass của Fit (T89).</summary>
     public ViewportSnapshot Capture()
     {
         var layout = viewport.Layout;

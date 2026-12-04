@@ -1,6 +1,5 @@
 using PhotoReview.App.Presenters;
 using PhotoReview.Core.Localization;
-using PhotoReview.Core.Model;
 using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Interop;
 

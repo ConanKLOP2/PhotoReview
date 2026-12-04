@@ -1,7 +1,3 @@
-using System.Linq;
-using NetArchTest.Rules;
-using Xunit;
-
 namespace PhotoReview.Architecture.Tests;
 
 public sealed class LayerDependencyTests

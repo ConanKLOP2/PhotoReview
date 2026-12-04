@@ -1,8 +1,6 @@
-﻿using System.Threading.Tasks;
-using PhotoReview.Core.Abstractions;
+﻿using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Model;
 using PhotoReview.Core.Tests.Fakes;
-using Xunit;
 
 namespace PhotoReview.Core.Tests.FileActions;
 

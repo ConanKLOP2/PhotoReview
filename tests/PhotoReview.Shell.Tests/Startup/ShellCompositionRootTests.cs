@@ -6,8 +6,6 @@ using PhotoReview.App.ViewModels;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Imaging.Caching;
-using PhotoReview.Imaging.Pixels;
-using PhotoReview.Shell.Integration.Tests.Startup;
 using PhotoReview.Shell.Win32.Dialogs;
 using PhotoReview.Shell.Win32.Hosting;
 using PhotoReview.Shell.Win32.Startup;

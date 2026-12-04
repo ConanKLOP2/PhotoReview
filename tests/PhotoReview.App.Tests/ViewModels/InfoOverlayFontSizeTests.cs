@@ -1,7 +1,4 @@
-using System.ComponentModel;
-using PhotoReview.App.Coordinators;
 using PhotoReview.App.ViewModels;
-using Xunit;
 
 namespace PhotoReview.App.Tests.ViewModels;
 

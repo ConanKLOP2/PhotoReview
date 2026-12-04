@@ -67,8 +67,6 @@ public static class DarkPalette
 
     public static ColorF ButtonPressed => ByKey["Dark.ButtonPressed"];
 
-    public static ColorF Tooltip => ByKey["Dark.Tooltip"];
-
     public static ColorF BorderStrong => ByKey["Dark.BorderStrong"];
 
     /// <summary>Màu theo khoá (vd. "Dark.Overlay"); ném <see cref="KeyNotFoundException"/> khi không có.</summary>

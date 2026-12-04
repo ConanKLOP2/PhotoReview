@@ -1,5 +1,3 @@
-using PhotoReview.Core.Settings;
-
 namespace PhotoReview.App.Menus;
 
 /// <summary>Quy tắc zoom của menu chuột phải, sao từ MainWindow/MainWindowHelpers (WP-18; MainWindow WPF không đổi).</summary>

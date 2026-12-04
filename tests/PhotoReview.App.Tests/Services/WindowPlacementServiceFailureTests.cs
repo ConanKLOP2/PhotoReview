@@ -1,7 +1,6 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Interop;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.App.Tests.Services;
 

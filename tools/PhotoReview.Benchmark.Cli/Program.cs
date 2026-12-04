@@ -1,15 +1,8 @@
 using PhotoReview.Benchmark.Cli;
 using PhotoReview.Benchmarking;
 using PhotoReview.App;
-using PhotoReview.Core.Abstractions;
-using PhotoReview.Core.Caching;
 using PhotoReview.Core.Catalog;
-using PhotoReview.Core.Diagnostics;
-using PhotoReview.Core.Model;
 using PhotoReview.PerfAnalysis;
-using System.IO;
-using System.Windows.Media;
-using System.Globalization;
 static async Task RunCliBenchmarksAsync(string folder, IReadOnlyList<BenchmarkProfile> profiles, string? outputOverride)
 {
     if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(folder);

@@ -1,15 +1,10 @@
 ﻿using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
-using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App.Services;
 using PhotoReview.App.ViewModels;
-using PhotoReview.Core.Localization;
 using PhotoReview.App.Composition;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Model;
-using Xunit;
 
 namespace PhotoReview.App.Tests;
 

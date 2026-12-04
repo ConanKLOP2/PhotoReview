@@ -1,5 +1,3 @@
-using PhotoReview.Core.Caching;
-
 namespace PhotoReview.App.Coordinators;
 
 /// <summary>

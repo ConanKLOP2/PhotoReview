@@ -1,6 +1,5 @@
 using PhotoReview.Benchmark.Cli;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
 
 namespace PhotoReview.Integration.Tests;
 

@@ -1,6 +1,4 @@
 using PhotoReview.App.Viewport;
-using System.Threading.Tasks;
-using System.Windows;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.Input;
 using PhotoReview.App.ViewModels;

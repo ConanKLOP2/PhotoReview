@@ -179,8 +179,6 @@ internal struct D2dMatrix3x2F
     public float M22;
     public float Dx;
     public float Dy;
-
-    public static D2dMatrix3x2F Identity => new() { M11 = 1, M22 = 1 };
 }
 
 [StructLayout(LayoutKind.Sequential)]

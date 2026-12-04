@@ -55,8 +55,6 @@ internal sealed class CrossfadeLayer : IOpacityTarget, IDisposable
 
     internal PixelBuffer? Outgoing => _outgoing;
 
-    internal RectD Frame => _frame;
-
     /// <summary>Id PixelBuffer của ảnh cũ nếu còn đang mờ (để cache giữ bitmap GPU của nó).</summary>
     internal long? OutgoingBufferId => _outgoing is { IsDisposed: false } buffer ? buffer.Id : null;
 

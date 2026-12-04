@@ -14,9 +14,6 @@ public sealed class DngPrimaryIfdTests
     private const int RawWidth = 4000;
     private const int RawHeight = 3000;
 
-    private static readonly string CorpusDir = Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "../../../../../tests/Fixtures/raw-corpus"));
-
     private static RawContainerInfo Read(byte[] data) =>
         new DngContainerReader().Read(new InMemoryRawHeaderSource(data), CancellationToken.None);
 

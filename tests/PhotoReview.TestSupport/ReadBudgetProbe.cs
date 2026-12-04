@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
 using PhotoReview.Core.Abstractions;
 
 namespace PhotoReview.TestSupport;
@@ -21,7 +19,6 @@ public sealed class ReadBudgetProbe
         public DateTime CapturedAt { get; set; }
 
         public long SourceReadsDelta(Snapshot before) => SourceReads - before.SourceReads;
-        public long StatCountDelta(Snapshot before) => StatCount - before.StatCount;
 
         public override string ToString() =>
             $"reads={SourceReads} bytes={SourceBytesRead} opens={SourceOpenCount} " +
@@ -60,16 +57,6 @@ public sealed class ReadBudgetProbe
         if (delta > maxDelta)
             throw new InvalidOperationException(
                 $"{context}: source reads delta {delta} exceeds max {maxDelta}.\n" +
-                $"Before: {before}\nAfter: {after}");
-    }
-
-    /// <summary>Assert stat calls are bounded (no pathological re-scanning).</summary>
-    public static void AssertStatCountDelta(Snapshot before, Snapshot after, long maxDelta, string context = "")
-    {
-        var delta = after.StatCountDelta(before);
-        if (delta > maxDelta)
-            throw new InvalidOperationException(
-                $"{context}: stat count delta {delta} exceeds max {maxDelta}.\n" +
                 $"Before: {before}\nAfter: {after}");
     }
 }

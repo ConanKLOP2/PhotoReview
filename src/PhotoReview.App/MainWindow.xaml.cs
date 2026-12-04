@@ -10,7 +10,6 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.Input;
-using PhotoReview.App.Services;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Diagnostics;
@@ -37,9 +36,6 @@ public partial class MainWindow : Window
     private readonly WpfImageSurface _surface;
     private readonly PointerInputController _pointer; // feat/mouse-zoom (AR13a)
     private readonly FitViewController _fit; // T89 convergence loop (AR13b)
-
-    // AR02d: read-only properties replacing the public mutable fields that used to be kept in
-    // sync by WireViewModelEvents/SyncFiles (ST06/Q-ST3 exception, superseded by this change).
 
     public IReadOnlyList<string> Files => _viewModel.Catalog.Paths;
     public int CurrentIndex => _viewModel.CurrentIndex;

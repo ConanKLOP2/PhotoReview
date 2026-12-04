@@ -1,7 +1,6 @@
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Shell.Win32.Dialogs;
 
 namespace PhotoReview.Shell.WpfBridge.Tests;
 

@@ -9,7 +9,6 @@ namespace PhotoReview.Imaging.Tests;
 public sealed class PreloadOrderPropertyTests
 {
     private const int Forward = PreloadOrderService.ForwardLookahead;
-    private const int Backward = PreloadOrderService.BackwardLookahead;
     private static readonly int[] SkippedLead = [51, 52, 53];
 
     /// <summary>Priority group of <paramref name="offset"/> (signed distance in the direction of travel), or -1 for the centre.</summary>

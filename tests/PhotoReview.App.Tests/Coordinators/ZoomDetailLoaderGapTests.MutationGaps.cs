@@ -1,8 +1,5 @@
 using System.IO;
 using PhotoReview.App.Coordinators;
-using PhotoReview.Imaging;
-using PhotoReview.Imaging.Caching;
-using PhotoReview.Imaging.Decoding;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

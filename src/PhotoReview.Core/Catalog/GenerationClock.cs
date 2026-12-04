@@ -66,7 +66,6 @@ public sealed class GenerationClock
     /// Advances all three generation counters (Navigation, Folder, Interaction) in one call
     /// (three independent interlocked increments, not one atomic step: callers run on the UI thread and consumers only compare tokens)
     /// to invalidate any pending in-flight reads, decodes, and scans when a file action begins.
-    /// Equivalent to legacy StopImageReadsForAction.
     /// </summary>
     public void StopForAction()
     {

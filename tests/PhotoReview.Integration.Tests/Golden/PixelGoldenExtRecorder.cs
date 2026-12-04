@@ -1,5 +1,4 @@
 using System.IO;
-using PhotoReview.TestSupport;
 using PhotoReview.TestSupport.Golden;
 using PhotoReview.TestSupport.PixelGolden;
 

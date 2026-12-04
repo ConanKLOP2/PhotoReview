@@ -6,7 +6,6 @@ using PhotoReview.App.Localization;
 using PhotoReview.App.Presenters;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Localization;
-using PhotoReview.Core.Model;
 using PhotoReview.Core.Settings;
 using PhotoReview.Imaging.Decoding;
 using PhotoReview.Core.Updates;
@@ -1161,9 +1160,6 @@ internal sealed unsafe class SettingsDialog : NativeDialog
 
         RelayoutActivePage();
     }
-
-    internal bool IsControlVisible(int id)
-        => _groupsById.TryGetValue(id, out var group) ? group.Visible : !_hidden.Contains(id);
 
     internal void FocusControl(int id)
     {

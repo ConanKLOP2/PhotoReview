@@ -66,9 +66,6 @@ public class TextElement : OverlayElement
     /// <summary>Alpha thẳng; mặc định <c>Dark.TextBright</c>.</summary>
     public ColorF Color { get; set; } = DarkPalette.TextBright;
 
-    /// <summary>Layout hiện giữ (sau Measure); null khi chưa đo.</summary>
-    internal ITextLayout? Layout => _layout;
-
     public override void ReleaseResources() => Invalidate();
 
     protected override SizeD MeasureCore(SizeD available, in OverlayLayoutContext context)

@@ -1,5 +1,4 @@
 ﻿using System.Collections.Concurrent;
-using System.IO;
 using System.Diagnostics;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Imaging.Decoding.Wic;

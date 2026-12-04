@@ -73,7 +73,7 @@ public sealed class MainWindowExplorerOrderTests
                 Assert.True(await StaTestHost.WaitForAsync(() => presented.Count >= 1, Settle), Diagnose(opened, presented));
 
                 // The user presses Next while the snapshot is still in flight: that bumps
-                // _catalogInteractionGeneration, which is what INV-7 keys off.
+                // the clock's Interaction generation, which is what INV-7 keys off.
                 Assert.False(fake.HasReturned, "The snapshot arrived before the test could navigate.");
                 PressNext(opened);
                 Assert.True(await StaTestHost.WaitForAsync(() => presented.Count >= 2, Settle), Diagnose(opened, presented));

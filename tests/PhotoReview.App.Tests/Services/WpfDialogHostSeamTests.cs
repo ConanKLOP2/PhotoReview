@@ -4,14 +4,10 @@ using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App.Services;
 using PhotoReview.Core;
-using PhotoReview.Core.Catalog;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Core.Settings;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Services;
 

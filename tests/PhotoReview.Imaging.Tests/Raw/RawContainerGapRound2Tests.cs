@@ -1,10 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
-using PhotoReview.Imaging.Decoding;
-using PhotoReview.Imaging.Raw;
 using PhotoReview.Imaging.Raw.Bmff;
 using PhotoReview.Imaging.Tests.Raw.Tiff;
-using Xunit;
 using static PhotoReview.Imaging.Tests.Raw.Tiff.TiffBytes;
 
 namespace PhotoReview.Imaging.Tests.Raw;

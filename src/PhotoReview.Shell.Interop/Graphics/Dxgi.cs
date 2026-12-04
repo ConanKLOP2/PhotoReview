@@ -41,12 +41,9 @@ internal static class DxgiConstants
 {
     public const uint UsageRenderTargetOutput = 0x20;
     public const uint SwapChainFlagFrameLatencyWaitableObject = 0x40;
-    public const uint PresentDoNotWait = 0x8;
-    public const uint PresentTest = 0x1;
     public const int StatusOccluded = 0x087A0001;
     public const int ErrorDeviceRemoved = unchecked((int)0x887A0005);
     public const int ErrorDeviceReset = unchecked((int)0x887A0007);
-    public const int ErrorWasStillDrawing = unchecked((int)0x887A000A);
 }
 
 [StructLayout(LayoutKind.Sequential)]

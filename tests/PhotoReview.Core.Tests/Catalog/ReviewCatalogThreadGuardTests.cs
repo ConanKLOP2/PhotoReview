@@ -1,5 +1,3 @@
-using System.Threading;
-using System.Threading.Tasks;
 using PhotoReview.Core.Catalog;
 
 namespace PhotoReview.Core.Tests.Catalog;

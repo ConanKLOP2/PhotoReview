@@ -4,10 +4,7 @@ using PhotoReview.App.Coordinators;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Localization;
-using PhotoReview.Core.Session;
-using System.Windows;
 using PhotoReview.App.ViewModels;
-using Xunit;
 
 namespace PhotoReview.App.Tests;
 

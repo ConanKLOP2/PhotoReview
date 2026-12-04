@@ -1,5 +1,3 @@
-using System.IO;
-
 namespace PhotoReview.Imaging.Raw;
 
 /// <summary>Supplies the decided CC0 Adobe-compatible source profile when a RAW preview is tagged R03 but has no ICC.</summary>

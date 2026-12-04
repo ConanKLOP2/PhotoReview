@@ -18,7 +18,7 @@ namespace PhotoReview.Integration.Tests;
 /// <para>
 /// The action is triggered the way the app triggers it: a <c>PreviewKeyDown</c> raised through
 /// WPF's own routed-event system, which runs the real <c>Window_KeyDown</c> handler and from
-/// there the real <c>ExecuteActionAsync</c>. No OS-level input is simulated (repo rule 4 in
+/// there the real <c>ExecuteReviewCommandAsync</c>. No OS-level input is simulated (repo rule 4 in
 /// <c>PERF-DIAGNOSIS-TASKS (removed doc, see git history)</c>: never <c>SendInput</c>/<c>SendKeys</c>/<c>SetForegroundWindow</c>);
 /// <c>RaiseEvent</c> never leaves the process and cannot land in another window.
 /// </para>
@@ -103,8 +103,8 @@ public sealed class MainWindowBehaviorActionTests
                 InstallTestAction(window, destination);
                 Assert.True(PressKey(window, ActionKey), "The key press did not reach the action branch of Window_KeyDown.");
 
-                // Window_KeyDown is async void, and ExecuteActionAsync runs synchronously all the
-                // way to `await MoveFileAsync`, so the filesystem step is already parked on the
+                // Window_KeyDown is async void, and ExecuteReviewCommandAsync runs synchronously all the
+                // way to the awaited file move, so the filesystem step is already parked on the
                 // gate by the time RaiseEvent returns.
                 Assert.Equal(1, Volatile.Read(ref moveInvocations));
                 Assert.Equal(0, Volatile.Read(ref moveCompleted));
@@ -285,7 +285,7 @@ public sealed class MainWindowBehaviorActionTests
     /// <returns>
     /// <c>e.Handled</c>. With <see cref="ShortcutMappings.Default"/> installed, only the action
     /// branch of <c>Window_KeyDown</c> handles <see cref="ActionKey"/>, so this being true is the
-    /// proof that the press really reached <c>ExecuteActionAsync</c> -- without it a press that
+    /// proof that the press really reached <c>ExecuteReviewCommandAsync</c> -- without it a press that
     /// fell out of the handler early would make these tests pass for the wrong reason.
     /// </returns>
     private static bool PressKey(MainWindow window, Key key)

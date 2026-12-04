@@ -1,10 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.IO;
 using System.Text;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Imaging;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Decoding.Wic;
 using PhotoReview.Imaging.Raw;
 

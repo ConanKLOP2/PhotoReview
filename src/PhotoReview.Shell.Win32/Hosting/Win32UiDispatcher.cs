@@ -75,8 +75,6 @@ internal sealed unsafe class Win32UiDispatcher : IUiDispatcher, IDisposable
     /// <summary>Dispatcher của thread đang chạy, nếu có.</summary>
     internal static Win32UiDispatcher? FromCurrentThread => current;
 
-    internal nint MessageWindow => _hwnd;
-
     /// <summary>Số WM_APP+1 đã gửi (chẩn đoán/test: việc post không làm ngập hàng đợi message).</summary>
     internal long WakeMessagesPosted => Interlocked.Read(ref _wakeMessagesPosted);
 

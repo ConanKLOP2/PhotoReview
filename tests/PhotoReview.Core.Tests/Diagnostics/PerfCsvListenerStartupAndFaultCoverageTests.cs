@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using PhotoReview.Core.Diagnostics;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.Core.Tests.Diagnostics;
 

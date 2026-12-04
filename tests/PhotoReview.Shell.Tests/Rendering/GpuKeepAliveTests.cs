@@ -63,8 +63,6 @@ public sealed class GpuKeepAliveTests
     {
         private long _now = start;
 
-        public long Now => Volatile.Read(ref _now);
-
         public Func<long> Timestamp => () => Volatile.Read(ref _now);
 
         public void Set(long value) => Volatile.Write(ref _now, value);

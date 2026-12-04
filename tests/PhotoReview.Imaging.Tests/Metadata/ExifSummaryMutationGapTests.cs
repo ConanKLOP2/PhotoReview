@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using PhotoReview.Imaging.Metadata;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests.Metadata;
 

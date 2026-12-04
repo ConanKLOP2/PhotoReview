@@ -1,5 +1,3 @@
-using System.Threading;
-using System.Threading.Tasks;
 using PhotoReview.Core.IO;
 
 namespace PhotoReview.Core.Tests.IO;

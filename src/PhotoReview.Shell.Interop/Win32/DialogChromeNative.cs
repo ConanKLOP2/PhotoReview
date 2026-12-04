@@ -126,8 +126,6 @@ internal static unsafe partial class DialogChromeNative
 
     // Listview
     public const uint LvmGetBkColor = 0x1000;
-    public const uint CdisFocus = 0x0010;
-    public const uint CdisHot = 0x0040;
 
     // Window styles / metrics
     public const uint WsBorder = 0x00800000;
@@ -139,5 +137,4 @@ internal static unsafe partial class DialogChromeNative
 
     // DrawText
     public const uint DtHidePrefix = 0x00100000;
-    public const uint DtRight = 0x0002;
 }

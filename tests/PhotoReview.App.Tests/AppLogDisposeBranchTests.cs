@@ -10,7 +10,6 @@ using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Instance;
 using PhotoReview.Core.Model;
 using PhotoReview.Platform.Windows;
-using PhotoReview.TestSupport.Windows;
 
 namespace PhotoReview.App.Tests;
 

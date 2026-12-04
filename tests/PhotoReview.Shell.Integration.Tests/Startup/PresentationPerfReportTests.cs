@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using PhotoReview.Core.Model;
-using PhotoReview.Shell.Win32;
 using Xunit.Abstractions;
 
 namespace PhotoReview.Shell.Integration.Tests.Startup;

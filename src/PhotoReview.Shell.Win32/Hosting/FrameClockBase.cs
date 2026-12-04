@@ -70,8 +70,6 @@ internal abstract class FrameClockBase : IFrameClock, IDisposable
         }
     }
 
-    protected long Now() => _now();
-
     /// <summary>Nhịp hiển thị hiện tại của màn hình chứa cửa sổ, nếu biết.</summary>
     protected DisplayTiming? CurrentTiming() => _displayClock?.GetTiming(_window);
 

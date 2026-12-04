@@ -1,5 +1,3 @@
-using System.IO;
-
 namespace PhotoReview.App;
 
 /// <summary>

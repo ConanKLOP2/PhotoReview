@@ -24,7 +24,7 @@ public interface IFitSurface
     /// <summary>Completes once the dispatcher has run its queue down to Render priority.</summary>
     Task YieldToRenderAsync();
 
-    /// <summary>The viewer/layout state compared between passes (CaptureViewportSnapshot).</summary>
+    /// <summary>The viewer/layout state compared between passes.</summary>
     ViewportSnapshot Capture();
 
     /// <summary>ScrollToHome, then horizontal and vertical offset 0.</summary>

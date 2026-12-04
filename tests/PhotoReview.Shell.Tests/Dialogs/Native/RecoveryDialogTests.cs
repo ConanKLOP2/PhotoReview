@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.IO;
 using PhotoReview.App;
 using PhotoReview.App.Presenters;
 using PhotoReview.Core.FileActions;

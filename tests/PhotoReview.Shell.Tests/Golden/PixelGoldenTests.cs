@@ -1,4 +1,3 @@
-using System.Globalization;
 using PhotoReview.TestSupport.PixelGolden;
 using Xunit.Abstractions;
 

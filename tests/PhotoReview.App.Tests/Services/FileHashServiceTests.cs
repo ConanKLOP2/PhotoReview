@@ -1,7 +1,4 @@
 using System.IO;
-using PhotoReview.Core.Catalog;
-using PhotoReview.Core.Diagnostics;
-using PhotoReview.App;
 namespace PhotoReview.App.Tests.Services;
 
 /// <summary>File hash caching and deduplication.</summary>

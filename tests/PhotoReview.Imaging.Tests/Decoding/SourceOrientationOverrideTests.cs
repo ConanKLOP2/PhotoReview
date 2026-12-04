@@ -1,8 +1,5 @@
 using System.IO;
-using PhotoReview.Core.Model;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Decoding.Wic;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests.Decoding;
 

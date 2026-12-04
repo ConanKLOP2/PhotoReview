@@ -1,6 +1,3 @@
-using System.Threading;
-using System.Threading.Tasks;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.Tests.Fakes;
 
 namespace PhotoReview.Core.Tests.FileActions;

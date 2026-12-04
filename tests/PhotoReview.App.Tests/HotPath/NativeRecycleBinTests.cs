@@ -1,12 +1,9 @@
-using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Model;
 using PhotoReview.Platform.Windows;
-using Xunit;
 
 namespace PhotoReview.App.Tests.HotPath;
 
@@ -23,7 +20,6 @@ public sealed class NativeRecycleBinTests : IAsyncLifetime
 
     public Task InitializeAsync()
     {
-        // Create temporary folder for test files
         _testFolder = Path.Combine(Path.GetTempPath(), "TC06_RecycleBin_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_testFolder);
         return Task.CompletedTask;
@@ -134,11 +130,9 @@ public sealed class NativeRecycleBinTests : IAsyncLifetime
                 var result = await fileActions.ExecuteAsync(request);
                 deleteResults.Add(result);
 
-                // Register for undo
                 undoService.Register(result);
             }
 
-            // Verify all deletes succeeded
             Assert.All(deleteResults, result => Assert.True(result.Succeeded,
                 result.Error ?? "Delete operation failed"));
 

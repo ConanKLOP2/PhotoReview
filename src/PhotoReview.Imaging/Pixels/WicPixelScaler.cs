@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using PhotoReview.Imaging.Caching;
 using PhotoReview.Imaging.Decoding.Wic;
 
 namespace PhotoReview.Imaging.Pixels;

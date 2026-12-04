@@ -1,5 +1,3 @@
-using System.Windows;
-using System.Windows.Input;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.Input;
 using PhotoReview.App.ViewModels;
@@ -319,7 +317,7 @@ public sealed class EngineDrivenViewportTests
         Assert.Equal(_surface.State.Layout.MaxHorizontalOffset, _surface.HorizontalOffset, 9); // 4000 + quán tính chạm mép 4730
     }
 
-    // Chủ ý chọn số để đúng với CẢ quy tắc pan phím cũ (mỗi trục x viewport trục đó) lẫn quy tắc mới (x cạnh ngắn, ArrowPanRule):
+    // Chủ ý chọn số để đúng với CẢ quy tắc pan phím cũ (mỗi trục x viewport trục đó) lẫn quy tắc mới (x cạnh ngắn):
     // bước sang phải bị kẹp ở mép, bước xuống = 10 % của 710 = cạnh ngắn. PR đổi KeyboardPan.Step không làm đỏ test này.
     [Fact]
     public void ArrowPan_IsClampedAtTheEdge_AndIsANoOpThere()

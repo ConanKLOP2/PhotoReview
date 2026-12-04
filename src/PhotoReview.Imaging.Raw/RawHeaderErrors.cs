@@ -1,5 +1,3 @@
-using System.IO;
-
 namespace PhotoReview.Imaging.Raw;
 
 /// <summary>Classifies the <see cref="InvalidDataException"/> a <see cref="IRawHeaderSource"/> raises.</summary>

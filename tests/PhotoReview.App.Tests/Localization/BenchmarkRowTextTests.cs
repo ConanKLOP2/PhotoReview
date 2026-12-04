@@ -3,8 +3,6 @@ using System.IO;
 using PhotoReview.Benchmarking;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
-using PhotoReview.TestSupport;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Localization;
 

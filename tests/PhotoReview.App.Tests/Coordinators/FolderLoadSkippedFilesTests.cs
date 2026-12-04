@@ -1,16 +1,12 @@
-using System.Collections.Generic;
 using System.IO;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using System.Threading.Tasks;
 using PhotoReview.App.Coordinators;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.IO;
-using PhotoReview.Core.Settings;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 
@@ -62,9 +58,6 @@ public sealed class FolderLoadSkippedFilesTests : IDisposable
 
     private sealed class NoExplorerOrder : IExplorerOrderProvider
     {
-        public Task<ExplorerViewSnapshot> TryGetSnapshotAsync(string folder, TimeSpan timeout, CancellationToken cancellationToken) =>
-            TryGetSnapshotProgressiveAsync(folder, timeout, cancellationToken: cancellationToken);
-
         public Task<ExplorerViewSnapshot> TryGetSnapshotProgressiveAsync(
             string folder, TimeSpan timeout, IProgress<ExplorerQueryProgress>? progress = null,
             int progressiveBatchSize = 16, CancellationToken cancellationToken = default) =>

@@ -1,7 +1,4 @@
 using System.IO;
-using System.Threading.Tasks;
-using PhotoReview.TestSupport;
-using Xunit;
 
 namespace PhotoReview.App.Tests.ViewModels;
 

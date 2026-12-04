@@ -1,4 +1,3 @@
-using PhotoReview.App.Presenters;
 using PhotoReview.Core.Model;
 using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Tests.Dialogs.Native;

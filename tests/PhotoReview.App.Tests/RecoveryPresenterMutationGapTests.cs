@@ -1,13 +1,11 @@
 using PhotoReview.App.Presenters;
 using System.Windows.Media;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
-using Xunit;
 
 namespace PhotoReview.App.Tests;
 
-/// <summary>Colour, size and group-status pins for <see cref="RecoveryPresenter"/> found by Stryker (mutation gaps).</summary>
+/// <summary>Colour, size and group-status pins for <see cref="RecoveryPresentation"/> found by Stryker (mutation gaps).</summary>
 [Trait("Category", "HotPath")]
 [Collection("GlobalState")]
 public sealed class RecoveryPresenterMutationGapTests

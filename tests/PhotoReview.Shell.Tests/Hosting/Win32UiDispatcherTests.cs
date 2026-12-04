@@ -1,7 +1,6 @@
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Shell.Win32.Hosting;
 using PhotoReview.Shell.Interop;
-using PhotoReview.Shell.Win32.Hosting.PendingInterop;
 
 namespace PhotoReview.Shell.Tests.Hosting;
 

@@ -1,12 +1,9 @@
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.Presenters;
-using PhotoReview.App.Services;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
 

@@ -1,6 +1,3 @@
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using PhotoReview.App.Coordinators;
 
 namespace PhotoReview.App.Tests.Coordinators;

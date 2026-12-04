@@ -56,18 +56,14 @@ internal static unsafe partial class OverlayNative
     public const uint TtsAlwaysTip = 0x01;
     public const uint TtsNoPrefix = 0x02;
 
-    public const uint TtmActivate = 0x0401;
     public const uint TtmSetDelayTime = 0x0403;
     public const uint TtmRelayEvent = 0x0407;
     public const uint TtmGetToolCount = 0x040D;
     public const uint TtmSetMaxTipWidth = 0x0418;
-    public const uint TtmPopup = 0x0422;
     public const uint TtmAddTool = 0x0432;
     public const uint TtmDelTool = 0x0433;
-    public const uint TtmGetCurrentTool = 0x043B;
     public const uint TtmGetText = 0x0438;
 
-    public const int TtdtAutoPop = 2;
     public const int TtdtInitial = 3;
 
     public const uint TmeLeave = 0x00000002;

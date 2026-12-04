@@ -7,7 +7,6 @@ using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Localization;
-using PhotoReview.Imaging.Caching;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

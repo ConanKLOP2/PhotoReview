@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using PhotoReview.App.Input;
-using PhotoReview.Shell.Interop;
 using PhotoReview.Shell.Interop.Graphics;
 
 namespace PhotoReview.Shell.Rendering;
@@ -181,8 +180,6 @@ internal sealed class DWriteTextLayoutLease : ITextLayout, INativeTextLayout
 
     /// <summary>True khi <see cref="TextTrimming.CharacterEllipsis"/> đã phải cắt chữ.</summary>
     public bool IsTrimmed { get; }
-
-    public bool IsDisposed => _entry is null;
 
     public IDWriteTextLayout NativeLayout =>
         (_entry ?? throw new ObjectDisposedException(nameof(DWriteTextLayoutLease))).Native;

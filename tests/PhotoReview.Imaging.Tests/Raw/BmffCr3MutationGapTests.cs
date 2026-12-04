@@ -3,7 +3,6 @@ using System.IO;
 using System.Text;
 using PhotoReview.Imaging.Raw.Bmff;
 using PhotoReview.Imaging.Tests.Raw.Tiff;
-using Xunit;
 using static PhotoReview.Imaging.Tests.Raw.Tiff.TiffBytes;
 
 namespace PhotoReview.Imaging.Tests.Raw;

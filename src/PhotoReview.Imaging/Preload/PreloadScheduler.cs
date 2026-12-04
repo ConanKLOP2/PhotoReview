@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics;
-using System.IO;
 using System.Globalization;
 using PhotoReview.Core.Catalog;
 
@@ -545,7 +544,7 @@ public sealed class PreloadScheduler : IDisposable
                 // so the viewer's own read still starved (key-settle P50 1507-1511 ms / 100% of a 1500 ms cap
                 // hit, vs 893 ms / 0 timeouts with preload paused). A slow link shows up here as source reads
                 // taking far longer than any local decode does (DecodeMillisecondsEwma reuses the exact signal
-                // PreloadScheduler already tracks for burst pacing) -- past SlowLinkDecodeMsThresholdMs, the
+                // PreloadScheduler already tracks for burst pacing) -- past SlowLinkDecodeMsThreshold, the
                 // limit drops to SlowLinkViewerBusyWorkerLimit (1, not 0: `running.Count < limit` must stay
                 // reachable from 0, or the "nothing queued, nothing running" branch below reads that as this
                 // pass being entirely done and exits the scheduler task -- with limit 0 and no navigation to

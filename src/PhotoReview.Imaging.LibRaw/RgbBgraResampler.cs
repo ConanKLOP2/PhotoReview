@@ -1,4 +1,3 @@
-using System.IO;
 using PhotoReview.Imaging.Pixels;
 
 namespace PhotoReview.Imaging.LibRaw;

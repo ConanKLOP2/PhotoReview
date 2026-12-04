@@ -3,7 +3,6 @@ using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Model;
 using PhotoReview.Imaging.Decoding.Wic;
 using PhotoReview.Imaging.Tests.Fixtures;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.Imaging.Tests.Decoding;
 

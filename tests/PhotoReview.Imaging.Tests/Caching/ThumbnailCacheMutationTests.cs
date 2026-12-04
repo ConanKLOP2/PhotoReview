@@ -2,7 +2,6 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.TestSupport.Windows.Fixtures;
 
 namespace PhotoReview.Imaging.Tests.Caching;
 

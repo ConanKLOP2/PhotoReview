@@ -29,7 +29,6 @@ internal sealed class FitViewController(IFitSurface surface, ViewerState viewer,
             surface.UpdateFitSize();
             await surface.YieldToRenderAsync();
 
-            // Check viewport convergence
             var currentSnapshot = surface.Capture();
             if (lastSnapshot != null && ViewportConvergence.IsStableViewport(lastSnapshot, currentSnapshot))
             {

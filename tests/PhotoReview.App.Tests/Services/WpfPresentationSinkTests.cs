@@ -1,4 +1,3 @@
-using System.Threading;
 using System.Windows.Threading;
 using PhotoReview.App.Services;
 using PhotoReview.Core.Diagnostics;

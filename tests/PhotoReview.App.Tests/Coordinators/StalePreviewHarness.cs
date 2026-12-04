@@ -7,11 +7,6 @@ using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
-using PhotoReview.Imaging;
-using PhotoReview.Imaging.Caching;
-using PhotoReview.Imaging.Decoding;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 
@@ -66,8 +61,6 @@ internal sealed class StaleFakeImage : IDecodedImage
     public int OriginalWidth { get; }
 
     public int OriginalHeight { get; }
-
-    public ShownImage Shown => (ShownImage)PlatformImage;
 }
 
 internal enum UiEventKind
@@ -664,31 +657,16 @@ internal sealed class StalePreviewHarness : IDisposable
     }
 }
 
-/// <summary>Preload controller that preloads nothing and records what the presenter told it.</summary>
+/// <summary>Preload controller that preloads nothing.</summary>
 internal sealed class StalePreloadController : IPreloadController
 {
-    private readonly object _gate = new();
-    private readonly List<int> _preloadAround = [];
-
-    public IReadOnlyList<int> PreloadAroundCalls
-    {
-        get
-        {
-            lock (_gate) return [.. _preloadAround];
-        }
-    }
-
     public void NotifyNavigation(int index)
     {
     }
 
     public TimeSpan GetViewerDecodeDelay() => TimeSpan.Zero;
 
-    public Task PreloadAroundAsync(int center)
-    {
-        lock (_gate) _preloadAround.Add(center);
-        return Task.CompletedTask;
-    }
+    public Task PreloadAroundAsync(int center) => Task.CompletedTask;
 
     public bool TryConsumePreloadedKey(ImageCacheKey key) => false;
 

@@ -1,5 +1,4 @@
 using System.Globalization;
-using PhotoReview.App;
 using PhotoReview.App.Input;
 using PhotoReview.App.Menus;
 using PhotoReview.Core.Abstractions;

@@ -1,7 +1,6 @@
 ﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -9,7 +8,6 @@ using System.Windows.Threading;
 using PhotoReview.App.Services;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Diagnostics;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Services;
 

@@ -1,7 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Imaging.Decoding.Wic;
 using PhotoReview.Imaging.Tests.Fixtures;
 
 namespace PhotoReview.Imaging.Tests.Decoding;

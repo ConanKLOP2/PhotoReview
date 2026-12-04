@@ -33,8 +33,6 @@ internal sealed class SizedShellWindow(ShellWindow real, double width, double he
 
     public bool HasPointerCapture => real.HasPointerCapture;
 
-    public ShellCursor Cursor => real.Cursor;
-
     public event EventHandler? ClientSizeChanged;
 
     public event EventHandler? DpiChanged
@@ -140,8 +138,6 @@ internal sealed class InputHarness : IDisposable
 
     public ManualFrameClock Clock { get; }
 
-    public ShellWindow Real => _real;
-
     public SizedShellWindow Window { get; }
 
     public RecordingInputHost Host { get; }
@@ -163,8 +159,6 @@ internal sealed class InputHarness : IDisposable
     public long Timestamp { get; set; }
 
     public PointD? ScriptedMouse { get; set; }
-
-    public nint Hwnd => _real.Hwnd;
 
     public void SetBitmap(double width, double height) => _bitmap = (width, height);
 

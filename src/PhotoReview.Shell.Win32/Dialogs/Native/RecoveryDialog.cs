@@ -5,7 +5,6 @@ using PhotoReview.App;
 using PhotoReview.App.Presenters;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.FileActions;
-using PhotoReview.Core.IO;
 using PhotoReview.Core.Localization;
 using PhotoReview.Shell.Interop;
 

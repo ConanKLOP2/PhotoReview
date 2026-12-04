@@ -157,18 +157,13 @@ internal static class DialogConstants
     public const uint WmCtlColorStatic = 0x0138;
     public const uint DmGetDefId = 0x0400;
     public const uint DmSetDefId = 0x0401;
-    public const uint BmSetStyle = 0x00F4;
     public const uint EmSetSel = 0x00B1;
     public const uint EmGetSel = 0x00B0;
     /// <summary>EN_CHANGE: the text of an edit control changed (WM_COMMAND notification code).</summary>
     public const int EnChange = 0x0300;
-    public const uint EmSetLimitText = 0x00C5;
-    public const uint EmGetRect = 0x00B2;
-    public const uint EmSetRect = 0x00B3;
     public const uint EsMultiline = 0x0004;
     public const uint LbAddString = 0x0180;
     public const uint LbResetContent = 0x0184;
-    public const uint LbSetCurSel = 0x0186;
     public const uint LbGetCount = 0x018B;
     public const uint LbGetTextLen = 0x018A;
     public const uint LbGetText = 0x0189;
@@ -187,19 +182,16 @@ internal static class DialogConstants
     public const uint WsVScroll = 0x00200000;
     public const uint WsHScroll = 0x00100000;
     public const uint WsDisabled = 0x08000000;
-    public const uint WsDlgFrame = 0x00400000;
     public const uint WsExDlgModalFrame = 0x00000001;
     public const uint WsExClientEdge = 0x00000200;
     public const uint WsExControlParent = 0x00010000;
     public const uint BsPushButton = 0x0000;
     public const uint BsDefPushButton = 0x0001;
     public const uint EsAutoHScroll = 0x0080;
-    public const uint SsLeft = 0x0000;
     public const uint SsNoPrefix = 0x0080;
     public const uint LbsNotify = 0x0001;
     public const uint LbsNoIntegralHeight = 0x0100;
     public const uint DsModalFrame = 0x0080;
-    public const uint DsSetFont = 0x0040;
     public const uint DsNoFailCreate = 0x0010;
 
     // DrawText
@@ -210,7 +202,6 @@ internal static class DialogConstants
     public const uint DtSingleLine = 0x0020;
     public const uint DtCalcRect = 0x0400;
     public const uint DtNoPrefix = 0x0800;
-    public const uint DtEditControl = 0x2000;
 
     // SystemParametersInfo
     public const uint SpiGetNonClientMetrics = 0x0029;

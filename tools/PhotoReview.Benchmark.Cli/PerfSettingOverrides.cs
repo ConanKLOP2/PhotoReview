@@ -1,6 +1,5 @@
 using System.Globalization;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
 
 namespace PhotoReview.Benchmark.Cli;
 

@@ -1,6 +1,4 @@
-using System.IO;
 using Microsoft.Extensions.DependencyInjection;
-using PhotoReview.App;
 using PhotoReview.App.Presenters;
 using PhotoReview.App.Services;
 using PhotoReview.Core;
@@ -12,7 +10,6 @@ using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
 using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Interop;
-using PhotoReview.Shell.Win32.Dialogs;
 using PhotoReview.Shell.Win32.Dialogs.Native;
 using static PhotoReview.Shell.Tests.Dialogs.Native.NativeDialogTestKit;
 
@@ -28,8 +25,6 @@ namespace PhotoReview.Shell.Tests.Dialogs.Native;
 [Trait("Category", "UI")]
 public sealed class RecoveryDialogDataSafetyTests
 {
-    private static readonly TimeSpan Bound = RecoveryRig.Bound;
-
     private static Func<JournalEntry, Task<RecoveryRetryResult>> RealRetry(RecoveryRig rig, List<(string Id, bool Confirmed)>? calls = null)
         => entry =>
         {

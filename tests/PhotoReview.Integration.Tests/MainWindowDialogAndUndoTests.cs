@@ -4,7 +4,6 @@ using System.Windows.Media.Imaging;
 using PhotoReview.App;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Localization;
-using PhotoReview.Core.Model;
 using PhotoReview.Integration.Tests.Infrastructure;
 
 namespace PhotoReview.Integration.Tests;

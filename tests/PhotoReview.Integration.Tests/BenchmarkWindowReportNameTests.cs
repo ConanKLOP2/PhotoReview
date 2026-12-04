@@ -1,4 +1,3 @@
-using PhotoReview.App;
 using PhotoReview.App.Presenters;
 using PhotoReview.Benchmarking;
 

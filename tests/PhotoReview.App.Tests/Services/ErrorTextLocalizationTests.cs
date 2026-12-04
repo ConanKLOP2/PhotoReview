@@ -3,10 +3,8 @@ using PhotoReview.App.Coordinators;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Catalog;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Localization;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.App.Tests.Services;
 
@@ -114,10 +112,8 @@ public sealed class ErrorTextLocalizationTests : IDisposable
     private sealed class NoRecycleBin : IRecycleBin
     {
 #pragma warning disable CA1822 // interface members
-        public void Recycle(string path) { }
         public void SendToRecycleBin(string path) { }
         public bool TryRestore(string path, long length, DateTime lastWriteUtc) => false;
-        public bool IsAccessible => true;
 #pragma warning restore CA1822
     }
 }

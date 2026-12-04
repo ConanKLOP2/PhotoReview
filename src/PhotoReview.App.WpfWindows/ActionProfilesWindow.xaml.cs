@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Controls;
 using PhotoReview.App.Presenters;
 using PhotoReview.Core.Localization;
-using PhotoReview.Core.Model;
 
 namespace PhotoReview.App;
 

@@ -1,7 +1,5 @@
 using System.IO;
 using System.Runtime.InteropServices;
-using PhotoReview.Imaging.Caching;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Pixels;
 using PhotoReview.TestSupport.Windows;
 

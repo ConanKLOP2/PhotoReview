@@ -1,4 +1,3 @@
-using PhotoReview.Imaging.Raw;
 using PhotoReview.Imaging.Raw.Tiff;
 using static PhotoReview.Imaging.Tests.Raw.Tiff.TiffBytes;
 

@@ -415,7 +415,7 @@ public sealed class OperationJournal
     }
 
     // Retries append a new Prepared/Committed/Failed entry under the SAME Id as the
-    // attempt they're retrying (RecoveryRetryService.RetryMoveOrCopy), so an Id's
+    // attempt they're retrying (RecoveryRetryService.RetryMoveOrCopyAsync), so an Id's
     // state must be resolved from its most recent entry, not from "was any terminal
     // entry ever appended for this Id" — otherwise an old Failed entry permanently
     // shadows a later, still-in-flight retry under the same Id.

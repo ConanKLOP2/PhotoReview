@@ -126,7 +126,7 @@ public sealed unsafe class SettingsTabAndEditCenterTests(ITestOutputHelper outpu
                         failures.Add($"{name}: {vsBefore} pixels in the page changed outside the focused control, box {box2}");
                     }
 
-                    foreach (var blank in BlankControls(dlg, pixels, width, height))
+                    foreach (var blank in BlankControls(dlg, pixels, width))
                     {
                         failures.Add($"{name}: control {blank} is blank (only page background)");
                     }
@@ -323,7 +323,7 @@ public sealed unsafe class SettingsTabAndEditCenterTests(ITestOutputHelper outpu
     }
 
     /// <summary>Visible, non-empty controls of the active page (fully inside the viewport) that show only the page background.</summary>
-    private static List<string> BlankControls(SettingsDialog dialog, byte[] pixels, int width, int height)
+    private static List<string> BlankControls(SettingsDialog dialog, byte[] pixels, int width)
     {
         var result = new List<string>();
         var origin = WindowRect(dialog.Hwnd);

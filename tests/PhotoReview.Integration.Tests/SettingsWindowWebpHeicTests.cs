@@ -4,7 +4,6 @@ using System.Windows;
 using PhotoReview.App;
 using PhotoReview.Imaging.Decoding.Wic;
 using PhotoReview.Integration.Tests.Infrastructure;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.Integration.Tests;
 

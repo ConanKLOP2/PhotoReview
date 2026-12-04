@@ -1,7 +1,4 @@
-using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
-using PhotoReview.App;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.Services;
 using PhotoReview.App.ViewModels;
@@ -12,12 +9,6 @@ using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Session;
-using PhotoReview.Core.Settings;
-using PhotoReview.Imaging;
-using PhotoReview.Imaging.Caching;
-using PhotoReview.Imaging.Decoding;
-using Xunit;
 
 namespace PhotoReview.App.Tests.ViewModels;
 
@@ -205,10 +196,8 @@ public sealed partial class MainViewModelNavigationTests : IDisposable
         // CA1822: Recycle and IsAccessible implement IRecycleBin (an instance interface
         // contract), so they cannot be marked static regardless of body content.
 #pragma warning disable CA1822
-        public void Recycle(string path) { }
         public void SendToRecycleBin(string path) { }
         public bool TryRestore(string path, long length, DateTime lastWriteUtc) => false;
-        public bool IsAccessible => true;
 #pragma warning restore CA1822
     }
 
@@ -394,7 +383,6 @@ public sealed partial class MainViewModelNavigationTests : IDisposable
 
         var initialInteraction = _clock.CurrentInteraction;
 
-        // Next
         await vm.NextAsync();
         Assert.Equal(1, vm.CurrentIndex);
         Assert.True(_clock.CurrentInteraction > initialInteraction);
@@ -405,13 +393,11 @@ public sealed partial class MainViewModelNavigationTests : IDisposable
         Assert.False(vm.CanNavigateNext);
         Assert.True(vm.CanNavigatePrevious);
 
-        // Previous
         await vm.PreviousAsync();
         Assert.Equal(1, vm.CurrentIndex);
         Assert.True(vm.CanNavigateNext);
         Assert.True(vm.CanNavigatePrevious);
 
-        // First
         await vm.FirstAsync();
         Assert.Equal(0, vm.CurrentIndex);
         Assert.False(vm.CanNavigatePrevious);

@@ -1,13 +1,9 @@
-using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App.Composition;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.IO;
-using Xunit;
 
 namespace PhotoReview.App.Tests.HotPath;
 
@@ -91,7 +87,6 @@ public sealed class RealPhotosManualTests : IDisposable
             // Step 3: Open folder and wait for load to complete
             await vm.OpenFolderAsync(fixtureDir);
 
-            // Verify folder is loaded with real photos
             Assert.True(vm.HasImages, "Real photos folder should have loaded images");
             Assert.True(vm.TotalFiles >= 2, "Should have loaded at least 2 real photos");
 
@@ -173,7 +168,6 @@ public sealed class RealPhotosManualTests : IDisposable
             // Step 3: Open folder and wait for load to complete
             await vm.OpenFolderAsync(fixtureDir);
 
-            // Verify folder is loaded
             Assert.True(vm.HasImages, "Real photos folder should have loaded images");
             var initialCatalogCount = vm.TotalFiles;
             Assert.True(initialCatalogCount >= 2, "Should have loaded at least 2 real photos");

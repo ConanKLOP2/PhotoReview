@@ -1,14 +1,8 @@
-using System.Collections.Generic;
 using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
 using PhotoReview.App.Coordinators;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
-using PhotoReview.TestSupport;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 
@@ -159,21 +153,10 @@ public sealed partial class FolderLoadCoordinatorTests
         public string WindowPlacementFile => @"C:\data\placement.json";
     }
 
-    private sealed class FakeClock : IClock
-    {
-        public DateTime UtcNow => new(2026, 9, 19, 12, 0, 0, DateTimeKind.Utc);
-    }
-
     private sealed class FakeExplorerOrderProvider : IExplorerOrderProvider
     {
         public Func<string, Task<ExplorerViewSnapshot>>? SnapshotHook { get; set; }
         public int QueryCount { get; private set; }
-
-        public Task<ExplorerViewSnapshot> TryGetSnapshotAsync(
-            string folder,
-            TimeSpan timeout,
-            CancellationToken cancellationToken) =>
-            TryGetSnapshotProgressiveAsync(folder, timeout, cancellationToken: cancellationToken);
 
         public Task<ExplorerViewSnapshot> TryGetSnapshotProgressiveAsync(
             string folder,
@@ -264,7 +247,6 @@ public sealed partial class FolderLoadCoordinatorTests
 
     private readonly FakeFileSystem _fs = new();
     private readonly FakeAppPaths _paths = new();
-    private readonly FakeClock _clock = new();
     private readonly ReviewCatalog _catalog = new();
     private readonly GenerationClock _genClock = new();
     private readonly FakeExplorerOrderProvider _explorerOrder = new();

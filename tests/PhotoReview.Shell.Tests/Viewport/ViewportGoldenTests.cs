@@ -1,4 +1,3 @@
-using PhotoReview.App.Input;
 using PhotoReview.App.ViewModels;
 using PhotoReview.App.Viewport;
 using PhotoReview.TestSupport.Golden;

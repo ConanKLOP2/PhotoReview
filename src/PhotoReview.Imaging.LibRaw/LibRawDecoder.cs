@@ -1,4 +1,3 @@
-using System.IO;
 using System.Buffers;
 using System.Runtime.InteropServices;
 using PhotoReview.Core.Model;

@@ -253,7 +253,6 @@ public class ReviewCatalogTests
         catalog.Reset(["img1.jpg", "img2.jpg", "img3.jpg"]);
         catalog.SetCurrent(1); // Pointing to img2.jpg
 
-        // Remove middle item (img2.jpg)
         var next = catalog.Remove("img2.jpg");
         Assert.Equal(1, next);
         Assert.Equal(1, catalog.CurrentIndex);

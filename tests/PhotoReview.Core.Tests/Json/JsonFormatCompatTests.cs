@@ -1,9 +1,6 @@
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Diagnostics;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Session;
-using PhotoReview.Core.Settings;
 using PhotoReview.Core.Tests.Fakes;
 
 namespace PhotoReview.Core.Tests.Json;

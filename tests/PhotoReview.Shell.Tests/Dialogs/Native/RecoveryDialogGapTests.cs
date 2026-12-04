@@ -1,9 +1,6 @@
-using System.ComponentModel;
-using System.IO;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App;
 using PhotoReview.App.Presenters;
-using PhotoReview.App.Services;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Diagnostics;

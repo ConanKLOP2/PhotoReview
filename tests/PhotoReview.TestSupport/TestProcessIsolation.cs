@@ -12,9 +12,6 @@ public static class TestProcessIsolation
     private static readonly object Gate = new();
     private static string? _root;
 
-    /// <summary>The process-wide fallback root (null until <see cref="Install"/> ran).</summary>
-    public static string? Root => _root;
-
     public static void Install()
     {
         lock (Gate)

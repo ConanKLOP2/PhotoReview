@@ -1,5 +1,4 @@
 using System.IO;
-using System.Threading.Tasks;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App.Composition;
@@ -9,10 +8,6 @@ using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
-using PhotoReview.Imaging.Caching;
-using PhotoReview.Imaging.Decoding;
-using PhotoReview.Imaging.Preload;
 using PhotoReview.Imaging.LibRaw;
 using PhotoReview.Imaging.Raw;
 using PhotoReview.TestSupport.Windows;

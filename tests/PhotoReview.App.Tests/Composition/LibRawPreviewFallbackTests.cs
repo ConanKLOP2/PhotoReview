@@ -1,7 +1,6 @@
 using System.IO;
 using PhotoReview.App.Composition;
 using PhotoReview.Imaging.Raw;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Composition;
 

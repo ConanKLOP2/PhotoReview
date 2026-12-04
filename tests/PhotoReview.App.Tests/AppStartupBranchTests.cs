@@ -11,8 +11,6 @@ using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
-using PhotoReview.TestSupport;
 using PhotoReview.TestSupport.Windows;
 
 namespace PhotoReview.App.Tests;
@@ -178,8 +176,6 @@ public sealed class AppStartupBranchTests
             File.WriteAllText(Paths.ConfigFile, json);
         }
 
-        public Task<T> OnUiAsync<T>(Func<Task<T>> body) => Ui.InvokeAsync(body).Task.Unwrap().WaitAsync(Bound);
-
         public Task OnUiAsync(Func<Task> body) => Ui.InvokeAsync(body).Task.Unwrap().WaitAsync(Bound);
 
         /// <summary>An uninitialised <see cref="App"/> bound to this rig's dispatcher; must run on the UI thread.</summary>
@@ -282,7 +278,7 @@ public sealed class AppStartupBranchTests
     /// <summary>Window properties are dispatcher-affine: read them on the rig's UI thread.</summary>
     private static T OnUi<T>(Rig rig, Func<T> read) => rig.Ui.Invoke(read, DispatcherPriority.Normal, CancellationToken.None, TimeSpan.FromSeconds(20));
 
-    private static Window? MainWindowOf(Rig rig, App app) => AppBase<Window?>(app, "_mainWindow");
+    private static Window? MainWindowOf(App app) => AppBase<Window?>(app, "_mainWindow");
 
     private static void SetField(App app, string name, object? value) =>
         typeof(App).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(app, value);
@@ -345,7 +341,7 @@ public sealed class AppStartupBranchTests
         var (folder, timeout) = Assert.Single(rig.Explorer.Prefetches);
         Assert.Equal(photos.Path, folder);
         Assert.Equal(TimeSpan.FromSeconds(3), timeout);
-        var window = Assert.IsType<MainWindow>(MainWindowOf(rig, app));
+        var window = Assert.IsType<MainWindow>(MainWindowOf(app));
         Assert.True(OnUi(rig, () => window.IsVisible));
         var scope = Field<PhotoReview.Platform.Windows.InstanceScope>(app, "_instanceScope");
         Assert.Same(scope, OnUi(rig, () => window.ViewModel.FolderOwnership));
@@ -411,7 +407,7 @@ public sealed class AppStartupBranchTests
         var app = await StartedAsync(rig);
 
         Assert.Empty(rig.Explorer.Prefetches);
-        Assert.IsType<MainWindow>(MainWindowOf(rig, app));
+        Assert.IsType<MainWindow>(MainWindowOf(app));
     }
 
     [Fact]
@@ -422,7 +418,7 @@ public sealed class AppStartupBranchTests
         var app = await StartedAsync(rig, Path.Combine(Path.GetTempPath(), "PhotoReview-Test-missing-" + Guid.NewGuid().ToString("N")));
 
         Assert.Empty(rig.Explorer.Prefetches);
-        Assert.IsType<MainWindow>(MainWindowOf(rig, app));
+        Assert.IsType<MainWindow>(MainWindowOf(app));
     }
 
     // ---- settings repairs ---------------------------------------------------------------------------------------
@@ -438,7 +434,7 @@ public sealed class AppStartupBranchTests
         var (title, message) = Assert.Single(rig.Dialogs.Messages);
         Assert.Equal(Tr.AppTitle, title);
         Assert.Equal(SettingsLoadRepairText.Build(["ImageCacheRamPercent"]), message);
-        Assert.IsType<MainWindow>(MainWindowOf(rig, app));
+        Assert.IsType<MainWindow>(MainWindowOf(app));
     }
 
     [Fact]
@@ -536,7 +532,7 @@ public sealed class AppStartupBranchTests
         var app = await StartedAsync(rig);
 
         Assert.True(AppLog.Enabled);
-        var window = Assert.IsType<MainWindow>(MainWindowOf(rig, app));
+        var window = Assert.IsType<MainWindow>(MainWindowOf(app));
         Assert.Equal("AGENT CHECK", window.ViewModel.InstanceLabel);
         var store = Field<IServiceProvider>(app, "_services").GetRequiredService<SettingsStore>();
         OnUi(rig, () => { store.Save(new AppSettings { LoggingEnabled = false }); return 0; });
@@ -552,7 +548,7 @@ public sealed class AppStartupBranchTests
 
         var app = await StartedAsync(rig);
 
-        var window = Assert.IsType<MainWindow>(MainWindowOf(rig, app));
+        var window = Assert.IsType<MainWindow>(MainWindowOf(app));
         Assert.Null(OnUi(rig, () => window.ViewModel.InstanceLabel));
     }
 
@@ -603,7 +599,7 @@ public sealed class AppStartupBranchTests
         var log = rig.ReadLog();
         Assert.Contains("Dispatcher exception", log, StringComparison.Ordinal);
         Assert.Contains("boom-dispatcher", log, StringComparison.Ordinal);
-        Assert.NotNull(MainWindowOf(rig, app));
+        Assert.NotNull(MainWindowOf(app));
     }
 
     [Fact]
@@ -680,7 +676,7 @@ public sealed class AppStartupBranchTests
 
         Assert.Equal([file], await received.Task.WaitAsync(Bound));
         Assert.Empty(rig.Dialogs.Messages);
-        Assert.Null(MainWindowOf(rig, app));
+        Assert.Null(MainWindowOf(app));
         Assert.Null(Field<object?>(app, "_instanceScope"));
         Assert.Null(Field<object?>(app, "_forwardCoalescer"));
         Assert.True(AppBase<bool>(app, "_isShuttingDown"));
@@ -701,7 +697,7 @@ public sealed class AppStartupBranchTests
 
         Assert.Equal([photos.Path], await received.Task.WaitAsync(Bound));
         Assert.Empty(rig.Dialogs.Messages);
-        Assert.Null(MainWindowOf(rig, app));
+        Assert.Null(MainWindowOf(app));
         Assert.True(AppBase<bool>(app, "_isShuttingDown"));
     }
 
@@ -716,7 +712,7 @@ public sealed class AppStartupBranchTests
         var (title, message) = Assert.Single(rig.Dialogs.Messages);
         Assert.Equal(Tr.AppTitle, title);
         Assert.Equal(Tr.AppAlreadyRunningNoResponse, message);
-        Assert.Null(MainWindowOf(rig, app));
+        Assert.Null(MainWindowOf(app));
         Assert.Null(Field<object?>(app, "_instanceScope"));
         Assert.Null(Field<object?>(app, "_forwardCoalescer"));
         Assert.True(AppBase<bool>(app, "_isShuttingDown"));
@@ -734,7 +730,7 @@ public sealed class AppStartupBranchTests
 
         var (_, message) = Assert.Single(rig.Dialogs.Messages);
         Assert.Equal(Tr.FolderAlreadyOpenInOtherInstance, message);
-        Assert.Null(MainWindowOf(rig, app));
+        Assert.Null(MainWindowOf(app));
     }
 
     // ---- App_Startup / FailStartup -----------------------------------------------------------------------------
@@ -762,7 +758,7 @@ public sealed class AppStartupBranchTests
         });
 
         var current = rig.App!;
-        Assert.IsType<MainWindow>(MainWindowOf(rig, current));
+        Assert.IsType<MainWindow>(MainWindowOf(current));
         Assert.Empty(rig.Dialogs.Errors);
         Assert.Equal(0, AppBase<int>(current, "_exitCode"));
         Assert.False(AppBase<bool>(current, "_isShuttingDown"));
@@ -791,7 +787,7 @@ public sealed class AppStartupBranchTests
         Assert.Contains("boom-startup", rig.ReadLog(), StringComparison.Ordinal);
         Assert.Equal(1, AppBase<int>(current, "_exitCode"));
         Assert.True(AppBase<bool>(current, "_isShuttingDown"));
-        Assert.Null(MainWindowOf(rig, current));
+        Assert.Null(MainWindowOf(current));
         Assert.Null(Field<object?>(current, "_services")); // Dispose ran
     }
 

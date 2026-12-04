@@ -59,9 +59,6 @@ internal sealed class ToolbarPanel : PanelElement
     /// <summary>Theo thứ tự Tab.</summary>
     public IReadOnlyList<ButtonElement> Buttons { get; }
 
-    /// <summary>Chỉ số nút đang giữ bàn phím; -1 = không nút nào (bàn phím ở ảnh).</summary>
-    public int FocusedIndex => _focusedIndex;
-
     /// <summary><c>ToolbarPanel.IsKeyboardFocusWithin</c>.</summary>
     public bool HasKeyboardFocus => _focusedIndex >= 0;
 
