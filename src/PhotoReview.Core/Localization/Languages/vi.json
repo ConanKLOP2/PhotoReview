@@ -791,9 +791,6 @@
   "main.menu.previousFolder": "Thư mục trước",
   "main.menu.previousFolder.automationName": "Mở thư mục trước",
   "settings.group.contextMenu": "Menu chuột phải",
-  "settings.showFolderMenuItems.label": "Hiện mục thư mục (Mở, Kế tiếp, Trước)",
-  "settings.showFolderMenuItems.automationName": "Hiện mục thư mục trong menu chuột phải",
-  "settings.showFolderMenuItems.hint": "Tắt sẽ ẩn Mở thư mục, Thư mục kế tiếp và Thư mục trước khỏi menu chuột phải. Phím tắt của chúng vẫn hoạt động.",
 
   "settings.keyboardZoomStepPercent.label": "Bước zoom bàn phím (%)",
   "settings.keyboardZoomStepPercent.automationName": "Bước zoom bàn phím, phần trăm",
@@ -824,12 +821,6 @@
   "settings.exportSettings": "Xuất cài đặt…",
   "settings.importSettings": "Nhập cài đặt…",
 
-  "settings.showZoomMenuItems.label": "Hiện mục thu phóng (Vừa khung, Thu phóng N%, Thu phóng)",
-  "settings.showZoomMenuItems.automationName": "Hiện mục thu phóng trong menu chuột phải",
-  "settings.showZoomMenuItems.hint": "Tắt (mặc định) sẽ ẩn Vừa khung, Thu phóng N% và menu con Thu phóng khỏi menu chuột phải. Phím tắt của chúng vẫn hoạt động.",
-  "settings.showRecycleMenuItem.label": "Hiện mục Đưa vào Thùng rác",
-  "settings.showRecycleMenuItem.automationName": "Hiện mục Đưa vào Thùng rác trong menu chuột phải",
-  "settings.showRecycleMenuItem.hint": "Tắt (mặc định) sẽ ẩn Đưa vào Thùng rác khỏi menu chuột phải. Phím tắt Đưa vào Thùng rác vẫn hoạt động.",
   "core.recovery.alreadyHandled": "Mục này đã được một cửa sổ PhotoReview khác xử lý, hoặc đang được thử lại ở đó. Không có gì bị thay đổi; mục đã được gỡ khỏi danh sách này.",
   "recovery.retry.stale.title": "Đã được xử lý ở nơi khác",
   "settings.group.raw": "Camera RAW",
