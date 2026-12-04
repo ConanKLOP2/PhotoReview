@@ -1,6 +1,4 @@
 using PhotoReview.App.Services;
-using PhotoReview.Imaging;
-using Xunit;
 using PixelRect = PhotoReview.App.Services.InitialViewportPredictor.PixelRect;
 
 namespace PhotoReview.App.Tests.Services;

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using PhotoReview.App.Services;
 using PhotoReview.Core.Model;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Services;
 

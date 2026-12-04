@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using PhotoReview.App.Input;
-using PhotoReview.Shell.Interop;
 using PhotoReview.Shell.Interop.Graphics;
 
 namespace PhotoReview.Shell.Rendering;

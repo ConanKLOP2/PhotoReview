@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Runtime.InteropServices;
 using PhotoReview.App.Input;
 using PhotoReview.Core.Abstractions;

@@ -5,7 +5,6 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using PhotoReview.App.Presenters;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Core.IO;
 using PhotoReview.Core.Localization;
 
 namespace PhotoReview.App;

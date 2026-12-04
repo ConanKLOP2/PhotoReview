@@ -1,5 +1,4 @@
 using PhotoReview.Core.Catalog;
-using PhotoReview.Core.FileActions;
 
 namespace PhotoReview.App.Coordinators;
 

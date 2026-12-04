@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using PhotoReview.App.Composition;
-using PhotoReview.Core.Diagnostics;
 using PhotoReview.Shell.Win32.Startup;
 
 namespace PhotoReview.Shell.Tests.Startup;

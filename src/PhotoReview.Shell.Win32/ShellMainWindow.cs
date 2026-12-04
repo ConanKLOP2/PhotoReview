@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using PhotoReview.App;
 using PhotoReview.App.Input;
 using PhotoReview.App.Services;
 using PhotoReview.App.ViewModels;

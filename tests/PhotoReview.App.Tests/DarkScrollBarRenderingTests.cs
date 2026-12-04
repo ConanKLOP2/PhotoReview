@@ -1,6 +1,4 @@
-using System.Linq;
 using System.Reflection;
-using PhotoReview.App;
 using PhotoReview.TestSupport.Windows;
 using System.Windows;
 using System.Windows.Controls;

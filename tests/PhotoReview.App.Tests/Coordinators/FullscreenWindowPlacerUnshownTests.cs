@@ -1,6 +1,5 @@
 using System.Windows;
 using PhotoReview.App.Coordinators;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

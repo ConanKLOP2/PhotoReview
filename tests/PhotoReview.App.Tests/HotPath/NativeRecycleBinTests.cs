@@ -1,12 +1,9 @@
-using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Model;
 using PhotoReview.Platform.Windows;
-using Xunit;
 
 namespace PhotoReview.App.Tests.HotPath;
 

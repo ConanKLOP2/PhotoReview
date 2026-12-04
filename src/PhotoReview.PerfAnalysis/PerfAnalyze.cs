@@ -1,6 +1,3 @@
-using System.IO;
-
-
 namespace PhotoReview.PerfAnalysis;
 
 /// <summary>

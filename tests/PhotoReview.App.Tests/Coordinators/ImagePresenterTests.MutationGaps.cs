@@ -4,8 +4,6 @@ using PhotoReview.App.Coordinators;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Model;
-using PhotoReview.Imaging.Decoding;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

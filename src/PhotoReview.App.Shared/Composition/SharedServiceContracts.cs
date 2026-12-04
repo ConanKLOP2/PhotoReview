@@ -1,5 +1,4 @@
 using PhotoReview.App.Coordinators;
-using PhotoReview.Imaging.Decoding;
 
 namespace PhotoReview.App.Composition;
 

@@ -2,7 +2,6 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Input;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Core.Localization;
 using PhotoReview.Shell.Win32.Dialogs;
 using Xunit.Abstractions;
 

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using Xunit;
 using Xunit.Abstractions;
 
 namespace PhotoReview.Imaging.Tests.Quality;

@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using System.IO;
 using System.Windows.Media.Imaging;
-using PhotoReview.App;
 using PhotoReview.Core.Caching;
 using PhotoReview.Core.Catalog;
 using PhotoReview.PerfAnalysis;

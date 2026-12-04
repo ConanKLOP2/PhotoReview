@@ -1,7 +1,5 @@
-using System.IO;
 using System.Runtime.InteropServices;
 using PhotoReview.App;
-using PhotoReview.Core;
 using PhotoReview.Core.FileActions;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Model;

@@ -1,6 +1,3 @@
-using PhotoReview.TestSupport;
-using Xunit;
-
 namespace PhotoReview.Core.Tests;
 
 /// <summary>

@@ -1,5 +1,3 @@
-using System.IO;
-
 namespace PhotoReview.Imaging.Raw.Tiff;
 
 /// <summary>

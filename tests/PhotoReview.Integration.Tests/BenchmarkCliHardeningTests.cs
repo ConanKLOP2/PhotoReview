@@ -4,7 +4,6 @@ using System.Text;
 using System.Windows.Input;
 using PhotoReview.Benchmark.Cli;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
 using PhotoReview.Imaging.Tests.Raw;
 
 namespace PhotoReview.Integration.Tests;

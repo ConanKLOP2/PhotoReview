@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using PhotoReview.App.Input;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Model;

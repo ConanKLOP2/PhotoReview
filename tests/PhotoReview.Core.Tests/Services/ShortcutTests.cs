@@ -1,5 +1,3 @@
-using PhotoReview.Core.Abstractions;
-using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
 
 namespace PhotoReview.Core.Tests.Services;

@@ -1,7 +1,5 @@
-using PhotoReview.App.Presenters;
 using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Tests.Dialogs.Native;
-using PhotoReview.Shell.Win32.Dialogs.Native;
 using PhotoReview.Shell.Win32.Dialogs.SettingsUi;
 using PhotoReview.TestSupport;
 using static PhotoReview.Shell.Tests.Dialogs.Native.NativeDialogTestKit;

@@ -6,7 +6,6 @@ using System.Windows.Threading;
 using PhotoReview.App.Presenters;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Localization;
-using PhotoReview.Imaging.Wpf;
 
 namespace PhotoReview.App;
 

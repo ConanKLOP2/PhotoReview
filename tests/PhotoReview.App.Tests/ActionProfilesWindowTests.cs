@@ -2,8 +2,6 @@ using System.Reflection;
 using System.Windows;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
-using Xunit;
 
 namespace PhotoReview.App.Tests;
 

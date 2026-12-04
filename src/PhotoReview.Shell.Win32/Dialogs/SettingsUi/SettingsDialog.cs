@@ -6,7 +6,6 @@ using PhotoReview.App.Localization;
 using PhotoReview.App.Presenters;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Localization;
-using PhotoReview.Core.Model;
 using PhotoReview.Core.Settings;
 using PhotoReview.Imaging.Decoding;
 using PhotoReview.Core.Updates;

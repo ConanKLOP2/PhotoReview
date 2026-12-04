@@ -1,7 +1,4 @@
 ﻿using System.IO;
-using PhotoReview.Imaging.Caching;
-using PhotoReview.Imaging.Decoding;
-using PhotoReview.TestSupport.Windows.Fixtures;
 
 namespace PhotoReview.Imaging.Tests.Caching;
 

@@ -4,7 +4,6 @@ using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
-using PhotoReview.Core.IO;
 
 namespace PhotoReview.App.Composition;
 

@@ -1,5 +1,3 @@
-using System.IO;
-
 namespace PhotoReview.Imaging.Caching;
 
 /// <summary>

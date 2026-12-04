@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using PhotoReview.Shell.Interop;
-using PhotoReview.Shell.Win32.Windowing;
 using N = PhotoReview.Shell.Interop.DialogChromeNative;
 
 namespace PhotoReview.Shell.Win32.Dialogs.Native;

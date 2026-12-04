@@ -6,13 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App.Diagnostics;
 using PhotoReview.App.Composition;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Core.Catalog;
-using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Instance;
-using PhotoReview.Core.IO;
-using PhotoReview.Imaging.Raw;
-using PhotoReview.Imaging.LibRaw;
-using PhotoReview.Imaging.Decoding.Wic;
 
 namespace PhotoReview.App;
 

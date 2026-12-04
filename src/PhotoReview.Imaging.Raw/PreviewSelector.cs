@@ -1,4 +1,3 @@
-using System.IO;
 using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Metadata;
 

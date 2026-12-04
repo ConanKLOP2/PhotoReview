@@ -1,6 +1,4 @@
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Input;
 

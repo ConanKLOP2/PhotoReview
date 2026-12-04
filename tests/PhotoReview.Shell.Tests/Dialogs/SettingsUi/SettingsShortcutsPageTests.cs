@@ -6,7 +6,6 @@ using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Interop;
-using PhotoReview.Shell.Win32.Dialogs;
 using PhotoReview.Shell.Win32.Dialogs.Native;
 using PhotoReview.Shell.Win32.Dialogs.SettingsUi;
 using PhotoReview.Shell.Win32.Dialogs.SettingsUi.Pages;

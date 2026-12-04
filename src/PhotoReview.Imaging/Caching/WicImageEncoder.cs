@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Intrinsics;

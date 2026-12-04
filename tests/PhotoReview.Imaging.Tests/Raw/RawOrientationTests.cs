@@ -1,9 +1,7 @@
 using System.IO;
 using System.Windows.Media.Imaging;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Imaging.Raw;
 using PhotoReview.Imaging.Tests.Fixtures;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests.Raw;
 

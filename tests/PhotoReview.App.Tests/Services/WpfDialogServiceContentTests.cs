@@ -7,10 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App.Services;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Localization;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Services;
 

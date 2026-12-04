@@ -1,7 +1,5 @@
 using PhotoReview.Imaging.Metadata;
-using PhotoReview.Imaging.Raw;
 using PhotoReview.Imaging.Tests.Metadata;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests.Raw;
 

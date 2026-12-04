@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using PhotoReview.Platform.Windows.Shell;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
 

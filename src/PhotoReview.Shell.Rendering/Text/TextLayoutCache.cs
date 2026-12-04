@@ -1,5 +1,4 @@
 using PhotoReview.App.Input;
-using PhotoReview.Shell.Interop;
 using PhotoReview.Shell.Interop.Graphics;
 
 namespace PhotoReview.Shell.Rendering;

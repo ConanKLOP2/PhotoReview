@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using PhotoReview.Core.Diagnostics;
 
 namespace PhotoReview.Platform.Windows.Shell;
 

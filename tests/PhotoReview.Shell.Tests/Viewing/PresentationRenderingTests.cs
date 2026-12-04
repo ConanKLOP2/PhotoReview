@@ -1,7 +1,6 @@
 using PhotoReview.App.Input;
 using PhotoReview.Core.Model;
 using PhotoReview.Imaging.Pixels;
-using PhotoReview.Shell.Interop;
 using PhotoReview.Shell.Rendering;
 using PhotoReview.Shell.Tests.Overlay;
 using PhotoReview.Shell.Tests.Rendering;

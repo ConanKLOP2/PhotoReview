@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using PhotoReview.App.Input;
 using PhotoReview.Core.Diagnostics;
-using PhotoReview.Imaging.Pixels;
 using PhotoReview.Shell.Rendering;
 using PhotoReview.Shell.Win32.Viewing;
 

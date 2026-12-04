@@ -1,7 +1,6 @@
 using PhotoReview.App;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.Input;
-using PhotoReview.App.Localization;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Diagnostics;

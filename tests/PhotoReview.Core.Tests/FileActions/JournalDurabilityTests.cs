@@ -1,5 +1,4 @@
 using System.Text;
-using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.IO;

@@ -1,5 +1,3 @@
-using PhotoReview.Core.FileActions;
-
 namespace PhotoReview.App.Coordinators;
 
 /// <summary>How a "rename the photo being viewed" request ended (FEAT-RENAME, PR2 gate; the dialog that asks for the name is PR3).</summary>

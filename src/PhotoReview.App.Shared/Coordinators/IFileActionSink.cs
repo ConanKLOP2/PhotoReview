@@ -1,5 +1,3 @@
-using PhotoReview.Core.Model;
-
 namespace PhotoReview.App.Coordinators;
 
 /// <summary>

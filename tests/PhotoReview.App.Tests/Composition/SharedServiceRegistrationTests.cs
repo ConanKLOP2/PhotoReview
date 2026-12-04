@@ -10,12 +10,8 @@ using PhotoReview.App.Services;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Diagnostics;
-using PhotoReview.Core.IO;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Pixels;
-using PhotoReview.TestSupport;
 using ImageSource = System.Windows.Media.ImageSource;
 
 namespace PhotoReview.App.Tests.Composition;

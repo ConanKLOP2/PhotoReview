@@ -1,4 +1,3 @@
-using System.IO;
 using PhotoReview.Platform.Windows;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Model;

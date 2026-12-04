@@ -1,7 +1,5 @@
 using System.IO;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Imaging.Raw;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests.Raw;
 

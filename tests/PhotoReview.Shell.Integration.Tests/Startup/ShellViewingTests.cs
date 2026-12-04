@@ -7,10 +7,8 @@ using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Model;
 using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Pixels;
-using PhotoReview.Shell.Rendering;
 using PhotoReview.Shell.Win32;
 using PhotoReview.Shell.Win32.Startup;
-using PhotoReview.Shell.Win32.Viewing;
 
 namespace PhotoReview.Shell.Integration.Tests.Startup;
 

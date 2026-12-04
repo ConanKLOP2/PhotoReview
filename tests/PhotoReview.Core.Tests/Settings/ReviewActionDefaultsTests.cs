@@ -1,5 +1,4 @@
 using PhotoReview.Core.Model;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.Core.Tests.Settings;
 

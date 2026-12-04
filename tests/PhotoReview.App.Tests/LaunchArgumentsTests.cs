@@ -1,6 +1,4 @@
 using System.IO;
-using PhotoReview.TestSupport;
-using Xunit;
 
 namespace PhotoReview.App.Tests;
 

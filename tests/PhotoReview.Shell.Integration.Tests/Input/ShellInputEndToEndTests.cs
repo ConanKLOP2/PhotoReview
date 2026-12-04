@@ -4,7 +4,6 @@ using PhotoReview.App.Input;
 using PhotoReview.Shell.Integration.Tests.Startup;
 using PhotoReview.Shell.Interop;
 using PhotoReview.Shell.Tests.Input;
-using PhotoReview.Shell.Win32;
 using PhotoReview.Shell.Win32.Hosting.PendingInterop;
 using PhotoReview.Shell.Win32.Input;
 using PhotoReview.Shell.Win32.Startup;

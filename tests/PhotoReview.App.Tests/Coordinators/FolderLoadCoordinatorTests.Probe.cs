@@ -1,11 +1,6 @@
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using PhotoReview.App.Coordinators;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Model;
-using PhotoReview.TestSupport;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

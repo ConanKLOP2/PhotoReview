@@ -1,12 +1,9 @@
 using PhotoReview.Benchmark.Cli;
 using System.Diagnostics;
 using System.Globalization;
-using System.IO;
 using System.Text;
 using System.Windows.Media.Imaging;
-using PhotoReview.App;
 using PhotoReview.Core.Catalog;
-using PhotoReview.Imaging.Decoding;
 
 /// <summary>
 /// D05: <c>--io-decode-split &lt;folder&gt; &lt;outDir&gt; [widths] [max]</c> splits a preview

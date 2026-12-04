@@ -1,6 +1,5 @@
 using System.IO;
 using PhotoReview.App.Coordinators;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
 

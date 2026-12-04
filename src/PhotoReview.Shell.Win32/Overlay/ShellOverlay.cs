@@ -1,7 +1,5 @@
-using PhotoReview.App;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.Input;
-using PhotoReview.App.Menus;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Rendering;

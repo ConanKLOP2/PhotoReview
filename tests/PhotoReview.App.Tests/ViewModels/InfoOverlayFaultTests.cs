@@ -1,9 +1,6 @@
 using System.IO;
-using System.Threading.Tasks;
-using PhotoReview.App.Coordinators;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Localization;
-using Xunit;
 
 namespace PhotoReview.App.Tests.ViewModels;
 

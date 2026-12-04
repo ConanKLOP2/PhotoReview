@@ -1,4 +1,3 @@
-using System.IO;
 using PhotoReview.Core.Catalog;
 
 namespace PhotoReview.App.Services;

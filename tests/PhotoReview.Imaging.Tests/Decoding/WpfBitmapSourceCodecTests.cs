@@ -1,9 +1,7 @@
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Pixels;
 using PhotoReview.TestSupport.Windows;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests.Decoding;
 

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using PhotoReview.Core.Model;
 using PhotoReview.Imaging.Pixels;
 using PhotoReview.TestSupport.Windows;
 

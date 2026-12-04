@@ -1,5 +1,4 @@
 using System.IO;
-using PhotoReview.TestSupport.Windows.Fixtures;
 
 namespace PhotoReview.Imaging.Tests.Caching;
 

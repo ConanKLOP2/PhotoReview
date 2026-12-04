@@ -8,10 +8,7 @@ using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Integration.Tests.Input;
 using PhotoReview.Shell.Integration.Tests.Startup;
 using PhotoReview.Shell.Interop;
-using PhotoReview.Shell.Win32;
-using PhotoReview.Shell.Win32.Hosting.PendingInterop;
 using PhotoReview.Shell.Win32.Menus;
-using PhotoReview.Shell.Win32.Startup;
 
 namespace PhotoReview.Shell.Integration.Tests.Menus;
 

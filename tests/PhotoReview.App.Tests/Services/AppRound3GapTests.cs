@@ -1,9 +1,7 @@
 using System.Globalization;
 using System.IO;
-using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using PhotoReview.App.Composition;
@@ -12,7 +10,6 @@ using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Model;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Services;
 

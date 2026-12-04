@@ -1,7 +1,6 @@
 ﻿using System.Text;
 using System.Diagnostics;
 using System.Globalization;
-using System.Linq;
 using System.Text.Json;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.IO;

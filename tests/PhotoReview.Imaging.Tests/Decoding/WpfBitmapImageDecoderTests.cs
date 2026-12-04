@@ -1,6 +1,4 @@
 ﻿using System.IO;
-using PhotoReview.Imaging;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Tests.Fixtures;
 
 namespace PhotoReview.Imaging.Tests.Decoding;

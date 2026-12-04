@@ -1,4 +1,3 @@
-using System.Globalization;
 using PhotoReview.App.Localization;
 using PhotoReview.App.Presenters;
 using PhotoReview.Core.Abstractions;
@@ -9,7 +8,6 @@ using PhotoReview.Core.Model;
 using PhotoReview.Core.Settings;
 using PhotoReview.Core.Updates;
 using PhotoReview.Shell.Interop;
-using PhotoReview.Shell.Win32.Dialogs.Native;
 using PhotoReview.Shell.Win32.Dialogs.SettingsUi;
 using PhotoReview.Shell.Win32.Dialogs.SettingsUi.Pages;
 using PhotoReview.TestSupport;

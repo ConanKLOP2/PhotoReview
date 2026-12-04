@@ -1,5 +1,4 @@
 using System.Windows.Input;
-using PhotoReview.App.Input;
 using PhotoReview.TestSupport.Golden;
 
 namespace PhotoReview.App.Tests.Golden;

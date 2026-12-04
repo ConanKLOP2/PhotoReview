@@ -5,10 +5,8 @@ using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App.Composition;
 using PhotoReview.Core.Abstractions;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.Instance;
 using PhotoReview.Core.Model;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.App.Tests;
 

@@ -7,8 +7,6 @@ using PhotoReview.App.Presenters;
 using PhotoReview.Benchmarking;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Localization;
-using PhotoReview.Core.Model;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.App.Tests.Presenters;
 

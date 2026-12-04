@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.Tests.ViewModels;
 using PhotoReview.Core.Abstractions;

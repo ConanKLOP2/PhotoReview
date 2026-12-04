@@ -1,4 +1,3 @@
-using System.IO;
 using PhotoReview.Core.IO;
 
 namespace PhotoReview.App.Tests.Coordinators;

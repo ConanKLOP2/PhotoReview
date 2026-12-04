@@ -1,9 +1,7 @@
-using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using PhotoReview.App.ViewModels;
-using Xunit;
 
 namespace PhotoReview.App.Tests.ViewModels;
 

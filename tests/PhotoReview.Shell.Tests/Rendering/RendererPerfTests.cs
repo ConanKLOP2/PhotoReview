@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using PhotoReview.App.Input;
 using PhotoReview.Imaging.Pixels;
 using PhotoReview.Shell.Rendering;

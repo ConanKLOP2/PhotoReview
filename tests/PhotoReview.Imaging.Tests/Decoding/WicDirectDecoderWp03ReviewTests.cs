@@ -1,12 +1,8 @@
 using System.IO;
 using System.Runtime.InteropServices;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Decoding.Wic;
 using PhotoReview.Imaging.Pixels;
 using PhotoReview.Imaging.Tests.Fixtures;
-using PhotoReview.TestSupport;
-using PhotoReview.TestSupport.Windows.Fixtures;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests.Decoding;
 

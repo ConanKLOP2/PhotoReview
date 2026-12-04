@@ -2,7 +2,6 @@ using PhotoReview.App.Input;
 using PhotoReview.App.Menus;
 using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Rendering;
-using PhotoReview.Shell.Win32;
 using PhotoReview.Shell.Win32.Menus;
 using PhotoReview.Shell.Win32.Overlay;
 

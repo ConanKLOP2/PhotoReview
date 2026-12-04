@@ -1,9 +1,7 @@
 using System.Diagnostics;
-using System.Threading.Tasks;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Model;
-using Xunit;
 
 namespace PhotoReview.Core.Tests.FileActions;
 

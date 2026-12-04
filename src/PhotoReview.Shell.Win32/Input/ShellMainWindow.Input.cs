@@ -1,7 +1,5 @@
 using System.ComponentModel;
-using PhotoReview.App;
 using PhotoReview.App.Input;
-using PhotoReview.App.Localization;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Localization;

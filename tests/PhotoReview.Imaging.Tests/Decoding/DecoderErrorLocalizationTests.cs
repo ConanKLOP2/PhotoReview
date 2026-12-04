@@ -1,11 +1,7 @@
 using System.IO;
-using System.Threading.Tasks;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Tests.Fixtures;
-using PhotoReview.TestSupport;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests.Decoding;
 

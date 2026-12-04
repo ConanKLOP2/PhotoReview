@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
 using PhotoReview.App.Services;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Services;
 

@@ -1,6 +1,3 @@
-using PhotoReview.Imaging.Raw;
-using Xunit;
-
 namespace PhotoReview.Imaging.Tests.Raw;
 
 public sealed class Cr3AndRafReaderTests

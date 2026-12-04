@@ -1,9 +1,7 @@
-using System.Collections.Generic;
 using System.IO;
 using PhotoReview.App.Coordinators;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.IO;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

@@ -1,8 +1,6 @@
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Model;
 using PhotoReview.Imaging.Decoding.Wic;
-using PhotoReview.Imaging.Decoding;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.LibRaw;
 using PhotoReview.Imaging.TurboJpeg;
 

@@ -7,11 +7,6 @@ using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
-using PhotoReview.Imaging;
-using PhotoReview.Imaging.Caching;
-using PhotoReview.Imaging.Decoding;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

@@ -1,16 +1,13 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
-using System.Windows.Interop;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App.Services;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Win32.Dialogs;
-using PhotoReview.Shell.Win32.Hosting;
 using PhotoReview.Shell.Win32.Startup;
-using PhotoReview.Shell.Win32.Viewing;
 using PhotoReview.TestSupport;
 using Xunit.Abstractions;
 

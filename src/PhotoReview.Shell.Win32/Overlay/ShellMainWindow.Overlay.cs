@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
-using PhotoReview.App;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.Input;
 using PhotoReview.App.ViewModels;
@@ -8,7 +7,6 @@ using PhotoReview.App.Viewport;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Settings;
-using PhotoReview.Shell.Interop;
 using PhotoReview.Shell.Rendering;
 using PhotoReview.Shell.Win32.Menus;
 using PhotoReview.Shell.Win32.Overlay;

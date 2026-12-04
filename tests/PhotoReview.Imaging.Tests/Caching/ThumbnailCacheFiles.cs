@@ -1,7 +1,6 @@
 ﻿using System.IO;
 using System.Security.Cryptography;
 using System.Text;
-using PhotoReview.Imaging.Caching;
 
 namespace PhotoReview.Imaging.Tests.Caching;
 

@@ -1,5 +1,4 @@
 ﻿using System.IO;
-using System.Windows.Media.Imaging;
 using PhotoReview.Core.Model;
 using PhotoReview.Imaging.Pixels;
 using PhotoReview.Imaging.Tests.Fixtures;

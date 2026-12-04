@@ -1,5 +1,4 @@
 ﻿using System.Runtime.InteropServices;
-using PhotoReview.Shell.Interop;
 using PhotoReview.Shell.Interop.Graphics;
 using PhotoReview.Shell.Interop.Shell;
 using PhotoReview.Shell.Win32.Dialogs;

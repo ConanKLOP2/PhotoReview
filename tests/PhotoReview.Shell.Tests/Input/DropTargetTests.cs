@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
-using System.Text;
 using PhotoReview.Shell.Interop;
 using PhotoReview.Shell.Interop.Shell;
 using PhotoReview.Shell.Win32.Input;

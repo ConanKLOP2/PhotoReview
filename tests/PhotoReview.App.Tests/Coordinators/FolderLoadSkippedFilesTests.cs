@@ -1,16 +1,12 @@
-using System.Collections.Generic;
 using System.IO;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using System.Threading.Tasks;
 using PhotoReview.App.Coordinators;
 using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.IO;
-using PhotoReview.Core.Settings;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

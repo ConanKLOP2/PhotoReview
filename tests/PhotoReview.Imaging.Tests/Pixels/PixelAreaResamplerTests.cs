@@ -1,5 +1,4 @@
 using PhotoReview.Imaging.Pixels;
-using PhotoReview.Imaging.TurboJpeg;
 using PhotoReview.TestSupport.Windows;
 
 namespace PhotoReview.Imaging.Tests.Pixels;

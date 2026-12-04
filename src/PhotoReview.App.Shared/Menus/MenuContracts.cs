@@ -1,5 +1,3 @@
-using PhotoReview.Core.Settings;
-
 namespace PhotoReview.App.Menus;
 
 // C-12 (NO-WPF-EXEC-PLAN mục 5): mô hình menu dùng chung; builder thực thi ở WP-18. Host native (IPopupMenuHost) ở

@@ -1,7 +1,3 @@
-using System.Threading;
-using System.Threading.Tasks;
-using Xunit;
-
 namespace PhotoReview.App.Tests;
 
 public sealed class TaskLoggingTests

@@ -1,4 +1,3 @@
-using PhotoReview.Imaging.Raw;
 using PhotoReview.Imaging.Tests.Raw.Tiff;
 
 namespace PhotoReview.Imaging.Tests.Raw;

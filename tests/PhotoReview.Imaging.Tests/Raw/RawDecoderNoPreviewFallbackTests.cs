@@ -1,7 +1,6 @@
 using System.IO;
 using PhotoReview.Imaging.LibRaw;
 using PhotoReview.Imaging.Tests.Fixtures;
-using Xunit;
 
 namespace PhotoReview.Imaging.Tests.Raw;
 

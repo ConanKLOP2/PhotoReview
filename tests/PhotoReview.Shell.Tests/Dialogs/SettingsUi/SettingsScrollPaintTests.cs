@@ -4,7 +4,6 @@ using System.Text;
 using PhotoReview.App.Presenters;
 using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Interop;
-using PhotoReview.Shell.Tests.Dialogs.Native;
 using PhotoReview.Shell.Win32.Dialogs.Native;
 using PhotoReview.Shell.Win32.Dialogs.SettingsUi;
 using PhotoReview.TestSupport;

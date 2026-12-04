@@ -5,7 +5,6 @@ using PhotoReview.Core;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.IO;
-using PhotoReview.Imaging.Caching;
 
 namespace PhotoReview.App.Tests.Coordinators;
 

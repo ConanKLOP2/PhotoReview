@@ -1,6 +1,5 @@
 using PhotoReview.Benchmark.Cli;
 using System.Diagnostics;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Extensions.DependencyInjection;

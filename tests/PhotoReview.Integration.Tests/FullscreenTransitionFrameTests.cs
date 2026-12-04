@@ -3,7 +3,6 @@ using System.IO;
 using System.Text;
 using System.Windows;
 using System.Runtime.InteropServices;
-using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -11,7 +10,6 @@ using System.Windows.Threading;
 using PhotoReview.App;
 using PhotoReview.Core.Model;
 using PhotoReview.Integration.Tests.Infrastructure;
-using Xunit;
 using Xunit.Abstractions;
 
 namespace PhotoReview.Integration.Tests;

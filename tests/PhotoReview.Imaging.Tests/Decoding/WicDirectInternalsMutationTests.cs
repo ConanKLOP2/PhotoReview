@@ -5,7 +5,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PhotoReview.Imaging.Decoding.Wic;
 using PhotoReview.Imaging.Tests.Fixtures;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.Imaging.Tests.Decoding;
 

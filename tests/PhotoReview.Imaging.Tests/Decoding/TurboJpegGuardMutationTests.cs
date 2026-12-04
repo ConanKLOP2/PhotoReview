@@ -3,7 +3,6 @@ using PhotoReview.Core.Localization;
 using PhotoReview.Imaging.TurboJpeg.Native;
 using PhotoReview.Imaging.Tests.Fixtures;
 using PhotoReview.Imaging.Tests.Robustness;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.Imaging.Tests.Decoding;
 

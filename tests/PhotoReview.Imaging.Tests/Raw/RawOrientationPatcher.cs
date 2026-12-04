@@ -1,5 +1,3 @@
-using PhotoReview.Imaging.Raw;
-
 namespace PhotoReview.Imaging.Tests.Raw;
 
 /// <summary>Rewrites the orientation tag of a real RAW file's bytes, turning a landscape corpus sample into a portrait one.</summary>

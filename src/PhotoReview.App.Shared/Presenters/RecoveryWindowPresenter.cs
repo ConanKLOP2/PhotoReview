@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Localization;

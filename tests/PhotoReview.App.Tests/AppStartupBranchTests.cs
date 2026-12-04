@@ -11,8 +11,6 @@ using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
-using PhotoReview.Core.Settings;
-using PhotoReview.TestSupport;
 using PhotoReview.TestSupport.Windows;
 
 namespace PhotoReview.App.Tests;

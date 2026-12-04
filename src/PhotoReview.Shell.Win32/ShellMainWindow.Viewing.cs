@@ -1,12 +1,9 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using PhotoReview.App.Input;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Model;
 using PhotoReview.Core.Settings;
 using PhotoReview.Imaging.Pixels;
-using PhotoReview.Shell.Interop;
-using PhotoReview.Shell.Win32.Hosting;
 using PhotoReview.Shell.Win32.Viewing;
 
 namespace PhotoReview.Shell.Win32;

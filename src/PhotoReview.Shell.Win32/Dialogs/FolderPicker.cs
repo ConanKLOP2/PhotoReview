@@ -1,5 +1,3 @@
-using System.IO;
-
 namespace PhotoReview.Shell.Win32.Dialogs;
 
 /// <summary>

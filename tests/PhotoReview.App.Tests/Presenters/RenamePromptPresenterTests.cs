@@ -1,7 +1,5 @@
 using PhotoReview.App.Presenters;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.Localization;
-using PhotoReview.TestSupport;
 
 namespace PhotoReview.App.Tests.Presenters;
 

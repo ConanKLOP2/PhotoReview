@@ -1,5 +1,4 @@
 using System.IO;
-using PhotoReview.App;
 using PhotoReview.App.Presenters;
 
 namespace PhotoReview.Integration.Tests;

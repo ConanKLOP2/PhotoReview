@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.IO;
 using System.Runtime.InteropServices;
 using PhotoReview.Imaging.Metadata;
 using PhotoReview.Imaging.Pixels;

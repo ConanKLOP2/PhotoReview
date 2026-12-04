@@ -1,5 +1,4 @@
-﻿using System.IO;
-using PhotoReview.Core.Abstractions;
+﻿using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.Caching;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;

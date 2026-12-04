@@ -1,13 +1,9 @@
-using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoReview.App.Composition;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core;
-using PhotoReview.Core.FileActions;
 using PhotoReview.Core.IO;
-using Xunit;
 
 namespace PhotoReview.App.Tests.HotPath;
 

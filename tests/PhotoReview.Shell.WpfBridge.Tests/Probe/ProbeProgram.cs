@@ -10,7 +10,6 @@ using PhotoReview.Core.Settings;
 using PhotoReview.Shell.Interop;
 using PhotoReview.Shell.Win32.Dialogs;
 using PhotoReview.Shell.Win32.Hosting;
-using Xunit;
 
 namespace PhotoReview.Shell.WpfBridge.Tests.Probe;
 

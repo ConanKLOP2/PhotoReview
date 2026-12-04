@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
 using System.IO;
-using System.Threading.Tasks;
 using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.Model;
-using PhotoReview.Imaging.Decoding;
 using PhotoReview.Imaging.Tests.Fixtures;
 
 namespace PhotoReview.Imaging.Tests.Caching;

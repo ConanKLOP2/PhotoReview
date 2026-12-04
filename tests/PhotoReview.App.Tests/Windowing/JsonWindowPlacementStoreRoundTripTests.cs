@@ -1,7 +1,6 @@
 using System.IO;
 using System.Text.Json;
 using PhotoReview.App.Windowing;
-using Xunit;
 
 namespace PhotoReview.App.Tests.Windowing;
 
