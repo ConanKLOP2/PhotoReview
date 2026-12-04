@@ -61,7 +61,7 @@ public sealed class BenchmarkCliJunctionTests : IDisposable
         var link = _root.Combine("link-to-photos");
         Assert.True(TryCreateDirectoryLink(link, photos), "could not create a junction or symlink in the temp folder");
 
-        Assert.Throws<InvalidOperationException>(() => PerfSession.ValidatePaths(photos, link, Path.Combine(link, "data"), Path.Combine(link, "copy")));
+        Assert.Throws<InvalidOperationException>(() => ToolPathGuard.EnsureOutputDirectory(link, photos));
         Assert.Throws<InvalidOperationException>(() => ToolPathGuard.EnsureOutputDirectory(Path.Combine(link, "reports"), photos));
         Assert.Throws<InvalidOperationException>(() => ToolPathGuard.EnsureOutputFile(Path.Combine(link, "report.md"), photos));
     }

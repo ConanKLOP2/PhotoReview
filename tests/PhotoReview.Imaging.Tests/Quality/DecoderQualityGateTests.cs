@@ -9,24 +9,23 @@ namespace PhotoReview.Imaging.Tests.Quality;
 
 /// <summary>
 /// Quality gate tests verifying all decoders against the quality criteria in REFACTOR-PLAN Section 4.4:
-/// 1. Pixel fidelity (PSNR, MeanDeltaE) vs WPF baseline.
+/// 1. Pixel fidelity (PSNR, MeanDeltaE) vs the WPF reference (<see cref="WpfReference"/>).
 /// 2. Color accuracy and safe handling of embedded ICC profiles.
 /// 3. Accurate geometric transforms across all 8 EXIF orientations.
 /// 4. Robust handling of truncated/corrupt files without process crash.
 /// 5. Immediate release of file handles (INV-8).
-/// 6. Reliable fallback to WPF when backend encounters unsupported formats (INV-12).
+/// 6. Reliable fallback to the Wpf slot (served by WicDirect) when a backend encounters unsupported formats (INV-12).
 /// </summary>
 [Trait("Category", "HotPath")]
 public sealed class DecoderQualityGateTests : IDisposable
 {
     private readonly string _tempDir;
-    private readonly WpfBitmapImageDecoder _wpfDecoder = new();
-    private readonly WicDirectDecoder _wicDecoder = new(WpfBitmapSourceCodec.Instance);
-    private readonly TurboJpegDecoder _turboDecoder = new(WpfBitmapSourceCodec.Instance);
+    private readonly WicDirectDecoder _wicDecoder = new(PixelBufferImageCodec.Instance);
+    private readonly TurboJpegDecoder _turboDecoder = new(PixelBufferImageCodec.Instance);
     private readonly ImageDecoderFactory _factory = new(
         [
-            (DecoderBackend.Wpf, () => new WpfBitmapImageDecoder()),
-            (DecoderBackend.WicDirect, () => new WicDirectDecoder(WpfBitmapSourceCodec.Instance))
+            (DecoderBackend.WicDirect, () => new WicDirectDecoder(PixelBufferImageCodec.Instance)),
+            (DecoderBackend.TurboJpeg, () => new TurboJpegDecoder(PixelBufferImageCodec.Instance))
         ]);
 
     public DecoderQualityGateTests()
@@ -56,13 +55,13 @@ public sealed class DecoderQualityGateTests : IDisposable
         var jpegPath = Path.Combine(_tempDir, "fidelity_full.jpg");
         FixtureGenerator.GenerateGradientJpeg(jpegPath, 400, 300, quality: 90);
 
-        var decodedWpf = _wpfDecoder.Decode(new DecodeRequest(jpegPath, TargetWidth: 0));
+        var reference = WpfReference.Decode(new DecodeRequest(jpegPath, TargetWidth: 0));
         var decodedWic = _wicDecoder.Decode(new DecodeRequest(jpegPath, TargetWidth: 0));
         var decodedTurbo = _turboDecoder.Decode(new DecodeRequest(jpegPath, TargetWidth: 0));
 
-        var bmpWpf = (BitmapSource)decodedWpf.PlatformImage;
-        var bmpWic = (BitmapSource)decodedWic.PlatformImage;
-        var bmpTurbo = (BitmapSource)decodedTurbo.PlatformImage;
+        var bmpWpf = reference.Bitmap;
+        var bmpWic = decodedWic.ToBitmap();
+        var bmpTurbo = decodedTurbo.ToBitmap();
 
         // WicDirect vs Wpf: Underlying WIC engine is shared, high fidelity
         var cmpWic = ImageCompare.Compare(bmpWpf, bmpWic);
@@ -86,15 +85,15 @@ public sealed class DecoderQualityGateTests : IDisposable
         FixtureGenerator.GenerateGradientJpeg(jpegPath, 800, 600, quality: 90);
 
         const int targetWidth = 200;
-        var decodedWpf = _wpfDecoder.Decode(new DecodeRequest(jpegPath, TargetWidth: targetWidth));
+        var reference = WpfReference.Decode(new DecodeRequest(jpegPath, TargetWidth: targetWidth));
         var decodedWic = _wicDecoder.Decode(new DecodeRequest(jpegPath, TargetWidth: targetWidth));
         var decodedTurbo = _turboDecoder.Decode(new DecodeRequest(jpegPath, TargetWidth: targetWidth));
 
-        var bmpWpf = (BitmapSource)decodedWpf.PlatformImage;
-        var bmpWic = (BitmapSource)decodedWic.PlatformImage;
-        var bmpTurbo = (BitmapSource)decodedTurbo.PlatformImage;
+        var bmpWpf = reference.Bitmap;
+        var bmpWic = decodedWic.ToBitmap();
+        var bmpTurbo = decodedTurbo.ToBitmap();
 
-        Assert.Equal(targetWidth, decodedWpf.PixelWidth);
+        Assert.Equal(targetWidth, reference.PixelWidth);
         Assert.Equal(targetWidth, decodedWic.PixelWidth);
         Assert.Equal(targetWidth, decodedTurbo.PixelWidth);
 
@@ -121,18 +120,17 @@ public sealed class DecoderQualityGateTests : IDisposable
 
         // 1. WPF is the color-managed reference; direct WIC applies an IWICColorTransform to sRGB
         //    and must match it.
-        var decodedWpf = _wpfDecoder.Decode(new DecodeRequest(generated, TargetWidth: 0));
-        Assert.NotNull(decodedWpf);
+        var reference = WpfReference.Decode(new DecodeRequest(generated, TargetWidth: 0));
         var decodedWic = _wicDecoder.Decode(new DecodeRequest(generated, TargetWidth: 0));
         Assert.Equal(DecoderBackend.WicDirect, decodedWic.ActualBackend);
-        var cmpWic = ImageCompare.Compare(decodedWpf, decodedWic);
+        var cmpWic = ImageCompare.Compare(reference.Bitmap, decodedWic.ToBitmap());
         Assert.True(cmpWic.MeanDeltaE <= 1.0, $"WicDirect ICC MeanDeltaE {cmpWic.MeanDeltaE} > 1.0");
         Assert.Equal(128, _wicDecoder.ReadInfo(generated).PixelWidth);
 
         // 2. TurboJpeg throws NotSupportedException to reject ICC rather than render incorrect colors
         Assert.Throws<NotSupportedException>(() => _turboDecoder.Decode(new DecodeRequest(generated, TargetWidth: 0)));
 
-        // The unsafe direct path transparently resolves to WPF (INV-12); WicDirect needs no fallback.
+        // The rejecting backend transparently resolves to the Wpf slot (INV-12); WicDirect needs no fallback.
         foreach (var (backend, expectedActual) in new[]
                  {
                      (DecoderBackend.WicDirect, DecoderBackend.WicDirect),
@@ -192,7 +190,7 @@ public sealed class DecoderQualityGateTests : IDisposable
         var bmp = FixtureGenerator.CreateGradientCheckerboard(32, 32);
         FixtureGenerator.SavePng(bmp, pngPath, is32Bit: true);
 
-        IImageDecoder[] decoders = [_wpfDecoder, _wicDecoder, _turboDecoder];
+        IImageDecoder[] decoders = [_wicDecoder, _turboDecoder];
 
         foreach (var decoder in decoders)
         {
@@ -230,7 +228,7 @@ public sealed class DecoderQualityGateTests : IDisposable
     [Fact(DisplayName = "QG-5: File handles are released immediately after decode across all backends (INV-8)")]
     public void FileHandlesReleasedImmediatelyAfterDecode()
     {
-        IImageDecoder[] decoders = [_wpfDecoder, _wicDecoder, _turboDecoder];
+        IImageDecoder[] decoders = [_wicDecoder, _turboDecoder];
 
         for (int i = 0; i < decoders.Length; i++)
         {
@@ -250,7 +248,7 @@ public sealed class DecoderQualityGateTests : IDisposable
     public void MissingFilesThrowFileNotFoundException()
     {
         var missingPath = Path.Combine(_tempDir, "non_existent.jpg");
-        IImageDecoder[] decoders = [_wpfDecoder, _wicDecoder, _turboDecoder];
+        IImageDecoder[] decoders = [_wicDecoder, _turboDecoder];
 
         foreach (var decoder in decoders)
         {

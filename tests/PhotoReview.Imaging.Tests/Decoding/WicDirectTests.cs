@@ -12,7 +12,7 @@ public sealed class WicDirectTests : IClassFixture<OrientationFixture>, IDisposa
 {
     private readonly string _tempDir;
     private readonly OrientationFixture _files;
-    private readonly WicDirectDecoder _wicDecoder = new(WpfBitmapSourceCodec.Instance);
+    private readonly WicDirectDecoder _wicDecoder = new(PixelBufferImageCodec.Instance);
 
     public WicDirectTests(OrientationFixture files)
     {
@@ -49,7 +49,7 @@ public sealed class WicDirectTests : IClassFixture<OrientationFixture>, IDisposa
         Assert.Equal(64, decoded.PixelWidth);
         Assert.Equal(48, decoded.PixelHeight);
 
-        var compare = ImageCompare.Compare(original, (BitmapSource)decoded.PlatformImage);
+        var compare = ImageCompare.Compare(original, decoded.ToBitmap());
         Assert.Equal(double.PositiveInfinity, compare.Psnr);
         Assert.Equal(0.0, compare.MeanDeltaE);
         Assert.Equal(0, compare.MaxChannelDiff);

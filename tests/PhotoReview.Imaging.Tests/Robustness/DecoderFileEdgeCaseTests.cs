@@ -21,11 +21,9 @@ public sealed class DecoderFileEdgeCaseTests : IDisposable
 
     private static IEnumerable<(string Name, IImageDecoder Decoder)> Decoders()
     {
-        yield return ("Wpf", new WpfBitmapImageDecoder());
-        yield return ("WicDirect", new WicDirectDecoder(WpfBitmapSourceCodec.Instance));
-        yield return ("TurboJpeg", new TurboJpegDecoder(WpfBitmapSourceCodec.Instance));
-        yield return ("Turbo->Wpf", new FallbackImageDecoder(new TurboJpegDecoder(WpfBitmapSourceCodec.Instance), DecoderBackend.TurboJpeg, new WpfBitmapImageDecoder()));
-        yield return ("WicDirect->Wpf", new FallbackImageDecoder(new WicDirectDecoder(WpfBitmapSourceCodec.Instance), DecoderBackend.WicDirect, new WpfBitmapImageDecoder()));
+        yield return ("WicDirect", new WicDirectDecoder(PixelBufferImageCodec.Instance));
+        yield return ("TurboJpeg", new TurboJpegDecoder(PixelBufferImageCodec.Instance));
+        yield return ("Turbo->WicDirect", new FallbackImageDecoder(new TurboJpegDecoder(PixelBufferImageCodec.Instance), DecoderBackend.TurboJpeg, new WicDirectDecoder(PixelBufferImageCodec.Instance)));
     }
 
     private static bool IsUnderstood(Exception ex) =>

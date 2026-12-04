@@ -36,13 +36,13 @@ public sealed class FactoryTests : IDisposable
         }
     }
 
-    [Fact(DisplayName = "ImageDecoderFactory returns Wpf decoder for Wpf backend")]
-    public void FactoryReturnsWpfDecoderDirectly()
+    [Fact(DisplayName = "ImageDecoderFactory serves the persisted Wpf backend with the WicDirect provider, unwrapped")]
+    public void FactoryReturnsWicDirectForTheWpfBackend()
     {
-        var factory = new ImageDecoderFactory([], wpfDecoderFactory: () => new WpfBitmapImageDecoder());
+        var factory = new ImageDecoderFactory([(DecoderBackend.WicDirect, () => new WicDirectDecoder(PixelBufferImageCodec.Instance))]);
         var decoder = factory.Create(DecoderBackend.Wpf);
 
-        Assert.IsType<WpfBitmapImageDecoder>(decoder);
+        Assert.IsType<WicDirectDecoder>(decoder);
     }
 
     [Theory(DisplayName = "ImageDecoderFactory wraps a registered non-Wpf backend in FallbackImageDecoder that falls back to Wpf")]
@@ -54,7 +54,7 @@ public sealed class FactoryTests : IDisposable
         var factory = new ImageDecoderFactory(new (DecoderBackend, Func<IImageDecoder>)[]
         {
             (backend, () => mockDecoder),
-            (DecoderBackend.Wpf, () => new WpfBitmapImageDecoder())
+            (DecoderBackend.Wpf, () => new WicDirectDecoder(PixelBufferImageCodec.Instance))
         });
 
         var decoder = factory.Create(backend);
@@ -70,7 +70,7 @@ public sealed class FactoryTests : IDisposable
     [Fact(DisplayName = "FallbackImageDecoder returns primary result when primary succeeds")]
     public void PrimarySucceedsReturnsPrimaryBackend()
     {
-        var wpf = new WpfBitmapImageDecoder();
+        var wpf = new WicDirectDecoder(PixelBufferImageCodec.Instance);
         var metrics = new ReviewMetrics();
         var fallbackDecoder = new FallbackImageDecoder(
             wpf, DecoderBackend.WicDirect, wpf, metrics: metrics);
@@ -103,7 +103,7 @@ public sealed class FactoryTests : IDisposable
 #pragma warning restore CA2201
 
         var failingMock = new MockFailingDecoder(ex);
-        var wpf = new WpfBitmapImageDecoder();
+        var wpf = new WicDirectDecoder(PixelBufferImageCodec.Instance);
         var metrics = new ReviewMetrics();
         var fallbackDecoder = new FallbackImageDecoder(
             failingMock, DecoderBackend.TurboJpeg, wpf, metrics: metrics);
@@ -120,7 +120,7 @@ public sealed class FactoryTests : IDisposable
     {
         var missingPath = Path.Combine(_tempDir, "missing_" + Guid.NewGuid().ToString("N") + ".jpg");
         var failingMock = new MockFailingDecoder(new FileNotFoundException("File not found", missingPath));
-        var wpf = new WpfBitmapImageDecoder();
+        var wpf = new WicDirectDecoder(PixelBufferImageCodec.Instance);
         var metrics = new ReviewMetrics();
         var fallbackDecoder = new FallbackImageDecoder(
             failingMock, DecoderBackend.WicDirect, wpf, metrics: metrics);
@@ -135,7 +135,7 @@ public sealed class FactoryTests : IDisposable
     public void ReadInfoFallsBack()
     {
         var failingMock = new MockFailingDecoder(new NotSupportedException());
-        var wpf = new WpfBitmapImageDecoder();
+        var wpf = new WicDirectDecoder(PixelBufferImageCodec.Instance);
         var metrics = new ReviewMetrics();
         var fallbackDecoder = new FallbackImageDecoder(
             failingMock, DecoderBackend.WicDirect, wpf, metrics: metrics);
@@ -163,14 +163,14 @@ public sealed class FactoryTests : IDisposable
         var metrics = new ReviewMetrics();
         var factory = new ImageDecoderFactory(new (DecoderBackend, Func<IImageDecoder>)[]
         {
-            (DecoderBackend.Wpf, () => new WpfBitmapImageDecoder())
+            (DecoderBackend.Wpf, () => new WicDirectDecoder(PixelBufferImageCodec.Instance))
         }, metrics: metrics);
 
         var currentBackend = DecoderBackend.Wpf;
         var service = new PreviewImageService(
             metrics,
             () => true,
-            () => 0, WpfBitmapSourceCodec.Instance,
+            () => 0, PixelBufferImageCodec.Instance,
             diskCacheDirectory: Path.Combine(_tempDir, "cache"),
             currentBackend: () => currentBackend,
             decoderFactory: factory);
@@ -184,14 +184,15 @@ public sealed class FactoryTests : IDisposable
         Assert.Equal(48, preview.PixelHeight);
     }
 
-    [Fact(DisplayName = "ImageDecoderFactory falls back to Wpf decoder for an unregistered backend (AR01)")]
-    public void Create_UnregisteredBackend_ReturnsWpfDecoder()
+    [Fact(DisplayName = "ImageDecoderFactory falls back to the Wpf slot decoder for an unregistered backend (AR01)")]
+    public void Create_UnregisteredBackend_ReturnsTheWpfSlotDecoder()
     {
-        var factory = new ImageDecoderFactory([], wpfDecoderFactory: () => new WpfBitmapImageDecoder());
+        var slot = new WicDirectDecoder(PixelBufferImageCodec.Instance);
+        var factory = new ImageDecoderFactory([], wpfDecoderFactory: () => slot);
 
         var decoder = factory.Create(DecoderBackend.TurboJpeg);
 
-        Assert.IsType<WpfBitmapImageDecoder>(decoder);
+        Assert.Same(slot, decoder);
     }
 
     [Fact(DisplayName = "ImageDecoderFactory.Create caches one decoder per backend and builds each provider once (IMG-08)")]
@@ -200,8 +201,8 @@ public sealed class FactoryTests : IDisposable
         var wicBuilds = 0;
         var factory = new ImageDecoderFactory(new (DecoderBackend, Func<IImageDecoder>)[]
         {
-            (DecoderBackend.Wpf, () => new WpfBitmapImageDecoder()),
-            (DecoderBackend.WicDirect, () => { wicBuilds++; return new WicDirectDecoder(WpfBitmapSourceCodec.Instance); })
+            (DecoderBackend.Wpf, () => new WicDirectDecoder(PixelBufferImageCodec.Instance)),
+            (DecoderBackend.WicDirect, () => { wicBuilds++; return new WicDirectDecoder(PixelBufferImageCodec.Instance); })
         });
 
         Assert.Same(factory.Create(DecoderBackend.WicDirect), factory.Create(DecoderBackend.WicDirect));
@@ -219,8 +220,8 @@ public sealed class FactoryTests : IDisposable
         var factory = new ImageDecoderFactory(
             new (DecoderBackend, Func<IImageDecoder>)[]
             {
-                (DecoderBackend.Wpf, () => new WpfBitmapImageDecoder()),
-                (DecoderBackend.WicDirect, () => { System.Threading.Interlocked.Increment(ref providerRuns); System.Threading.Thread.SpinWait(2_000_000); return new WicDirectDecoder(WpfBitmapSourceCodec.Instance); })
+                (DecoderBackend.Wpf, () => new WicDirectDecoder(PixelBufferImageCodec.Instance)),
+                (DecoderBackend.WicDirect, () => { System.Threading.Interlocked.Increment(ref providerRuns); System.Threading.Thread.SpinWait(2_000_000); return new WicDirectDecoder(PixelBufferImageCodec.Instance); })
             },
             decoderDecorator: (_, decoder) => { System.Threading.Interlocked.Increment(ref decoratorRuns); return decoder; });
 
@@ -250,8 +251,8 @@ public sealed class FactoryTests : IDisposable
     {
         var factory = new ImageDecoderFactory(new (DecoderBackend, Func<IImageDecoder>)[]
         {
-            (DecoderBackend.Wpf, () => new WpfBitmapImageDecoder()),
-            (DecoderBackend.WicDirect, () => new WicDirectDecoder(WpfBitmapSourceCodec.Instance))
+            (DecoderBackend.Wpf, () => new WicDirectDecoder(PixelBufferImageCodec.Instance)),
+            (DecoderBackend.WicDirect, () => new WicDirectDecoder(PixelBufferImageCodec.Instance))
         });
 
         Assert.True(factory.IsRegistered(DecoderBackend.Wpf));

@@ -9,18 +9,18 @@ namespace PhotoReview.App.Tests;
 public sealed class BuildInfoAssemblyGapTests
 {
     [Fact]
-    public void GetVersion_OfTheAppAssembly_IsItsInformationalVersion()
+    public void GetVersion_OfTheSharedAssembly_IsItsInformationalVersion()
     {
-        var assembly = typeof(PhotoReview.App.App).Assembly;
+        var assembly = typeof(BuildInfo).Assembly;
         var expected = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
         Assert.Equal(expected, BuildInfo.GetVersion(assembly));
     }
 
     [Fact]
-    public void Describe_OfTheAppAssembly_NamesTheVersionAndCommit()
+    public void Describe_OfTheSharedAssembly_NamesTheVersionAndCommit()
     {
-        var assembly = typeof(PhotoReview.App.App).Assembly;
+        var assembly = typeof(BuildInfo).Assembly;
         var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
         var plus = informational.IndexOf('+', StringComparison.Ordinal);
 
@@ -28,7 +28,6 @@ public sealed class BuildInfoAssemblyGapTests
 
         Assert.Contains(informational[..plus], text, StringComparison.Ordinal);
         Assert.EndsWith(informational[(plus + 1)..], text, StringComparison.Ordinal);
-        Assert.Contains("build", text, StringComparison.OrdinalIgnoreCase); // the BuildTime metadata is read too
     }
 
     [Fact]

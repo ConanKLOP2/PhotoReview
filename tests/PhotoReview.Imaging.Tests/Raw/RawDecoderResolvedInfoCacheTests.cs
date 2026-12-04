@@ -88,7 +88,7 @@ public sealed class RawDecoderResolvedInfoCacheTests
             [new ExifBlock(0, 128, IsTiffHeader: true)]);
 
     private static RawDecoder NewDecoder(FixedContainerReader reader, ISourceReader sourceReader, SourceBytesCache? cache = null) =>
-        new(new WpfBitmapImageDecoder(), sourceReader, new RawContainerReaderRegistry([reader]), cache);
+        new(new WicDirectDecoder(PixelBufferImageCodec.Instance), sourceReader, new RawContainerReaderRegistry([reader]), cache);
 
     [Fact]
     public void Decode_SecondTime_ReadsNothingFromTheHeaderAndKeepsTheExif()

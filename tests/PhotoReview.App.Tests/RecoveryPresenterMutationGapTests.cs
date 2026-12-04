@@ -1,5 +1,4 @@
 using PhotoReview.App.Presenters;
-using System.Windows.Media;
 using PhotoReview.Core.Localization;
 using PhotoReview.Core.Model;
 
@@ -11,8 +10,6 @@ namespace PhotoReview.App.Tests;
 public sealed class RecoveryPresenterMutationGapTests
 {
     private static readonly DateTime Stamp = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-
-    private static Color ColorOf(Brush brush) => ((SolidColorBrush)brush).Color;
 
     public static TheoryData<RecoveryVerdict, byte, byte, byte> VerdictColors => new()
     {
@@ -31,16 +28,13 @@ public sealed class RecoveryPresenterMutationGapTests
 
     [Theory]
     [MemberData(nameof(VerdictColors))]
-    public void VerdictBrush_IsTheDocumentedHintColourAndIsFrozen(RecoveryVerdict verdict, byte r, byte g, byte b)
+    public void VerdictTone_PaintsTheDocumentedHintColour(RecoveryVerdict verdict, byte r, byte g, byte b)
     {
-        var brush = RecoveryBrushes.For(RecoveryPresentation.VerdictTone(verdict));
-
-        Assert.Equal(Color.FromRgb(r, g, b), ColorOf(brush));
-        Assert.True(brush.IsFrozen); // shared statics: they must be usable from any thread
+        Assert.Equal((r, g, b), RecoveryPresentation.Rgb(RecoveryPresentation.VerdictTone(verdict)));
     }
 
     [Fact]
-    public void VerdictBrush_CoversEveryVerdict()
+    public void VerdictColors_CoverEveryVerdict()
     {
         var covered = VerdictColors.Select(row => (RecoveryVerdict)row[0]).ToHashSet();
 

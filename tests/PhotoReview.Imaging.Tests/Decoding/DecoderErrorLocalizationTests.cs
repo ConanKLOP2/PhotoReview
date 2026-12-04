@@ -16,7 +16,7 @@ namespace PhotoReview.Imaging.Tests.Decoding;
 public sealed class DecoderErrorLocalizationTests : IDisposable
 {
     private readonly TempRoot _root = new("decoder-errors");
-    private readonly TurboJpegDecoder _turbo = new(WpfBitmapSourceCodec.Instance);
+    private readonly TurboJpegDecoder _turbo = new(PixelBufferImageCodec.Instance);
 
     public void Dispose() => _root.Dispose();
 
@@ -96,7 +96,7 @@ public sealed class DecoderErrorLocalizationTests : IDisposable
 
         // The fallback decision reads the exception type only: it must work while the UI language is Vietnamese.
         using var _ = TestLocalization.Use(TestLocalization.Vietnamese);
-        var decoder = new FallbackImageDecoder(_turbo, DecoderBackend.TurboJpeg, new WpfBitmapImageDecoder());
+        var decoder = new FallbackImageDecoder(_turbo, DecoderBackend.TurboJpeg, new WicDirectDecoder(PixelBufferImageCodec.Instance));
         var decoded = decoder.Decode(new DecodeRequest(path, TargetWidth: 32));
         Assert.Equal(DecoderBackend.Wpf, decoded.ActualBackend);
         Assert.Equal(32, decoded.PixelWidth);

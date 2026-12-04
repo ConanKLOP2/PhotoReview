@@ -1,4 +1,5 @@
 using System.IO;
+using PhotoReview.Imaging.Decoding.Wic;
 using System.Text.Json;
 using PhotoReview.Benchmark.Cli;
 using PhotoReview.Benchmarking;
@@ -28,7 +29,7 @@ public sealed class BenchmarkTrustTests : IDisposable
         File.WriteAllText(Path.Combine(folder, "broken.jpg"), "this is not a jpeg");
         var outDir = _root.Combine("bad-out");
 
-        var exit = await DecoderBenchmark.RunAsync(["--decoder-bench", folder, outDir, "Wpf", "0", "1"]);
+        var exit = await DecoderBenchmark.RunAsync(["--decoder-bench", folder, outDir, "WicDirect", "0", "1"]);
 
         Assert.NotEqual(0, exit);
         using var summary = JsonDocument.Parse(File.ReadAllText(Path.Combine(outDir, "summary.json")));
@@ -44,7 +45,7 @@ public sealed class BenchmarkTrustTests : IDisposable
         var folder = _root.Dir("good");
         _root.File("good/ok.png", TestImages.PreviewPng);
 
-        var exit = await DecoderBenchmark.RunAsync(["--decoder-bench", folder, _root.Combine("good-out"), "Wpf", "0", "1"]);
+        var exit = await DecoderBenchmark.RunAsync(["--decoder-bench", folder, _root.Combine("good-out"), "WicDirect", "0", "1"]);
 
         Assert.Equal(0, exit);
     }
@@ -56,7 +57,7 @@ public sealed class BenchmarkTrustTests : IDisposable
 
     private BenchmarkImageExecutor NewExecutor(BenchmarkProfile profile, string[] files)
     {
-        var executor = new BenchmarkImageExecutor(profile, files, WpfBitmapSourceCodec.Instance, hasHeadroom: _ => true, decoder: new WpfBitmapImageDecoder());
+        var executor = new BenchmarkImageExecutor(profile, files, PixelBufferImageCodec.Instance, hasHeadroom: _ => true, decoder: new WicDirectDecoder(PixelBufferImageCodec.Instance));
         _executors.Add(executor);
         return executor;
     }
@@ -146,33 +147,6 @@ public sealed class BenchmarkTrustTests : IDisposable
         using (BenchmarkProfileScope.ApplyLogging(off, () => enabled, Set, () => writes))
             Assert.False(enabled);
         Assert.True(enabled); // untouched during the run: previous state restored as before
-    }
-
-    // ---- PERF-02 ---------------------------------------------------------------------------------
-
-    private static Task<(bool Idle, string How)> WaitIdle(Func<bool> preloadIdle, TimeSpan timeout) =>
-        PerfSession.WaitIdleCoreAsync(() => new ReviewMetrics().Snapshot(), preloadIdle, () => true, () => Task.CompletedTask,
-            timeout, pollInterval: TimeSpan.FromMilliseconds(5), stableRequired: TimeSpan.FromMilliseconds(20),
-            preloadFallbackAfter: TimeSpan.FromHours(1));
-
-    [Fact(DisplayName = "PERF-02: waitIdle does not report idle while preload is still active")]
-    public async Task WaitIdle_BlockedPreload_TimesOut()
-    {
-        var (idle, _) = await WaitIdle(() => false, TimeSpan.FromMilliseconds(300));
-
-        Assert.False(idle);
-    }
-
-    [Fact(DisplayName = "PERF-02: waitIdle completes only after preload reports idle")]
-    public async Task WaitIdle_CompletesOnlyOncePreloadIsIdle()
-    {
-        var polls = 0;
-
-        var (idle, how) = await WaitIdle(() => ++polls > 8, TimeSpan.FromSeconds(30));
-
-        Assert.True(idle);
-        Assert.True(polls > 8);
-        Assert.Contains("preload done", how, StringComparison.Ordinal);
     }
 
     // ---- PERF-03 ---------------------------------------------------------------------------------

@@ -8,7 +8,7 @@ namespace PhotoReview.Imaging.Tests.Decoding;
 
 /// <summary>
 /// R06: a memory-admission refusal (the output would not fit the RAM left) must reach the caller as that refusal. It must not be
-/// classified as a corrupt image and handed to the WPF fallback, whose decoder has no equivalent admission (it would allocate the
+/// classified as a corrupt image and handed to a fallback decoder that has no equivalent admission (it would allocate the
 /// very surface the primary refused). A genuinely corrupt image still falls back.
 /// </summary>
 [Collection("GlobalState")] // the guards build localized text through the ambient localizer
@@ -37,7 +37,7 @@ public sealed class DecoderAdmissionFallbackTests
     {
         var bomb = WithClaimedSize(SmallJpeg(), 8192, 4096); // 128 MiB output, over a 64 MiB machine
         var fallback = new CountingDecoder();
-        var primary = new TurboJpegDecoder(WpfBitmapSourceCodec.Instance) { MemoryInfo = () => (64L * 1024 * 1024, 0) };
+        var primary = new TurboJpegDecoder(PixelBufferImageCodec.Instance) { MemoryInfo = () => (64L * 1024 * 1024, 0) };
         var decoder = new FallbackImageDecoder(primary, DecoderBackend.TurboJpeg, fallback);
 
         var ex = Assert.Throws<DecoderMemoryAdmissionException>(

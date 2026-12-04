@@ -21,8 +21,8 @@ public sealed class FallbackSourceBytesTests : IDisposable
         var path = FixtureGenerator.GenerateJpegWithIcc(Path.Combine(_root.Path, "icc.jpg"), 64, 48);
         var fileBytes = File.ReadAllBytes(path);
         Assert.True(JpegIccProbe.HasIcc(fileBytes)); // precondition: TurboJpeg will refuse it
-        var fallback = new RecordingDecoder(new WpfBitmapImageDecoder());
-        var decoder = new FallbackImageDecoder(new TurboJpegDecoder(WpfBitmapSourceCodec.Instance), DecoderBackend.TurboJpeg, fallback);
+        var fallback = new RecordingDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance));
+        var decoder = new FallbackImageDecoder(new TurboJpegDecoder(PixelBufferImageCodec.Instance), DecoderBackend.TurboJpeg, fallback);
 
         var decoded = decoder.Decode(new DecodeRequest(path, TargetWidth: 32));
 
@@ -38,8 +38,8 @@ public sealed class FallbackSourceBytesTests : IDisposable
     {
         var path = FixtureGenerator.GenerateJpegWithIcc(Path.Combine(_root.Path, "icc-mem.jpg"), 64, 48);
         ReadOnlyMemory<byte> callerBytes = File.ReadAllBytes(path);
-        var fallback = new RecordingDecoder(new WpfBitmapImageDecoder());
-        var decoder = new FallbackImageDecoder(new TurboJpegDecoder(WpfBitmapSourceCodec.Instance), DecoderBackend.TurboJpeg, fallback);
+        var fallback = new RecordingDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance));
+        var decoder = new FallbackImageDecoder(new TurboJpegDecoder(PixelBufferImageCodec.Instance), DecoderBackend.TurboJpeg, fallback);
 
         decoder.Decode(new DecodeRequest(path, TargetWidth: 0, Bytes: callerBytes));
 

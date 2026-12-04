@@ -1,4 +1,5 @@
 using System.IO;
+using PhotoReview.Imaging.Decoding.Wic;
 using PhotoReview.Benchmarking;
 
 namespace PhotoReview.Integration.Tests;
@@ -23,7 +24,7 @@ public sealed class BenchmarkImageExecutorTeardownTests : IDisposable
         // DiskCache=true forces the real persist/prune path (every shipped profile ships with DiskCache=false --
         // see BenchmarkProfiles.P -- so the override is needed to exercise the prune machinery here).
         var profile = BenchmarkProfiles.Find("fast-sequential")! with { DiskCache = true, Iterations = 1, WarmupCount = 0 };
-        var executor = new BenchmarkImageExecutor(profile, files, WpfBitmapSourceCodec.Instance, hasHeadroom: _ => true, decoder: new WpfBitmapImageDecoder());
+        var executor = new BenchmarkImageExecutor(profile, files, PixelBufferImageCodec.Instance, hasHeadroom: _ => true, decoder: new WicDirectDecoder(PixelBufferImageCodec.Instance));
         var cacheDir = executor.DiskCacheDirectory;
 
         foreach (var file in files) await executor.DecodeAsync(file);

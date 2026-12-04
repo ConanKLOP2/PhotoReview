@@ -6,7 +6,7 @@ namespace PhotoReview.Integration.Tests;
 
 /// <summary>
 /// Dev-tooling safety fixes (static review): coverage.ps1 raw-folder ownership, fullscreen-capture.ps1 cleanup scope,
-/// tune-rank A/A split representation, make-subset-fixture.ps1 alias registration. Temp directories only.
+/// make-subset-fixture.ps1 hard-link subsets and alias registration. Temp directories only.
 /// </summary>
 [Trait("Category", "Integration")]
 public sealed class ToolsSafetyReviewTests : IDisposable
@@ -76,59 +76,63 @@ public sealed class ToolsSafetyReviewTests : IDisposable
         }
     }
 
-    [Fact(DisplayName = "tune-rank A/A splits: 40 runs give 100 balanced splits and runs >= 32 are not pinned to run i-32")]
-    public void TuneSplits_AreCorrectBeyond32Runs()
+    [Fact(DisplayName = "make-subset-fixture: hard-link subset of a bracketed folder, source untouched, alias registered with existing keys kept, refusals")]
+    public void MakeSubsetFixture_HardLinks_AndRefusals()
     {
-        const int n = 40;
-        var script = _root.File("splits.ps1", Encoding.UTF8.GetBytes("""
-            param($Lib, [int]$N)
-            $ErrorActionPreference = 'Stop'
-            . $Lib
-            $splits = New-AaSplits $N (New-Object System.Random(42))
-            $unbalanced = 0; $pinned = 0
-            foreach ($s in $splits) {
-                $c = 0; for ($i = 0; $i -lt $N; $i++) { if ($s[$i]) { $c++ } }
-                if ($c -ne [math]::Floor($N / 2)) { $unbalanced++ }
-            }
-            # run i (i >= 32) must be able to differ from run i-32 in some split
-            for ($i = 32; $i -lt $N; $i++) {
-                $differs = $false
-                foreach ($s in $splits) { if ($s[$i] -ne $s[$i - 32]) { $differs = $true; break } }
-                if (-not $differs) { $pinned++ }
-            }
-            "COUNT=$($splits.Count) UNBALANCED=$unbalanced PINNED=$pinned"
-            """));
+        using var root = new TempRoot("subset");
+        var src = root.Dir("src[[x]");                       // brackets: every path must be used literally
+        var sub = Directory.CreateDirectory(Path.Combine(src, "sub")).FullName;
+        var rng = new Random(7);
+        for (var i = 0; i < 12; i++)
+        {
+            var bytes = new byte[2 * 1024 * 1024];
+            rng.NextBytes(bytes);
+            File.WriteAllBytes(Path.Combine(i % 2 == 0 ? src : sub, $"img[{i}].jpg"), bytes);
+        }
+        var fixtures = root.Combine("fixtures.json");
+        File.WriteAllText(fixtures, "{\n  \"note\": \"keep me\",\n  \"S\": { \"path\": \"" + src.Replace("\\", "\\\\", StringComparison.Ordinal) + "\" }\n}\n");
+        var dst = root.Combine("dst");
+        var script = Path.Combine(PowerShellRunner.RepoRoot(), "tools", "diag", "make-subset-fixture.ps1");
 
-        var (code, output) = PowerShellRunner.Run("-File", script, "-Lib", Diag("Tune-Splits.ps1"), "-N", n.ToString(System.Globalization.CultureInfo.InvariantCulture));
-
+        var (code, output) = PowerShellRunner.Run("-File", script, "-Source", "S", "-Destination", dst, "-TargetGb", "0.01", "-Alias", "F-test", "-FixturesFile", fixtures);
         Assert.True(code == 0, output);
-        Assert.Contains("COUNT=100 UNBALANCED=0 PINNED=0", output, StringComparison.Ordinal);
-    }
+        Assert.Contains("all verified same file as the source", output, StringComparison.Ordinal);
+        var linked = Directory.GetFiles(dst, "*.jpg", SearchOption.AllDirectories);
+        Assert.InRange(linked.Length, 5, 8);                // 0.01 GiB = 10.7 MB of 2 MiB files; overshoot < one file
+        foreach (var f in linked)
+        {
+            var original = Path.Combine(src, Path.GetRelativePath(dst, f));
+            Assert.Equal(new FileInfo(original).Length, new FileInfo(f).Length);
+            Assert.True(File.ReadAllBytes(original).AsSpan().SequenceEqual(File.ReadAllBytes(f)));
+        }
+        Assert.Equal(12, Directory.GetFiles(src, "*.jpg", SearchOption.AllDirectories).Length);   // source untouched
+        var text = File.ReadAllText(fixtures);
+        Assert.Contains("\"note\": \"keep me\"", text, StringComparison.Ordinal);
+        Assert.Contains("\"S\":", text, StringComparison.Ordinal);
+        Assert.Contains("\"F-test\": { \"path\": \"" + dst.Replace("\\", "\\\\", StringComparison.Ordinal) + "\"", text, StringComparison.Ordinal);
+        using (JsonDocument.Parse(text)) { }                // still valid JSON
 
-    [Fact(DisplayName = "tune-rank A/A splits: n <= 10 stays exhaustive and balanced (C(6,3)/2 = 10)")]
-    public void TuneSplits_SmallNIsExhaustive()
-    {
-        var script = _root.File("splits-small.ps1", Encoding.UTF8.GetBytes("""
-            param($Lib)
-            . $Lib
-            $splits = New-AaSplits 6 (New-Object System.Random(1))
-            "COUNT=$($splits.Count) LEN=$($splits[0].Length)"
-            $keys = @(); $bad = 0; $parts = @()
-            foreach ($s in $splits) {
-                $a = 0; $b = 0; $key = ''
-                for ($i = 0; $i -lt 6; $i++) { if ($s[$i]) { $a++; $key += 'A' } else { $b++; $key += 'B' } }
-                if ($a -ne 3 -or $b -ne 3) { $bad++ }
-                $keys += $key
-                # canonical unordered partition: the side containing run 0, as a string
-                $side = ''; for ($i = 0; $i -lt 6; $i++) { if ($s[$i] -eq $s[0]) { $side += "$i" } }
-                $parts += $side
-            }
-            "BAD=$bad DISTINCT=$(@($keys | Sort-Object -Unique).Count) PARTITIONS=$(@($parts | Sort-Object -Unique).Count)"
-            """));
-        var (code, output) = PowerShellRunner.Run("-File", script, "-Lib", Diag("Tune-Splits.ps1"));
-        Assert.True(code == 0, output);
-        Assert.Contains("COUNT=10 LEN=6", output, StringComparison.Ordinal);
-        Assert.Contains("BAD=0 DISTINCT=10 PARTITIONS=10", output, StringComparison.Ordinal);
+        // a hard link really shares the file: appending through the destination name changes the source too (a copy would not)
+        var probe = linked[0];
+        var original0 = Path.Combine(src, Path.GetRelativePath(dst, probe));
+        var before = new FileInfo(original0).Length;
+        File.AppendAllText(probe, "x");
+        Assert.Equal(before + 1, new FileInfo(original0).Length);
+
+        // refusals: existing subset without -Rebuild; destination inside the source; too large a target
+        var again = PowerShellRunner.Run("-File", script, "-Source", src, "-Destination", dst, "-TargetGb", "0.01");
+        Assert.NotEqual(0, again.ExitCode);
+        Assert.Contains("already holds a subset", again.Output, StringComparison.Ordinal);
+        var nested = PowerShellRunner.Run("-File", script, "-Source", src, "-Destination", Path.Combine(src, "inner"), "-TargetGb", "0.01");
+        Assert.NotEqual(0, nested.ExitCode);
+        Assert.Contains("separate folders", nested.Output, StringComparison.Ordinal);
+        var enclosing = PowerShellRunner.Run("-File", script, "-Source", src, "-Destination", root.Path, "-TargetGb", "0.01");   // source inside the destination
+        Assert.NotEqual(0, enclosing.ExitCode);
+        Assert.Contains("separate folders", enclosing.Output, StringComparison.Ordinal);
+        var tooBig = PowerShellRunner.Run("-File", script, "-Source", src, "-Destination", root.Combine("dst2"), "-TargetGb", "5");
+        Assert.NotEqual(0, tooBig.ExitCode);
+        Assert.Contains("larger than the source", tooBig.Output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(root.Combine("dst2")));
     }
 
     private string RegisterAlias(string fixtures, string alias, string newPath)

@@ -6,15 +6,14 @@ param(
     # Skip the Explorer folder command "Browse with PhotoReview" (only the "Open with" association is registered).
     [switch]$NoFolderMenu,
 
-    # Which product the registration is for. 'Shell' (default since RELEASE-SHELL-ONLY: the release package holds only this one)
-    # = the Win32 + Direct2D PhotoReview.exe with ProgId "PhotoReview.Shell" and folder-menu key "PhotoReview.Shell".
-    # 'Wpf' = PhotoReview.App.exe with ProgId "PhotoReview.App" and key "PhotoReview": only for a WPF build made from source
-    # (publish-release.ps1 -IncludeWpf); the two use different keys, so both can be registered side by side (NO-WPF NE-2 = a).
-    [ValidateSet('Wpf', 'Shell')]
+    # Which product the registration is for. Only 'Shell' is left (the Win32 + Direct2D PhotoReview.exe with ProgId
+    # "PhotoReview.Shell" and folder-menu key "PhotoReview.Shell"); the parameter stays so existing commands keep working.
+    # A registration of the removed WPF app can still be cleaned up with uninstall-photo-review-association.ps1 -Variant Wpf.
+    [ValidateSet('Shell')]
     [string]$Variant = 'Shell',
 
-    # Opt-in guard for -Variant Shell (the default): the registration asks for a typed YES unless -Force is given
-    # (a non-interactive host must pass -Force). -WhatIf prints what would be written and touches nothing.
+    # Opt-in guard: the registration asks for a typed YES unless -Force is given (a non-interactive host must pass -Force).
+    # -WhatIf prints what would be written and touches nothing.
     [switch]$Force,
 
     # Registry root that receives the keys. Default = the real per-user classes. Tests pass a private key.
@@ -29,30 +28,20 @@ if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
 $resolvedExe = (Resolve-Path -LiteralPath $ExePath).Path
 if ($resolvedExe.IndexOf('"') -ge 0) { throw 'The executable path must not contain a quote.' }
 
-if ($Variant -eq 'Shell') {
-    $progId = 'PhotoReview.Shell'
-    $friendlyName = 'Photo Review (Win32)'
-    $verbKey = 'PhotoReview.Shell'
-    $verbText = 'Browse with PhotoReview (Win32)'
-}
-else {
-    $progId = 'PhotoReview.App'
-    $friendlyName = 'Photo Review'
-    $verbKey = 'PhotoReview'
-    $verbText = 'Browse with PhotoReview'
-}
+$progId = 'PhotoReview.Shell'
+$friendlyName = 'Photo Review (Win32)'
+$verbKey = 'PhotoReview.Shell'
+$verbText = 'Browse with PhotoReview (Win32)'
 $classes = $ClassesPath.TrimEnd('\')
 $extensions = '.jpg', '.jpeg', '.png', '.bmp', '.gif', '.tif', '.tiff'
 
-if ($Variant -eq 'Shell') {
-    # Explicit opt-in. Nothing here ever runs by itself: no installer, no first-run hook, no CI step calls this script.
-    Write-Host "This registers '$resolvedExe' under ProgId '$progId' in $classes (current Windows user, no administrator rights)."
-    Write-Host 'It adds "Photo Review (Win32)" to Open with for image files; it does NOT change the default app of any file type.'
-    if (-not $Force -and -not $WhatIfPreference) {
-        if (-not [Environment]::UserInteractive) { throw 'Not an interactive session: pass -Force to confirm the registration.' }
-        $answer = Read-Host 'Type YES to continue'
-        if ($answer -cne 'YES') { Write-Host 'Cancelled: nothing was written.'; return }
-    }
+# Explicit opt-in. Nothing here ever runs by itself: no installer, no first-run hook, no CI step calls this script.
+Write-Host "This registers '$resolvedExe' under ProgId '$progId' in $classes (current Windows user, no administrator rights)."
+Write-Host "It adds `"$friendlyName`" to Open with for image files; it does NOT change the default app of any file type."
+if (-not $Force -and -not $WhatIfPreference) {
+    if (-not [Environment]::UserInteractive) { throw 'Not an interactive session: pass -Force to confirm the registration.' }
+    $answer = Read-Host 'Type YES to continue'
+    if ($answer -cne 'YES') { Write-Host 'Cancelled: nothing was written.'; return }
 }
 
 if (-not $PSCmdlet.ShouldProcess("$classes\$progId", "Register $resolvedExe")) { return }
@@ -63,7 +52,7 @@ Set-ItemProperty -Path "$classes\$progId\shell\open\command" -Name '(Default)' -
 
 foreach ($extension in $extensions) {
     # Create the key only when it is missing: New-Item -Force on an existing key RESETS it and would erase the entries
-    # of every other app (and of the other PhotoReview variant) listed in Open with.
+    # of every other app (and an older PhotoReview registration) listed in Open with.
     if (-not (Test-Path -LiteralPath "$classes\$extension\OpenWithProgids")) {
         New-Item -Path "$classes\$extension\OpenWithProgids" -Force | Out-Null
     }

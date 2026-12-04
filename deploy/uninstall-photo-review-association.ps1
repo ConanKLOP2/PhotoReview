@@ -1,7 +1,8 @@
 param(
-    # Which registration to remove: 'Shell' (default since RELEASE-SHELL-ONLY) = ProgId "PhotoReview.Shell" + folder key
-    # "PhotoReview.Shell"; 'Wpf' = ProgId "PhotoReview.App" + folder key "PhotoReview" (a registration made by an older
-    # release or a WPF build). Never both at once, never a neighbour key.
+    # Which registration to remove: 'Shell' (default) = ProgId "PhotoReview.Shell" + folder key "PhotoReview.Shell";
+    # 'Wpf' = cleanup of the removed WPF app: ProgId "PhotoReview.App" + folder key "PhotoReview" (a registration made by
+    # an older release). The folder key "PhotoReview" is also the one Settings > Explorer integration writes: switch that
+    # setting on again afterwards if you use it. Never both variants at once, never a neighbour key.
     [ValidateSet('Wpf', 'Shell')]
     [string]$Variant = 'Shell',
 

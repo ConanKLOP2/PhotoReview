@@ -51,7 +51,7 @@ public sealed class PreviewImageServiceGapTests : IAsyncLifetime, IDisposable
             _calls.AddOrUpdate(request.Path, 1, (_, n) => n + 1);
             _started.GetOrAdd(request.Path, _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
             if (_gates.TryGetValue(request.Path, out var gate)) gate.Task.Wait(Timeout);
-            return new WpfDecodedImage(Bitmap(), downscaled: true, originalWidth: 800, originalHeight: 600);
+            return TestBitmaps.Decoded(Bitmap(), downscaled: true, originalWidth: 800, originalHeight: 600);
         }
 
         public ImageInfo ReadInfo(string path) => new(800, 600);
@@ -59,7 +59,7 @@ public sealed class PreviewImageServiceGapTests : IAsyncLifetime, IDisposable
 
     private PreviewImageService CreateService(GatedDecoder decoder, ReviewMetrics metrics, string? diskDirectory)
     {
-        var service = new PreviewImageService(metrics, () => false, () => 256, WpfBitmapSourceCodec.Instance, capacityBytes: 64L * 1024 * 1024,
+        var service = new PreviewImageService(metrics, () => false, () => 256, PixelBufferImageCodec.Instance, capacityBytes: 64L * 1024 * 1024,
             diskCacheDirectory: diskDirectory ?? _root.Dir("unused-cache"), disableDiskCacheOverride: diskDirectory is null, decoder: decoder);
         _services.Add(service);
         return service;

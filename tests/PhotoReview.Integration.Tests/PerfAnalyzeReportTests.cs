@@ -1,4 +1,5 @@
 using System.IO;
+using PhotoReview.Benchmark.Cli;
 using PhotoReview.PerfAnalysis;
 
 namespace PhotoReview.Integration.Tests;
@@ -151,5 +152,26 @@ public sealed class PerfAnalyzeKeyInputMatchTests
             if (expected is not null) matched++;
         }
         Assert.InRange(matched, 20, 199); // the scenario exercises both matching and non-matching navs
+    }
+
+    [Fact(DisplayName = "navs.csv has one row per navigation with invariant-culture latencies and the completeness flag")]
+    public void NavSamples_Rows()
+    {
+        var navs = new List<NavRecord>
+        {
+            new() { Nav = 2, Incomplete = false, FirstVisualMs = 1.5, FinalVisualMs = 2.25, Kind = "RamHit" },
+            new() { Nav = 1, Incomplete = false, FirstVisualMs = 40, FinalVisualMs = 41.125, Kind = "Thumbnail+SourceMiss" },
+            new() { Nav = 3, Incomplete = true, Kind = "Unknown" },
+        };
+        var group = GroupSummary.Build(new GroupKey("S2-next-slow@F4", "Preview", "unknown"), navs);
+        var lines = NavSamplesCsv.Build([group]).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(NavSamplesCsv.Header, lines[0]);
+        Assert.Equal(
+            [
+                "S2-next-slow@F4/Preview/unknown/workers=?,1,Thumbnail+SourceMiss,1,40,41.125",
+                "S2-next-slow@F4/Preview/unknown/workers=?,2,RamHit,1,1.5,2.25",
+                "S2-next-slow@F4/Preview/unknown/workers=?,3,Unknown,0,,",
+            ],
+            lines.Skip(1));
     }
 }

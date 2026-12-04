@@ -34,6 +34,8 @@ public sealed class MainViewModelRenameTests : IDisposable
     private readonly List<SessionWriter> _writers = [];
     private readonly List<PreviewImageService> _services = [];
     private readonly QuietDialog _dialog = new();
+    private readonly ProbeLog _probe = new();
+    private sealed class ProbeLog : ILog { public readonly System.Collections.Concurrent.ConcurrentQueue<string> M = new(); public bool Enabled => true; public void Info(string m) { } public void Warn(string m) { M.Enqueue(m); } public void Error(string m, Exception? ex = null) { M.Enqueue(m + " " + ex); } }
 
     public MainViewModelRenameTests()
     {
@@ -42,7 +44,7 @@ public sealed class MainViewModelRenameTests : IDisposable
         _sessionStore = new SessionStore(appPaths, _fileSystem);
         _settingsStore = new SettingsStore(appPaths, _fileSystem, new NullLog());
         _settingsStore.Save(_settings);
-        _thumbnailCache = new ThumbnailCache(WpfBitmapSourceCodec.Instance,
+        _thumbnailCache = new ThumbnailCache(PixelBufferImageCodec.Instance,
             diskDirectory: Path.Combine(_tempDir, "thumbs"), maxRamBytes: 16 * 1024 * 1024);
     }
 
@@ -69,11 +71,11 @@ public sealed class MainViewModelRenameTests : IDisposable
         var compare = new CompareViewModel();
         var hashService = new FileHashService();
         var previewService = new PreviewImageService(
-            metrics, () => false, () => new DecodeBox(1920, 1080), WpfBitmapSourceCodec.Instance,
+            metrics, () => false, () => new DecodeBox(1920, 1080), PixelBufferImageCodec.Instance,
             capacityBytes: 512L * 1024 * 1024, disableDiskCacheOverride: true,
             decoder: _decoder, currentBackend: () => DecoderBackend.Wpf);
         _services.Add(previewService);
-        var writer = new SessionWriter(_sessionStore, FileLog.Default);
+        var writer = new SessionWriter(_sessionStore, _probe);
         _writers.Add(writer);
 
         MainViewModel? vm = null;
@@ -232,7 +234,7 @@ public sealed class MainViewModelRenameTests : IDisposable
         var renamed = Path.Combine(folder, "renamed.jpg");
         Assert.Equal(renamed, vm.Session!.CurrentPath);
         var persisted = await LoadSettledSessionAsync(folder);
-        Assert.Equal(renamed, persisted.CurrentPath);
+        Assert.True(renamed == persisted.CurrentPath, "PROBE persisted=" + persisted.CurrentPath + " log=" + string.Join(" || ", _probe.M));
     }
 
     [Fact]

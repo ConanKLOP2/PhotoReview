@@ -1,4 +1,3 @@
-using PhotoReview.App;
 using PhotoReview.App.Presenters;
 using PhotoReview.Benchmarking;
 
@@ -6,7 +5,7 @@ namespace PhotoReview.Integration.Tests;
 
 /// <summary>
 /// perf(bench-window): "Quick check" (fast-sequential, 10 iterations) and the image-limit control both go
-/// through small static test seams on <see cref="BenchmarkWindow"/> so the exact production wiring is
+/// through small static seams on <see cref="BenchmarkPresenter"/> so the exact production wiring is
 /// asserted, not a re-derived expression -- see <see cref="BenchmarkPresenter.BuildQuickCheckProfile"/> and
 /// <see cref="BenchmarkPresenter.ApplyImageLimit"/>.
 /// </summary>

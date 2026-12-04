@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PhotoReview.Core.Model;
+using PhotoReview.Imaging.Pixels;
 
 namespace PhotoReview.Imaging.Tests.Caching;
 
@@ -46,7 +46,7 @@ public sealed class PreviewCacheFileMutationTests : IDisposable
     private byte[] SamplePayload()
     {
         var path = NewPath("sample-" + Guid.NewGuid().ToString("N"));
-        PreviewCacheFileWpf.WriteAtomicallyAsync(Gradient(16, 8), DecoderBackend.Wpf, 1, 16, 8, path).GetAwaiter().GetResult();
+        PreviewCacheFileBitmaps.WriteAtomicallyAsync(Gradient(16, 8), DecoderBackend.Wpf, 1, 16, 8, path).GetAwaiter().GetResult();
         return File.ReadAllBytes(path)[(HeaderSize + 2)..];
     }
 
@@ -81,7 +81,7 @@ public sealed class PreviewCacheFileMutationTests : IDisposable
     }
 
     private static InvalidDataException Rejected(string path) =>
-        Assert.Throws<InvalidDataException>(() => PreviewCacheFileWpf.Read(path));
+        Assert.Throws<InvalidDataException>(() => PreviewCacheFileBitmaps.Read(path));
 
     // ---- write: orientation range ---------------------------------------------------------------------------------
 
@@ -89,14 +89,14 @@ public sealed class PreviewCacheFileMutationTests : IDisposable
     public async Task Write_OrientationRange()
     {
         var bmp = Gradient(16, 8);
-        await PreviewCacheFileWpf.WriteAtomicallyAsync(bmp, DecoderBackend.Wpf, 8, 16, 8, NewPath("o8"));
-        await PreviewCacheFileWpf.WriteAtomicallyAsync(bmp, DecoderBackend.Wpf, 1, 16, 8, NewPath("o1"));
-        Assert.Equal(8, PreviewCacheFileWpf.Read(NewPath("o8")).Orientation);
+        await PreviewCacheFileBitmaps.WriteAtomicallyAsync(bmp, DecoderBackend.Wpf, 8, 16, 8, NewPath("o8"));
+        await PreviewCacheFileBitmaps.WriteAtomicallyAsync(bmp, DecoderBackend.Wpf, 1, 16, 8, NewPath("o1"));
+        Assert.Equal(8, PreviewCacheFileBitmaps.Read(NewPath("o8")).Orientation);
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            PreviewCacheFileWpf.WriteAtomicallyAsync(bmp, DecoderBackend.Wpf, 0, 16, 8, NewPath("o0")));
+            PreviewCacheFileBitmaps.WriteAtomicallyAsync(bmp, DecoderBackend.Wpf, 0, 16, 8, NewPath("o0")));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            PreviewCacheFileWpf.WriteAtomicallyAsync(bmp, DecoderBackend.Wpf, 9, 16, 8, NewPath("o9")));
+            PreviewCacheFileBitmaps.WriteAtomicallyAsync(bmp, DecoderBackend.Wpf, 9, 16, 8, NewPath("o9")));
         Assert.False(File.Exists(NewPath("o0")));
         Assert.False(File.Exists(NewPath("o9")));
     }
@@ -109,8 +109,8 @@ public sealed class PreviewCacheFileMutationTests : IDisposable
         var payload = SamplePayload();
         var exif = ExifBlock(0, 0);
 
-        Assert.Equal(8, PreviewCacheFileWpf.Read(WriteEntry("o8", Header(orientation: 8), exif, payload)).Orientation);
-        Assert.Equal(1, PreviewCacheFileWpf.Read(WriteEntry("o1", Header(orientation: 1), exif, payload)).Orientation);
+        Assert.Equal(8, PreviewCacheFileBitmaps.Read(WriteEntry("o8", Header(orientation: 8), exif, payload)).Orientation);
+        Assert.Equal(1, PreviewCacheFileBitmaps.Read(WriteEntry("o1", Header(orientation: 1), exif, payload)).Orientation);
         foreach (var bad in new byte[] { 0, 9, 255 })
             Assert.Contains("orientation", Rejected(WriteEntry("bad" + bad, Header(orientation: bad), exif, payload)).Message, StringComparison.Ordinal);
     }
@@ -121,9 +121,9 @@ public sealed class PreviewCacheFileMutationTests : IDisposable
         var payload = SamplePayload();
         var exif = ExifBlock(0, 0);
 
-        Assert.Equal(PixelFormats.Pbgra32, PreviewCacheFileWpf.Read(WriteEntry("alpha", Header(alpha: 1), exif, payload)).Bitmap.Format);
-        Assert.Equal(PixelFormats.Pbgra32, PreviewCacheFileWpf.Read(WriteEntry("alpha255", Header(alpha: 255), exif, payload)).Bitmap.Format);
-        Assert.Equal(PixelFormats.Bgr32, PreviewCacheFileWpf.Read(WriteEntry("opaque", Header(alpha: 0), exif, payload)).Bitmap.Format);
+        Assert.Equal(PixelFormats.Pbgra32, PreviewCacheFileBitmaps.Read(WriteEntry("alpha", Header(alpha: 1), exif, payload)).Bitmap.Format);
+        Assert.Equal(PixelFormats.Pbgra32, PreviewCacheFileBitmaps.Read(WriteEntry("alpha255", Header(alpha: 255), exif, payload)).Bitmap.Format);
+        Assert.Equal(PixelFormats.Bgr32, PreviewCacheFileBitmaps.Read(WriteEntry("opaque", Header(alpha: 0), exif, payload)).Bitmap.Format);
     }
 
     [Theory(DisplayName = "A zero or negative pixel width or height in the header is rejected as invalid pixel dimensions")]
@@ -181,7 +181,7 @@ public sealed class PreviewCacheFileMutationTests : IDisposable
         var max = PhotoReview.Imaging.Metadata.ExifSummaryCodec.MaxEncodedLength;
         var payload = SamplePayload();
 
-        var ok = PreviewCacheFileWpf.Read(WriteEntry("max", Header(), ExifBlock(max, max), payload));
+        var ok = PreviewCacheFileBitmaps.Read(WriteEntry("max", Header(), ExifBlock(max, max), payload));
         Assert.Null(ok.Exif);
         Assert.Equal(16, ok.Bitmap.PixelWidth);
 
@@ -193,7 +193,7 @@ public sealed class PreviewCacheFileMutationTests : IDisposable
     {
         var path = WriteEntry("four", Header(), ExifBlock(0, 0), [0x00, 0x00, 0xFF, 0xD9]);
 
-        var ex = Record.Exception(() => PreviewCacheFileWpf.Read(path));
+        var ex = Record.Exception(() => PreviewCacheFileBitmaps.Read(path));
 
         Assert.NotNull(ex);
         Assert.False(ex is InvalidDataException ide && ide.Message.Contains("truncated", StringComparison.Ordinal),
@@ -218,125 +218,31 @@ public sealed class PreviewCacheFileMutationTests : IDisposable
 
         using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.DeleteOnClose))
         {
-            var read = PreviewCacheFileWpf.Read(path);
+            var read = PreviewCacheFileBitmaps.Read(path);
 
             Assert.Equal(16, read.Bitmap.PixelWidth);
         }
         Assert.False(File.Exists(path));
     }
 
-    // ---- HasAlpha -------------------------------------------------------------------------------------------------
+    // ---- PixelOps.IsFullyOpaque -----------------------------------------------------------------------------------
 
-    private static BitmapSource Create(PixelFormat format, BitmapPalette? palette = null, int width = 8, int height = 2)
+    private static PixelBuffer Opaque(int width, int height, int? translucentPixel)
     {
-        var stride = (width * format.BitsPerPixel + 7) / 8;
-        var bmp = BitmapSource.Create(width, height, 96, 96, format, palette, new byte[stride * height], stride);
-        bmp.Freeze();
-        return bmp;
-    }
-
-    public static TheoryData<string> AlphaFormats() => new() { "Bgra32", "Pbgra32", "Rgba64", "Prgba64", "Rgba128Float", "Prgba128Float" };
-
-    private static PixelFormat FormatByName(string name) => name switch
-    {
-        "Bgra32" => PixelFormats.Bgra32,
-        "Pbgra32" => PixelFormats.Pbgra32,
-        "Rgba64" => PixelFormats.Rgba64,
-        "Prgba64" => PixelFormats.Prgba64,
-        "Rgba128Float" => PixelFormats.Rgba128Float,
-        "Prgba128Float" => PixelFormats.Prgba128Float,
-        "Indexed1" => PixelFormats.Indexed1,
-        "Indexed2" => PixelFormats.Indexed2,
-        "Indexed4" => PixelFormats.Indexed4,
-        "Indexed8" => PixelFormats.Indexed8,
-        _ => throw new ArgumentOutOfRangeException(nameof(name)),
-    };
-
-    [Theory(DisplayName = "HasAlpha is true for each alpha-carrying pixel format, and such a format that is not Bgra32/Pbgra32 is never reported fully opaque")]
-    [MemberData(nameof(AlphaFormats))]
-    public void HasAlpha_AlphaFormats_AreTrue(string name)
-    {
-        var bmp = Create(FormatByName(name));
-
-        Assert.True(WpfBitmapSourceCodec.HasAlpha(bmp));
-        Assert.True(WpfBitmapSourceCodec.HasAlpha(new WpfDecodedImage(bmp)));
-        if (name is not ("Bgra32" or "Pbgra32"))
-            Assert.False(WpfBitmapSourceCodec.IsFullyOpaque(bmp));
-    }
-
-    [Theory(DisplayName = "HasAlpha is false for opaque pixel formats")]
-    [InlineData("Bgr32")]
-    [InlineData("Bgr24")]
-    [InlineData("Gray8")]
-    [InlineData("Rgb48")]
-    public void HasAlpha_OpaqueFormats_AreFalse(string name)
-    {
-        var format = name switch
+        var buffer = PixelBuffer.Allocate(width, height, PixelLayout.Pbgra32);
+        for (var y = 0; y < height; y++)
         {
-            "Bgr32" => PixelFormats.Bgr32,
-            "Bgr24" => PixelFormats.Bgr24,
-            "Gray8" => PixelFormats.Gray8,
-            _ => PixelFormats.Rgb48,
-        };
-        var bmp = Create(format);
-
-        Assert.False(WpfBitmapSourceCodec.HasAlpha(bmp));
-        Assert.True(WpfBitmapSourceCodec.IsFullyOpaque(bmp));
-    }
-
-    [Theory(DisplayName = "HasAlpha for an indexed format depends on whether its palette has a non-opaque colour (254 counts, 255 does not)")]
-    [InlineData("Indexed1")]
-    [InlineData("Indexed2")]
-    [InlineData("Indexed4")]
-    [InlineData("Indexed8")]
-    public void HasAlpha_IndexedFormats_FollowThePalette(string name)
-    {
-        var format = FormatByName(name);
-        var opaque = new BitmapPalette([Color.FromArgb(255, 0, 0, 0), Color.FromArgb(255, 255, 255, 255)]);
-        var nearlyOpaque = new BitmapPalette([Color.FromArgb(255, 0, 0, 0), Color.FromArgb(254, 255, 255, 255)]);
-        var translucent = new BitmapPalette([Color.FromArgb(0, 0, 0, 0), Color.FromArgb(255, 255, 255, 255)]);
-
-        Assert.False(WpfBitmapSourceCodec.HasAlpha(Create(format, opaque)));
-        Assert.True(WpfBitmapSourceCodec.HasAlpha(Create(format, nearlyOpaque)));
-        Assert.True(WpfBitmapSourceCodec.HasAlpha(Create(format, translucent)));
-        Assert.False(WpfBitmapSourceCodec.IsFullyOpaque(Create(format, translucent)));
-        Assert.True(WpfBitmapSourceCodec.IsFullyOpaque(Create(format, opaque)));
-    }
-
-    [Fact(DisplayName = "HasAlpha(IDecodedImage) rejects null and is false for a platform image that is not a BitmapSource")]
-    public void HasAlpha_DecodedImageOverload()
-    {
-        Assert.Throws<ArgumentNullException>(() => WpfBitmapSourceCodec.HasAlpha((IDecodedImage)null!));
-        Assert.False(WpfBitmapSourceCodec.HasAlpha(new OpaqueObjectImage()));
-    }
-
-    private sealed class OpaqueObjectImage : IDecodedImage
-    {
-        public int PixelWidth => 1;
-        public int PixelHeight => 1;
-        public bool Downscaled => false;
-        public int Orientation => 1;
-        public long EstimatedBytes => 4;
-        public object PlatformImage => new object();
-    }
-
-    // ---- IsFullyOpaque / AllAlphaOpaque ---------------------------------------------------------------------------
-
-    private static BitmapSource Bgra(PixelFormat format, int width, int height, int? translucentPixel)
-    {
-        var stride = width * 4;
-        var pixels = new byte[stride * height];
-        for (var i = 0; i < width * height; i++)
-        {
-            pixels[i * 4] = 10;
-            pixels[i * 4 + 1] = 20;
-            pixels[i * 4 + 2] = 5;
-            pixels[i * 4 + 3] = 255;
+            var row = buffer.GetRow(y);
+            for (var x = 0; x < width; x++)
+            {
+                row[x * 4] = 10;
+                row[x * 4 + 1] = 20;
+                row[x * 4 + 2] = 5; // colour bytes set: the check must look at alpha only
+                row[x * 4 + 3] = translucentPixel == y * width + x ? (byte)254 : (byte)255;
+            }
         }
-        if (translucentPixel is { } p) pixels[p * 4 + 3] = 254;
-        var bmp = BitmapSource.Create(width, height, 96, 96, format, null, pixels, stride);
-        bmp.Freeze();
-        return bmp;
+
+        return buffer;
     }
 
     public static TheoryData<int, int> OpaqueScanSizes() => new()
@@ -344,33 +250,32 @@ public sealed class PreviewCacheFileMutationTests : IDisposable
         { 1, 1 }, { 3, 2 }, { 7, 5 }, { 8, 8 }, { 9, 3 }, { 33, 3 }, { 64, 256 }, { 4096, 10 },
     };
 
-    [Theory(DisplayName = "IsFullyOpaque of Bgra32/Pbgra32: all-opaque is true; one alpha-254 pixel at the first, middle, last or last-row position is false (any width/band layout)")]
+    [Theory(DisplayName = "IsFullyOpaque of Pbgra32: all-opaque is true; one alpha-254 pixel at the first, middle, last or last-row position is false")]
     [MemberData(nameof(OpaqueScanSizes))]
-    public void IsFullyOpaque_ScansEveryPixelOfEveryBand(int width, int height)
+    public void IsFullyOpaque_ScansEveryPixelOfEveryRow(int width, int height)
     {
-        foreach (var format in new[] { PixelFormats.Bgra32, PixelFormats.Pbgra32 })
+        using (var opaque = Opaque(width, height, null))
+            Assert.True(PixelOps.IsFullyOpaque(opaque), $"{width}x{height} opaque");
+        var total = width * height;
+        foreach (var position in new[] { 0, total / 2, total - 1, (height - 1) * width })
         {
-            Assert.True(WpfBitmapSourceCodec.IsFullyOpaque(Bgra(format, width, height, null)), $"{format} {width}x{height} opaque");
-            var total = width * height;
-            foreach (var position in new[] { 0, total / 2, total - 1, (height - 1) * width })
-                Assert.False(WpfBitmapSourceCodec.IsFullyOpaque(Bgra(format, width, height, position)), $"{format} {width}x{height} pixel {position}");
+            using var buffer = Opaque(width, height, position);
+            Assert.False(PixelOps.IsFullyOpaque(buffer), $"{width}x{height} pixel {position}");
         }
     }
 
-    [Fact(DisplayName = "AllAlphaOpaque finds a single non-opaque pixel at every index of every length around the vector width, and accepts all-opaque input")]
-    public void AllAlphaOpaque_EveryIndexAndLength()
+    [Fact(DisplayName = "IsFullyOpaque finds a single non-opaque pixel at every index of every row length around the vector width")]
+    public void IsFullyOpaque_EveryIndexAndRowLength()
     {
         var max = System.Numerics.Vector<uint>.Count * 3 + 3;
-        for (var length = 0; length <= max; length++)
+        for (var length = 1; length <= max; length++)
         {
-            var pixels = new uint[length];
-            Array.Fill(pixels, 0xFF123456u); // colour bits set: the check must look at alpha only
-            Assert.True(WpfBitmapSourceCodec.AllAlphaOpaque(MemoryMarshal.AsBytes(pixels.AsSpan())), $"all opaque, length {length}");
+            using (var opaque = Opaque(length, 1, null))
+                Assert.True(PixelOps.IsFullyOpaque(opaque), $"all opaque, length {length}");
             for (var index = 0; index < length; index++)
             {
-                var copy = (uint[])pixels.Clone();
-                copy[index] = 0xFE123456u;
-                Assert.False(WpfBitmapSourceCodec.AllAlphaOpaque(MemoryMarshal.AsBytes(copy.AsSpan())), $"length {length}, index {index}");
+                using var buffer = Opaque(length, 1, index);
+                Assert.False(PixelOps.IsFullyOpaque(buffer), $"length {length}, index {index}");
             }
         }
     }

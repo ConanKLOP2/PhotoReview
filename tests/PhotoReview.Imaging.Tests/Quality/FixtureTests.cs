@@ -8,7 +8,7 @@ namespace PhotoReview.Imaging.Tests.Quality;
 public sealed class FixtureTests : IDisposable
 {
     private readonly string _tempDir;
-    private readonly WpfBitmapImageDecoder _decoder = new();
+    private readonly WicDirectDecoder _decoder = new(PixelBufferImageCodec.Instance);
 
     public FixtureTests()
     {
@@ -64,7 +64,7 @@ public sealed class FixtureTests : IDisposable
         FixtureGenerator.SavePng(original, png32Path, is32Bit: true);
 
         var decoded32 = _decoder.Decode(new DecodeRequest(png32Path, TargetWidth: 0));
-        var compare32 = ImageCompare.Compare(original, (BitmapSource)decoded32.PlatformImage);
+        var compare32 = ImageCompare.Compare(original, decoded32.ToBitmap());
 
         Assert.Equal(double.PositiveInfinity, compare32.Psnr);
         Assert.Equal(0.0, compare32.MeanDeltaE);
@@ -88,7 +88,7 @@ public sealed class FixtureTests : IDisposable
         Assert.Equal(64, decodedSmoke.PixelWidth);
         Assert.Equal(48, decodedSmoke.PixelHeight);
 
-        var compareSmoke = ImageCompare.Compare(originalSmoke, (BitmapSource)decodedSmoke.PlatformImage);
+        var compareSmoke = ImageCompare.Compare(originalSmoke, decodedSmoke.ToBitmap());
         // Small 64x48 image with sharp high-contrast checkerboard squares suffers high-frequency loss under JPEG DCT/subsampling
         Assert.True(compareSmoke.Psnr >= 20.0, $"Expected PSNR >= 20 dB, got {compareSmoke.Psnr}");
         Assert.True(compareSmoke.MeanDeltaE <= 16.0, $"Expected MeanDeltaE <= 16.0, got {compareSmoke.MeanDeltaE}");
@@ -100,7 +100,7 @@ public sealed class FixtureTests : IDisposable
         Assert.Equal(400, decodedMid.PixelWidth);
         Assert.Equal(300, decodedMid.PixelHeight);
 
-        var compareMid = ImageCompare.Compare(originalMid, (BitmapSource)decodedMid.PlatformImage);
+        var compareMid = ImageCompare.Compare(originalMid, decodedMid.ToBitmap());
         Assert.True(compareMid.Psnr >= 25.0, $"Expected PSNR >= 25 dB, got {compareMid.Psnr}");
         Assert.True(compareMid.MeanDeltaE <= 6.0, $"Expected MeanDeltaE <= 6.0, got {compareMid.MeanDeltaE}");
     }

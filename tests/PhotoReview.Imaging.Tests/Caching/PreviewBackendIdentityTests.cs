@@ -172,7 +172,7 @@ public sealed class PreviewBackendIdentityTests : IAsyncLifetime
         IImageDecoderFactory factory,
         bool disableDisk = false,
         ReviewMetrics? metrics = null) =>
-        new(metrics ?? new ReviewMetrics(), () => false, () => 2, WpfBitmapSourceCodec.Instance,
+        new(metrics ?? new ReviewMetrics(), () => false, () => 2, PixelBufferImageCodec.Instance,
             capacityBytes: 1024 * 1024,
             diskCacheDirectory: disk,
             disableDiskCacheOverride: disableDisk,
@@ -222,7 +222,7 @@ public sealed class PreviewBackendIdentityTests : IAsyncLifetime
         {
             Interlocked.Increment(ref _decodeCount);
             onDecode?.Invoke();
-            return new WpfDecodedImage(CreateBitmap(), downscaled: request.TargetWidth > 0,
+            return TestBitmaps.Decoded(CreateBitmap(), downscaled: request.TargetWidth > 0,
                 actualBackend: actualBackend);
         }
 

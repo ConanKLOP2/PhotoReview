@@ -1,5 +1,5 @@
 # Per-run folder + frame cleanup for fullscreen-capture.ps1 (dot-sourced). Own file so tests can exercise the cleanup
-# without a monitor or the app (same pattern as Tune-Splits.ps1 / Fixture-Alias.ps1).
+# without a monitor or the app (same pattern as Fixture-Alias.ps1).
 
 function New-CaptureRunDir([string]$Out) {
     # Unique per-run subfolder of the user-given -Out; everything the rig writes goes here and only this folder is cleaned.

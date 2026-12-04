@@ -70,12 +70,12 @@ public sealed partial class MainViewModelNavigationTests : IDisposable
         _previewService = new PreviewImageService(
             _metrics,
             () => _previewContext.IsOriginalLoadingMode(),
-            () => _previewContext.TargetDecodeBox(), WpfBitmapSourceCodec.Instance,
+            () => _previewContext.TargetDecodeBox(), PixelBufferImageCodec.Instance,
             capacityBytes: 64 * 1024 * 1024,
             currentBackend: () => _previewContext.CurrentBackend(),
             disableDiskCacheOverride: true);
 
-        _thumbnailCache = new ThumbnailCache(WpfBitmapSourceCodec.Instance,
+        _thumbnailCache = new ThumbnailCache(PixelBufferImageCodec.Instance,
             diskDirectory: Path.Combine(_tempDir, "thumbs"),
             maxRamBytes: 16 * 1024 * 1024);
 
@@ -181,7 +181,7 @@ public sealed partial class MainViewModelNavigationTests : IDisposable
             sessionWriter,
             preloadController: _preloadController);
 
-        // Match production's WpfPresentationSink wiring (MainViewModelCompositionRoot.cs:71-73): image/status
+        // Match production's presentation sink wiring (MainViewModelCompositionRoot): image/status
         // assignment feeds back into the view model exactly as it does in the real app. Without this, FolderTitle
         // (and any other state that only NotifyNavigationStateChanged refreshes) never updates in these tests,
         // because it is a stored field written by UpdateFolderTitle(), not something computed live off the catalog.
@@ -335,8 +335,8 @@ public sealed partial class MainViewModelNavigationTests : IDisposable
     /// (MainViewModel.cs ~144-148), and each navigation method (Next/Previous/First/Last/Skip) used to call it
     /// AGAIN once <c>PresentAsync</c> returned. Measured with production's real feedback wiring
     /// (<see cref="TestPresentationSink.OnSetCurrentImage"/>/<see cref="TestPresentationSink.OnSetStatusText"/>,
-    /// wired by <see cref="CreateViewModel"/> to match <c>WpfPresentationSink</c> in
-    /// <c>MainViewModelCompositionRoot.cs:71-73</c>) and <see cref="LoadingMode.Original"/> to avoid the
+    /// wired by <see cref="CreateViewModel"/> to match the presentation sink wiring in
+    /// <c>MainViewModelCompositionRoot</c>) and <see cref="LoadingMode.Original"/> to avoid the
     /// thumbnail/preview decode race being nondeterministic in a unit test: one completed <c>NextAsync</c> drove
     /// <c>NotifyNavigationStateChanged</c> 4 times before the fix (the initial "Loading" status, the image
     /// assignment, the final "with dimensions" status, and the redundant explicit call) and 3 after (the explicit
@@ -634,7 +634,7 @@ public sealed partial class MainViewModelNavigationTests : IDisposable
         public List<object?> Images { get; } = [];
         public List<string> Statuses { get; } = [];
 
-        /// <summary>Wired by tests that need the same feedback loop as production's <c>WpfPresentationSink</c>
+        /// <summary>Wired by tests that need the same feedback loop as production's presentation sink
         /// (image/status assignment calling back into the view model), e.g. the R05 notification-count test.
         /// Left null (no-op) everywhere else so existing tests are unaffected.</summary>
         public Action<object?, bool>? OnSetCurrentImage { get; set; }

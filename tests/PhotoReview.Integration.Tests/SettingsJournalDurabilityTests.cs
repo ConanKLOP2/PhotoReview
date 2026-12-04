@@ -1,9 +1,7 @@
 using System.IO;
 using System.Reflection;
-using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
-using PhotoReview.App;
-using PhotoReview.App.Composition;
+using PhotoReview.App.Presenters;
 using PhotoReview.Core.Abstractions;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Model;
@@ -15,7 +13,7 @@ namespace PhotoReview.Integration.Tests;
 /// TEST-06 (ADR 0007, IO03): the Settings "journal durability" radio, through Save, the SettingsStore and the
 /// journal's settings delegate, down to the <c>durable</c> flag the journal passes to
 /// <see cref="IFileSystem.OpenAppend(string, bool)"/> when a real Move is executed. Runs on the production
-/// composition graph (<see cref="AppHost.BuildServices"/>) with a temp data root; only <see cref="IFileSystem"/> is
+/// composition graph (<see cref="TestAppHost"/>) with a temp data root; only <see cref="IFileSystem"/> is
 /// replaced by a recording pass-through.
 /// </summary>
 [Trait("Category", "UI")]
@@ -36,21 +34,21 @@ public sealed class SettingsJournalDurabilityTests
 
         await StaTestHost.RunAsync(async () =>
         {
-            using var sp = AppHost.BuildServices(services => services.AddSingleton(recorder));
-            var store = sp.GetRequiredService<SettingsStore>();
-            var service = sp.GetRequiredService<FileActionService>();
-            var journalFile = sp.GetRequiredService<IAppPaths>().JournalFile;
+            using var app = TestAppHost.Create(null, new TestHostHooks { Configure = services => services.AddSingleton(recorder) });
+            var store = app.SettingsStore;
+            var service = app.Services.GetRequiredService<FileActionService>();
+            var journalFile = app.Services.GetRequiredService<IAppPaths>().JournalFile;
 
             // Nothing selected yet: the default is Fast.
             Assert.Equal(JournalDurability.Fast, store.Current.JournalDurability);
 
-            SaveFromSettingsWindow(store, safe: true);
+            SaveFromSettingsDialog(store, safe: true);
             Assert.Equal(JournalDurability.PowerLossSafe, store.Current.JournalDurability);
             var safeFlags = await MoveAndGetJournalFlagsAsync(service, appends, journalFile, Path.Combine(images, "a.jpg"), dest);
             Assert.NotEmpty(safeFlags);
             Assert.All(safeFlags, durable => Assert.True(durable, "PowerLossSafe was selected in Settings but a journal write was not durable."));
 
-            SaveFromSettingsWindow(store, safe: false);
+            SaveFromSettingsDialog(store, safe: false);
             Assert.Equal(JournalDurability.Fast, store.Current.JournalDurability);
             var fastFlags = await MoveAndGetJournalFlagsAsync(service, appends, journalFile, Path.Combine(images, "b.jpg"), dest);
             Assert.NotEmpty(fastFlags);
@@ -68,26 +66,13 @@ public sealed class SettingsJournalDurabilityTests
             return [.. appends.Where(a => string.Equals(a.Path, journalFile, StringComparison.OrdinalIgnoreCase)).Select(a => a.Durable)];
     }
 
-    /// <summary>
-    /// Drives the real Settings window: picks the radio and runs its Save handler once the window is loaded
-    /// (Save sets DialogResult, so the window must be shown modally; it is parked off-screen).
-    /// </summary>
-    private static void SaveFromSettingsWindow(SettingsStore store, bool safe)
+    /// <summary>What the Settings dialog does on OK: load the form from the store, pick the radio, save through the presenter.</summary>
+    private static void SaveFromSettingsDialog(SettingsStore store, bool safe)
     {
-        var window = new SettingsWindow(store)
-        {
-            WindowStartupLocation = WindowStartupLocation.Manual,
-            Left = -32000,
-            Top = -32000,
-            ShowInTaskbar = false,
-        };
-        var save = typeof(SettingsWindow).GetMethod("Save_Click", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        window.Loaded += (_, _) =>
-        {
-            (safe ? window.JournalSafeRadio : window.JournalFastRadio).IsChecked = true;
-            save.Invoke(window, [window, new RoutedEventArgs()]);
-        };
-        Assert.True(window.ShowDialog());
+        var presenter = new SettingsPresenter(store.Current, store, physicalMemoryBytes: 16L << 30);
+        var state = presenter.LoadFields();
+        state.JournalSafe = safe;
+        Assert.Equal(SettingsSaveOutcome.Saved, presenter.TrySave(state).Outcome);
     }
 
     /// <summary>Pass-through <see cref="IFileSystem"/> that records every OpenAppend(path, durable) call.</summary>

@@ -103,7 +103,7 @@ public sealed class RawHeaderSourceIoTests
     {
         var fault = new IOException("device not ready");
         var reader = new FixedSourceReader(new FaultyStream(100_000, Never, () => fault));
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder(), reader);
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), reader);
 
         var thrown = Assert.Throws<IOException>(() => decoder.Decode(new DecodeRequest("virtual-io-failure.dng", DecodeBox.Unbounded)));
 

@@ -37,47 +37,26 @@ public sealed class EmbeddedThumbnailReaderWicParityTests : IDisposable
         var path = JpegWithThumbnail(thumbW, thumbH, orientation);
 
         var legacy = LegacyTryRead(path);
-        var wpf = EmbeddedThumbnailReader.TryRead(path, WpfBitmapSourceCodec.Instance);
-        var pix = EmbeddedThumbnailReader.TryRead(path, PixelBufferImageCodec.Instance);
+        var image = EmbeddedThumbnailReader.TryRead(path, PixelBufferImageCodec.Instance);
 
         Assert.NotNull(legacy);
-        Assert.NotNull(wpf);
-        Assert.NotNull(pix);
-        var pixels = Assert.IsType<PixelBuffer>(pix.PlatformImage);
+        Assert.NotNull(image);
+        var pixels = Assert.IsType<PixelBuffer>(image.PlatformImage);
         try
         {
             Assert.Equal(PixelLayout.Pbgra32, pixels.Layout);
             PixelAssert.Equal(legacy.Bitmap, pixels);
-            var bitmap = Assert.IsAssignableFrom<BitmapSource>(wpf.PlatformImage);
-            Assert.True(bitmap.IsFrozen);
-            PixelAssert.Equal(bitmap, pixels);
-            foreach (var image in new[] { wpf, pix })
-            {
-                Assert.Equal((legacy.Bitmap.PixelWidth, legacy.Bitmap.PixelHeight), (image.PixelWidth, image.PixelHeight));
-                Assert.Equal(legacy.Orientation, image.Orientation);
-                Assert.Equal((legacy.OriginalWidth, legacy.OriginalHeight), (image.OriginalWidth, image.OriginalHeight));
-                Assert.True(image.Downscaled);
-                Assert.Equal(DecoderBackend.Wpf, image.ActualBackend);
-                Assert.Null(image.Exif);
-            }
+            Assert.Equal((legacy.Bitmap.PixelWidth, legacy.Bitmap.PixelHeight), (image.PixelWidth, image.PixelHeight));
+            Assert.Equal(legacy.Orientation, image.Orientation);
+            Assert.Equal((legacy.OriginalWidth, legacy.OriginalHeight), (image.OriginalWidth, image.OriginalHeight));
+            Assert.True(image.Downscaled);
+            Assert.Equal(DecoderBackend.Wpf, image.ActualBackend);
+            Assert.Null(image.Exif);
         }
         finally
         {
             pixels.Dispose();
         }
-    }
-
-    [Fact]
-    public void TryRead_OneArgumentBridge_IsTheWpfCodec()
-    {
-        var path = JpegWithThumbnail(16, 8, 6);
-
-        var image = EmbeddedThumbnailReader.TryRead(path, WpfBitmapSourceCodec.Instance);
-
-        Assert.NotNull(image);
-        var bitmap = Assert.IsAssignableFrom<BitmapSource>(image.PlatformImage);
-        Assert.Equal(PixelFormats.Pbgra32, bitmap.Format);
-        Assert.Equal((8, 16), (image.PixelWidth, image.PixelHeight));
     }
 
     [Fact]
@@ -127,8 +106,8 @@ public sealed class EmbeddedThumbnailReaderWicParityTests : IDisposable
         converted.CopyPixels(buffer, width * 4, 0);
         var materialized = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, buffer, width * 4);
         materialized.Freeze();
-        var orientation = WpfExifOrientation.Read(frame.Metadata as BitmapMetadata);
-        var oriented = WpfExifOrientation.Apply(materialized, orientation);
+        var orientation = WpfReference.ReadOrientation(frame.Metadata as BitmapMetadata);
+        var oriented = WpfReference.ApplyOrientation(materialized, orientation);
         var transposed = ExifOrientation.IsTransposed(orientation);
         return new Legacy(oriented, orientation, transposed ? frame.PixelHeight : frame.PixelWidth,
             transposed ? frame.PixelWidth : frame.PixelHeight);

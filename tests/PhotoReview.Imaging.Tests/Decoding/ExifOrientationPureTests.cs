@@ -96,8 +96,8 @@ public sealed class ExifOrientationPureTests : IDisposable
             metadata = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.OnLoad).Frames[0].Metadata as BitmapMetadata;
         }
 
-        var wpfOrientation = WpfExifOrientation.Read(metadata);
-        var wpfExif = WpfExifReader.Read(metadata);
+        var wpfOrientation = WpfReference.ReadOrientation(metadata);
+        var wpfExif = WpfReference.ReadExif(metadata);
         var decoded = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(path, new DecodeBox(16, 16)));
         ((IDisposable)decoded.PlatformImage).Dispose();
         var info = new WicDirectDecoder(PixelBufferImageCodec.Instance).ReadInfo(path);

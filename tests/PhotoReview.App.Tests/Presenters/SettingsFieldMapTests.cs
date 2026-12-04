@@ -7,8 +7,7 @@ namespace PhotoReview.App.Tests.Presenters;
 /// <summary>
 /// WP-35 G0 guard for the Settings field table (<see cref="SettingsFieldMap"/>): every public settable
 /// <see cref="AppSettings"/> property is either mapped both ways or listed (with a reason) as deliberately not editable
-/// in the dialog, and every mapped property survives Load -> Save. This is the presenter-level twin of the WPF
-/// <c>SettingsWindowFieldMapTests</c>: it needs no window, so it also protects a future native view.
+/// in the dialog, and every mapped property survives Load -> Save. It runs on the presenter and needs no window.
 /// </summary>
 [Collection("GlobalState")]
 public sealed class SettingsFieldMapTests
@@ -92,7 +91,7 @@ public sealed class SettingsFieldMapTests
         Assert.Equal("F9", presenter.Settings.Shortcuts.MoveToFolder2);
     }
 
-    // ---- Generic per-property round trip (twin of SettingsWindowFieldMapTests) ----
+    // ---- Generic per-property round trip ----
 
     /// <summary>A value that is not the type default and that Save's own validation accepts (ranges, combo-representable).</summary>
     private static object MutateValid(string name, object? current) => name switch

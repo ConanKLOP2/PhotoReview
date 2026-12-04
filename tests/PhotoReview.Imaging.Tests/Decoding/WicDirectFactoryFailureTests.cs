@@ -56,7 +56,7 @@ public sealed class WicDirectFactoryFailureTests
     public void ThrowIfFactoryFailed_SuccessHresultButNoFactory_ThrowsComExceptionInsteadOfLeavingANullFactory()
     {
         // D-05: the old contract ("S_OK with a null factory is left to the caller") ended in a NullReferenceException later; a typed COMException
-        // (E_FAIL) is a backend failure the WPF fallback can decode around.
+        // (E_FAIL) is a backend failure a fallback decoder can decode around.
         var ex = Assert.Throws<COMException>(() => WicDirectDecoder.ThrowIfFactoryFailed(0, factoryCreated: false));
 
         Assert.Equal(EFail, ex.HResult);

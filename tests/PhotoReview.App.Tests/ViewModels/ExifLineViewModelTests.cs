@@ -1,6 +1,4 @@
 using System.IO;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using PhotoReview.App.Coordinators;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core;
@@ -10,6 +8,7 @@ using PhotoReview.Core.Diagnostics;
 using PhotoReview.Core.IO;
 using PhotoReview.Core.Model;
 using PhotoReview.Imaging.Metadata;
+using PhotoReview.Imaging.Pixels;
 
 namespace PhotoReview.App.Tests.ViewModels;
 
@@ -45,7 +44,7 @@ public sealed class ExifLineViewModelTests : IDisposable
     public ExifLineViewModelTests()
     {
         Directory.CreateDirectory(_tempDir);
-        _thumbnailCache = new ThumbnailCache(WpfBitmapSourceCodec.Instance, diskDirectory: Path.Combine(_tempDir, "thumbs"), maxRamBytes: 1024 * 1024);
+        _thumbnailCache = new ThumbnailCache(PixelBufferImageCodec.Instance, diskDirectory: Path.Combine(_tempDir, "thumbs"), maxRamBytes: 1024 * 1024);
     }
 
     public void Dispose()
@@ -167,7 +166,7 @@ public sealed class ExifLineViewModelTests : IDisposable
         var settingsStore = new SettingsStore(appPaths, fileSystem, new NullLog());
         var compare = new CompareViewModel();
         var hashService = new FileHashService();
-        var previewService = new PreviewImageService(metrics, () => false, () => new DecodeBox(1920, 1080), WpfBitmapSourceCodec.Instance,
+        var previewService = new PreviewImageService(metrics, () => false, () => new DecodeBox(1920, 1080), PixelBufferImageCodec.Instance,
             capacityBytes: 64 * 1024 * 1024, decoder: decoder, disableDiskCacheOverride: true);
         var preload = new NoPreload();
 
@@ -189,10 +188,9 @@ public sealed class ExifLineViewModelTests : IDisposable
     {
         public IDecodedImage Decode(DecodeRequest request)
         {
-            var pixels = new byte[4 * 3 * 4];
-            var bitmap = BitmapSource.Create(4, 3, 96, 96, PixelFormats.Bgr32, null, pixels, 16);
-            bitmap.Freeze();
-            var image = new WpfDecodedImage(bitmap, downscaled: true, originalWidth: 6000, originalHeight: 4000, exif: exifFor(request.Path));
+            var pixels = PixelBuffer.Allocate(4, 3, PixelLayout.Bgr32);
+            var image = new DecodedImage(pixels, 4, 3, pixels.ByteCount, downscaled: true, originalWidth: 6000, originalHeight: 4000,
+                exif: exifFor(request.Path));
             return previewFor?.Invoke(request.Path) is { Width: > 0 } size ? new PreviewImage(image, size.Width, size.Height) : image;
         }
 
@@ -200,7 +198,7 @@ public sealed class ExifLineViewModelTests : IDisposable
     }
 
     /// <summary>A RAW's embedded-JPEG image: <see cref="IRawPreviewInfo"/> over a plain decoded image.</summary>
-    private sealed class PreviewImage(WpfDecodedImage inner, int previewWidth, int previewHeight) : IDecodedImage, IRawPreviewInfo
+    private sealed class PreviewImage(DecodedImage inner, int previewWidth, int previewHeight) : IDecodedImage, IRawPreviewInfo
     {
         public int PixelWidth => inner.PixelWidth;
         public int PixelHeight => inner.PixelHeight;

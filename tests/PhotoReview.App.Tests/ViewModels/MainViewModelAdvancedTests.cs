@@ -101,12 +101,12 @@ public sealed partial class MainViewModelAdvancedTests : IDisposable
         _previewService = new PreviewImageService(
             _metrics,
             () => _previewContext.IsOriginalLoadingMode(),
-            () => _previewContext.TargetDecodeBox(), WpfBitmapSourceCodec.Instance,
+            () => _previewContext.TargetDecodeBox(), PixelBufferImageCodec.Instance,
             capacityBytes: 64 * 1024 * 1024,
             currentBackend: () => _previewContext.CurrentBackend(),
             disableDiskCacheOverride: true);
 
-        _thumbnailCache = new ThumbnailCache(WpfBitmapSourceCodec.Instance,
+        _thumbnailCache = new ThumbnailCache(PixelBufferImageCodec.Instance,
             diskDirectory: Path.Combine(_tempDir, "thumbs"),
             maxRamBytes: 16 * 1024 * 1024);
 

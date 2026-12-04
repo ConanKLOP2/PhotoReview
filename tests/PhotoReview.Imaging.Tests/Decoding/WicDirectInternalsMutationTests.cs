@@ -467,7 +467,7 @@ public sealed class WicDirectInternalsMutationTests : IDisposable
     [Fact]
     public void Decode_TiffWithExifMake_ReadsItThroughTheTiffIfdRoot()
     {
-        var decoded = new WicDirectDecoder(WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest(TiffWithExif("TiffMaker"), 0));
+        var decoded = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(TiffWithExif("TiffMaker"), 0));
 
         Assert.Equal("TiffMaker", decoded.Exif?.CameraMake);
     }
@@ -475,7 +475,7 @@ public sealed class WicDirectInternalsMutationTests : IDisposable
     [Fact]
     public void Decode_JpegWithExifMake_ReadsItThroughTheJpegIfdRoot()
     {
-        var decoded = new WicDirectDecoder(WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest(JpegWithExif("JpegMaker"), 0));
+        var decoded = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(JpegWithExif("JpegMaker"), 0));
 
         Assert.Equal("JpegMaker", decoded.Exif?.CameraMake);
     }
@@ -485,7 +485,7 @@ public sealed class WicDirectInternalsMutationTests : IDisposable
     {
         var path = FixtureGenerator.GeneratePng(_root.Combine("plain.png"), 32, 24);
 
-        var decoded = new WicDirectDecoder(WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest(path, 0));
+        var decoded = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(path, 0));
 
         Assert.Null(decoded.Exif);
     }
@@ -509,7 +509,7 @@ public sealed class WicDirectInternalsMutationTests : IDisposable
 
     private static (byte B, byte G, byte R) CenterPixel(IDecodedImage image)
     {
-        var bitmap = Assert.IsAssignableFrom<BitmapSource>(image.PlatformImage);
+        var bitmap = image.ToBitmap();
         var px = new byte[4];
         bitmap.CopyPixels(new System.Windows.Int32Rect(16, 12, 1, 1), px, 4, 0);
         return (px[0], px[1], px[2]);
@@ -518,7 +518,7 @@ public sealed class WicDirectInternalsMutationTests : IDisposable
     [Fact]
     public void Decode_ExifAdobeRgbColorSpace_IsTransformedToSrgb_WhileSrgbAndUntaggedAreNot()
     {
-        var decoder = new WicDirectDecoder(WpfBitmapSourceCodec.Instance);
+        var decoder = new WicDirectDecoder(PixelBufferImageCodec.Instance);
 
         var untagged = CenterPixel(decoder.Decode(new DecodeRequest(OrangeJpegWithExifColorSpace(null), 0)));
         var srgb = CenterPixel(decoder.Decode(new DecodeRequest(OrangeJpegWithExifColorSpace(1), 0)));

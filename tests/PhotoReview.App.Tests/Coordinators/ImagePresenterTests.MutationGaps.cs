@@ -4,6 +4,7 @@ using PhotoReview.App.Coordinators;
 using PhotoReview.App.ViewModels;
 using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Model;
+using PhotoReview.Imaging.Decoding.Wic;
 
 namespace PhotoReview.App.Tests.Coordinators;
 
@@ -12,7 +13,7 @@ public sealed partial class ImagePresenterTests
 {
     private sealed class ThrowingInfoDecoder(Func<Exception> failure) : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _inner = new();
+        private readonly WicDirectDecoder _inner = new(PixelBufferImageCodec.Instance);
         public IDecodedImage Decode(DecodeRequest request) => _inner.Decode(request);
         public ImageInfo ReadInfo(string path) => throw failure();
     }
@@ -21,7 +22,7 @@ public sealed partial class ImagePresenterTests
 
     private sealed class OnDecodeDecoder(string watchedPath, Action onDecode) : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _inner = new();
+        private readonly WicDirectDecoder _inner = new(PixelBufferImageCodec.Instance);
 
         public IDecodedImage Decode(DecodeRequest request)
         {

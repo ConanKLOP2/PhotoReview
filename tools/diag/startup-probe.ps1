@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Interleaved startup + key->frame probe of the PUBLISHED R2R builds: Win32 shell (PhotoReview.exe) vs WPF (PhotoReview.App.exe).
+  Startup + key->frame probe of the PUBLISHED R2R build of the Win32 shell (PhotoReview.exe).
   WP-29 of NO-WPF-EXEC-PLAN-WP (perf gate wave 3). The measuring logic is C# (tools/PhotoReview.Benchmark.Cli/ShellHost, unit-tested);
   this script only publishes (optional), calls `--startup-probe` and prints where the CSV/JSON/Markdown went.
 
@@ -10,22 +10,21 @@
     WM_KEYDOWN/WM_KEYUP (PostMessage, NO SendInput) once the neighbours are preloaded (all keys and ramHit-only), peak working set,
     system CPU % during the run. Closed with WM_CLOSE (CloseMainWindow); only the process the probe itself created is ever killed
     (after a 15 s close timeout) - never Get-Process/Stop-Process by name.
-  Schedule: interleaved round-robin, seeded shuffle per round, -Warmup rounds discarded. The first app in the output (wpf) is the
-  baseline; the shell is compared with it (regression = delta > max(5 %, 1 ms)).
+  Schedule: -Rounds measured rounds, -Warmup rounds discarded. To compare two builds, run the probe once per build with
+  -OutDir/-PerfJson of its own and compare the results with tools/diag/perf-compare.ps1.
   Targets (docs/refactoring/perf/<date>-nowpf-wave3.md): first image <= 600 ms (NW-5) / 450 ms (card), window <= 150 ms,
   key->frame P95 in cache <= 3 ms, regression <= 5 %.
 
 .EXAMPLE
-  # publish both exes into <OutDir>\pub, then 8 interleaved rounds (+1 discarded):
+  # publish the shell into <OutDir>\pub, then 8 rounds (+1 discarded):
   .\tools\diag\startup-probe.ps1 -Publish -Rounds 8 -OutDir $env:TEMP\wp29-probe
 .EXAMPLE
-  # reuse earlier publishes:
-  .\tools\diag\startup-probe.ps1 -ShellExe D:\pub\shell\PhotoReview.exe -WpfExe D:\pub\wpf\PhotoReview.App.exe -Rounds 8
+  # reuse an earlier publish:
+  .\tools\diag\startup-probe.ps1 -ShellExe D:\pub\shell\PhotoReview.exe -Rounds 8
 #>
 [CmdletBinding()]
 param(
     [string]$ShellExe,
-    [string]$WpfExe,
     [string]$Source = 'C:\Xiuren\[[WALLPAPER]',
     [switch]$Publish,
     [string]$OutDir,
@@ -44,13 +43,10 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 if ($Publish) {
     $ShellExe = Join-Path $OutDir 'pub\shell\PhotoReview.exe'
-    $WpfExe = Join-Path $OutDir 'pub\wpf\PhotoReview.App.exe'
     dotnet publish "$repo\src\PhotoReview.Shell.Win32\PhotoReview.Shell.Win32.csproj" -c Release -r win-x64 --self-contained false -o (Split-Path $ShellExe) | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'publish shell failed' }
-    dotnet publish "$repo\src\PhotoReview.App\PhotoReview.App.csproj" -c Release -r win-x64 --self-contained false -o (Split-Path $WpfExe) | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'publish wpf failed' }
 }
-if (-not $ShellExe -and -not $WpfExe) { throw 'pass -Publish or -ShellExe/-WpfExe' }
+if (-not $ShellExe) { throw 'pass -Publish or -ShellExe' }
 
 $cliProject = "$repo\tools\PhotoReview.Benchmark.Cli\PhotoReview.Benchmark.Cli.csproj"
 if (-not $SkipBuild) {
@@ -61,9 +57,7 @@ $cli = Join-Path $repo 'tools\PhotoReview.Benchmark.Cli\bin\Release\net10.0-wind
 if (-not (Test-Path $cli)) { throw "CLI not built: $cli" }
 
 $probeArgs = @('--startup-probe', '--source', $Source, '--count', $Count, '--rounds', $Rounds, '--warmup', $Warmup,
-    '--seed', $Seed, '--keys', $Keys, '--out', $OutDir)
-if ($ShellExe) { $probeArgs += @('--shell', $ShellExe) }
-if ($WpfExe) { $probeArgs += @('--wpf', $WpfExe) }
+    '--seed', $Seed, '--keys', $Keys, '--out', $OutDir, '--shell', $ShellExe)
 
 $cpu = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
 Write-Host "CPU load before the batch: $cpu %"

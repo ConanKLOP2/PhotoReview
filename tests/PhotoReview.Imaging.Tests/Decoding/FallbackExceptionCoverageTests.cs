@@ -5,7 +5,7 @@ using PhotoReview.Imaging.Tests.Fixtures;
 namespace PhotoReview.Imaging.Tests.Decoding;
 
 /// <summary>
-/// Failures a native/COM primary decoder raises that the WPF fallback can still decode around (a failed native call,
+/// Failures a native/COM primary decoder raises that the fallback decoder can still decode around (a failed native call,
 /// a failed COM cast, an overflowing size computation) must fall back, and never-fallback types must keep propagating.
 /// </summary>
 [Trait("Category", "HotPath")]
@@ -23,7 +23,7 @@ public sealed class FallbackExceptionCoverageTests : IDisposable
     {
         var path = FixtureGenerator.GenerateJpegWithIcc(Path.Combine(_root.Path, "a.jpg"), 32, 24);
         var decoder = new FallbackImageDecoder(new ThrowingDecoder(exceptionType), DecoderBackend.TurboJpeg,
-            new WpfBitmapImageDecoder());
+            new WicDirectDecoder(PixelBufferImageCodec.Instance));
 
         var decoded = decoder.Decode(new DecodeRequest(path, TargetWidth: 0));
         var info = decoder.ReadInfo(path);
@@ -42,7 +42,7 @@ public sealed class FallbackExceptionCoverageTests : IDisposable
     {
         var path = FixtureGenerator.GenerateJpegWithIcc(Path.Combine(_root.Path, "b.jpg"), 32, 24);
         var decoder = new FallbackImageDecoder(new ThrowingDecoder(exceptionType), DecoderBackend.TurboJpeg,
-            new WpfBitmapImageDecoder());
+            new WicDirectDecoder(PixelBufferImageCodec.Instance));
 
         Assert.Throws(exceptionType, () => decoder.Decode(new DecodeRequest(path, TargetWidth: 0)));
         Assert.Throws(exceptionType, () => decoder.ReadInfo(path));

@@ -8,7 +8,7 @@ namespace PhotoReview.Imaging.Tests.Pixels;
 
 /// <summary>
 /// WP-05: TurboJpegDecoder(codec) (decode straight into a PixelBuffer, PixelOps orientation) against WPF's
-/// TransformedBitmap on the same TurboJPEG pixels (WP-06 removed the parameterless legacy decoder) and, for fine scale, WPF's own decode. Byte for byte whenever no fine scale is
+/// TransformedBitmap on the same TurboJPEG pixels and, for fine scale, WPF's own decode. Byte for byte whenever no fine scale is
 /// involved (full size, exact DCT factor). With fine scale (TurboJPEG + WIC Fant against WPF's own decode) the pixels differ by a few levels
 /// (worst measured on this edge-heavy checkerboard fixture against WPF's own decode, a different JPEG decoder and scaler: MAE 3.8, PSNR 26.8 dB;
 /// sizes and orientation always identical).
@@ -28,16 +28,14 @@ public sealed class TurboJpegPixelBufferParityTests : IDisposable
     }
 
     private static readonly TurboJpeg.TurboJpegDecoder Pixels = new(PixelBufferImageCodec.Instance);
-    private static readonly WpfBitmapImageDecoder WpfDecoder = new();
 
     /// <summary>
-    /// The WPF reference for <paramref name="request"/> when no fine scale is involved (WP-06: the parameterless "legacy"
-    /// TurboJpeg decoder is gone): the SAME unoriented TurboJPEG pixels as a BitmapSource, rotated by WPF's TransformedBitmap
-    /// (<see cref="WpfExifOrientation.Apply"/>) -- exactly what the removed legacy path did, so PixelOps.ApplyOrientation is proven
-    /// byte-exact against the WPF transform.
+    /// The WPF reference for <paramref name="request"/> when no fine scale is involved: the SAME unoriented TurboJPEG pixels as
+    /// a BitmapSource, rotated by WPF's TransformedBitmap (<see cref="WpfReference.ApplyOrientation"/>), so
+    /// PixelOps.ApplyOrientation is proven byte-exact against the WPF transform.
     /// </summary>
     private static (System.Windows.Media.Imaging.BitmapSource Source, int Orientation, int OriginalWidth, int OriginalHeight, bool Downscaled, PhotoReview.Imaging.Metadata.ExifSummary? Exif)
-        WpfReference(DecodeRequest request)
+        BitmapImageReference(DecodeRequest request)
     {
         var probe = Assert.IsType<DecodedImage>(Pixels.Decode(request));
         var orientation = request.SourceOrientation ?? probe.Orientation;
@@ -54,7 +52,7 @@ public sealed class TurboJpegPixelBufferParityTests : IDisposable
         var rawBuffer = Assert.IsType<PixelBuffer>(raw.PlatformImage);
         var source = PixelAssert.ToBitmapSource(rawBuffer);
         rawBuffer.Dispose();
-        var oriented = request.ApplyOrientation ? WpfExifOrientation.Apply(source, orientation) : source;
+        var oriented = request.ApplyOrientation ? WpfReference.ApplyOrientation(source, orientation) : source;
         var (ow, oh) = transposed ? (raw.OriginalHeight, raw.OriginalWidth) : (raw.OriginalWidth, raw.OriginalHeight);
         return (oriented, request.ApplyOrientation ? orientation : 1, ow, oh, raw.Downscaled, raw.Exif);
     }
@@ -81,7 +79,7 @@ public sealed class TurboJpegPixelBufferParityTests : IDisposable
             var path = Jpeg(width, height, orientation);
             var request = new DecodeRequest(path, TargetWidth: 0, ApplyOrientation: true);
 
-            var expected = WpfReference(request);
+            var expected = BitmapImageReference(request);
             var actual = Assert.IsType<DecodedImage>(Pixels.Decode(request));
             var buffer = Assert.IsType<PixelBuffer>(actual.PlatformImage);
 
@@ -112,7 +110,7 @@ public sealed class TurboJpegPixelBufferParityTests : IDisposable
         foreach (var targetWidth in targets)
         {
             var request = new DecodeRequest(path, TargetWidth: targetWidth, ApplyOrientation: true);
-            var expected = WpfReference(request);
+            var expected = BitmapImageReference(request);
             var actual = Assert.IsType<DecodedImage>(Pixels.Decode(request));
             var buffer = Assert.IsType<PixelBuffer>(actual.PlatformImage);
 
@@ -138,10 +136,10 @@ public sealed class TurboJpegPixelBufferParityTests : IDisposable
 
         // Reference: WPF's own decode (WIC JPEG decoder + DecodePixelWidth scaler + TransformedBitmap), a different JPEG decoder
         // and scaler than TurboJPEG + WIC Fant, so the pixels agree within rounding only.
-        var expected = Assert.IsType<WpfDecodedImage>(WpfDecoder.Decode(request));
+        var expected = WpfReference.Decode(request);
         var actual = Assert.IsType<DecodedImage>(Pixels.Decode(request));
         var buffer = Assert.IsType<PixelBuffer>(actual.PlatformImage);
-        using var reference = PixelAssert.FromBitmapSource(expected.Source, PixelLayout.Bgr32);
+        using var reference = PixelAssert.FromBitmapSource(expected.Bitmap, PixelLayout.Bgr32);
 
         Assert.Equal((expected.PixelWidth, expected.PixelHeight), (buffer.Width, buffer.Height));
         Assert.Equal((expected.OriginalWidth, expected.OriginalHeight), (actual.OriginalWidth, actual.OriginalHeight));
@@ -160,7 +158,7 @@ public sealed class TurboJpegPixelBufferParityTests : IDisposable
         FixtureGenerator.GenerateGradientJpeg(path, 3000, 2001);
         var request = new DecodeRequest(path, TargetWidth: 1500, ApplyOrientation: true);
 
-        var expected = Assert.IsType<WpfDecodedImage>(WpfDecoder.Decode(request));
+        var expected = WpfReference.Decode(request);
         var actual = Assert.IsType<DecodedImage>(Pixels.Decode(request));
 
         var buffer = Assert.IsType<PixelBuffer>(actual.PlatformImage);
@@ -174,7 +172,7 @@ public sealed class TurboJpegPixelBufferParityTests : IDisposable
         var bytes = Metadata.ExifTestData.EncodeJpegWithExif(64, 48, withExif: true, orientation: 6);
         var request = new DecodeRequest("memory.jpg", TargetWidth: 0, ApplyOrientation: true, Bytes: bytes, SourceOrientation: 3);
 
-        var expected = WpfReference(request);
+        var expected = BitmapImageReference(request);
         var actual = Assert.IsType<DecodedImage>(Pixels.Decode(request));
         var buffer = Assert.IsType<PixelBuffer>(actual.PlatformImage);
 
@@ -190,7 +188,7 @@ public sealed class TurboJpegPixelBufferParityTests : IDisposable
         var path = Jpeg(64, 48, 6);
         var request = new DecodeRequest(path, TargetWidth: 0, ApplyOrientation: false);
 
-        var expected = WpfReference(request);
+        var expected = BitmapImageReference(request);
         var actual = Assert.IsType<DecodedImage>(Pixels.Decode(request));
         var buffer = Assert.IsType<PixelBuffer>(actual.PlatformImage);
 

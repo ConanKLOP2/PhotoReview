@@ -12,11 +12,11 @@ public sealed class PreviewCacheFileConcurrencyTests : IDisposable
 
     public void Dispose() => _root.Dispose();
 
-    private static WpfDecodedImage Image(int width, int height, int orientation, DecoderBackend backend)
+    private static DecodedImage Image(int width, int height, int orientation, DecoderBackend backend)
     {
         var converted = new System.Windows.Media.Imaging.FormatConvertedBitmap(FixtureGenerator.CreateGradientCheckerboard(width, height), System.Windows.Media.PixelFormats.Bgr32, null, 0);
         converted.Freeze();
-        return new WpfDecodedImage(converted, downscaled: true, orientation: orientation, actualBackend: backend);
+        return TestBitmaps.Decoded(converted, downscaled: true, orientation: orientation, actualBackend: backend);
     }
 
     [Fact(DisplayName = "Writers replacing one entry while readers read it: every read is a complete, self-consistent entry (or a clean I/O refusal), and no temp file is left")]
@@ -25,7 +25,7 @@ public sealed class PreviewCacheFileConcurrencyTests : IDisposable
         var path = _root.Combine("entry.pv4");
         // Two shapes whose header fields, dimensions and backend all differ: a torn read would mix them.
         var shapes = new[] { Image(8, 6, 1, DecoderBackend.Wpf), Image(16, 12, 6, DecoderBackend.TurboJpeg) };
-        await PreviewCacheFile.WriteAtomicallyAsync(shapes[0], WpfBitmapSourceCodec.Instance, path);
+        await PreviewCacheFile.WriteAtomicallyAsync(shapes[0], PixelBufferImageCodec.Instance, path);
         using var barrier = new Barrier(7);
         var stop = 0;
         var failures = new ConcurrentBag<string>();
@@ -36,7 +36,7 @@ public sealed class PreviewCacheFileConcurrencyTests : IDisposable
             barrier.SignalAndWait();
             for (var i = 0; i < 40; i++)
             {
-                try { await PreviewCacheFile.WriteAtomicallyAsync(shapes[(w + i) % 2], WpfBitmapSourceCodec.Instance, path); }
+                try { await PreviewCacheFile.WriteAtomicallyAsync(shapes[(w + i) % 2], PixelBufferImageCodec.Instance, path); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* destination held open by a reader: the write is skipped */ }
             }
         })).ToArray();
@@ -47,7 +47,7 @@ public sealed class PreviewCacheFileConcurrencyTests : IDisposable
             {
                 try
                 {
-                    var read = PreviewCacheFileWpf.Read(path);
+                    var read = PreviewCacheFileBitmaps.Read(path);
                     Interlocked.Increment(ref reads);
                     var consistent = (read.Bitmap.PixelWidth, read.Bitmap.PixelHeight, read.Orientation, read.ActualBackend) is
                         (8, 6, 1, DecoderBackend.Wpf) or (16, 12, 6, DecoderBackend.TurboJpeg);
@@ -65,6 +65,6 @@ public sealed class PreviewCacheFileConcurrencyTests : IDisposable
         Assert.Empty(failures);
         Assert.True(reads > 0);
         Assert.Empty(Directory.GetFiles(_root.Path, "*.tmp"));
-        Assert.True(PreviewCacheFileWpf.Read(path).Bitmap.PixelWidth is 8 or 16);
+        Assert.True(PreviewCacheFileBitmaps.Read(path).Bitmap.PixelWidth is 8 or 16);
     }
 }

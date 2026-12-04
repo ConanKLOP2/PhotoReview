@@ -10,7 +10,7 @@ namespace PhotoReview.Imaging.Tests.Pixels;
 
 /// <summary>
 /// WP-06: the WIC Fant scaler that replaced the hand-written fine-scale step, the mandatory codec of every cache/decoder type,
-/// the decoder-factory slot of the WPF decoder, and the exception mapping that dropped WPF's <c>FileFormatException</c>.
+/// the decoder-factory slot of the persisted Wpf backend, and the exception mapping of <c>FileFormatException</c>.
 /// </summary>
 [Collection("GlobalState")]
 public sealed class WicPixelScalerTests
@@ -163,7 +163,8 @@ public sealed class Wp06RequiredCodecTests : IDisposable
     [Fact(DisplayName = "Cache writers refuse a null codec")]
     public async Task CacheWriters_NullCodec_Throw()
     {
-        var image = new WpfDecodedImage(PixelAssert.ToBitmapSource(PixelAssert.CreatePattern(4, 4, PixelLayout.Bgr32, 1)));
+        using var pixels = PixelAssert.CreatePattern(4, 4, PixelLayout.Bgr32, 1);
+        var image = new DecodedImage(pixels, 4, 4, pixels.ByteCount);
         await Assert.ThrowsAsync<ArgumentNullException>(() => PreviewCacheFile.WriteAtomicallyAsync(image, null!, Path.Combine(_dir, "a.pv4")));
         await Assert.ThrowsAsync<ArgumentNullException>(() => DiskCacheStore.WriteAtomicallyAsync(image, null!, Path.Combine(_dir, "a.png")));
         Assert.Throws<ArgumentNullException>(() => PreviewCacheFile.ReadAsDecodedImage(Path.Combine(_dir, "a.pv4"), null!));
@@ -290,11 +291,4 @@ public sealed class Wp06WpfFreeExceptionMappingTests
         Assert.True(DiskCacheStore.IsCacheEntryFailure(new FileFormatException("bad entry")));
     }
 
-    [Fact(DisplayName = "WpfBitmapSourceCodec.HasAlpha(IDecodedImage) is false for a foreign platform image and throws for null")]
-    public void HasAlpha_ForeignImage_IsFalse()
-    {
-        Assert.Throws<ArgumentNullException>(() => WpfBitmapSourceCodec.HasAlpha((IDecodedImage)null!));
-        using var pixels = PixelBuffer.Allocate(2, 2, PixelLayout.Pbgra32);
-        Assert.False(WpfBitmapSourceCodec.HasAlpha(new DecodedImage(pixels, 2, 2, 16, false)));
-    }
 }

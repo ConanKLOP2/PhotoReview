@@ -24,7 +24,7 @@ public sealed class PreviewImageServiceFaultTests : IDisposable
     public void Dispose() => _root.Dispose();
 
     private static PreviewImageService NewService(ReviewMetrics metrics, string diskDir, int width = 32) =>
-        new(metrics, () => false, () => width, WpfBitmapSourceCodec.Instance, capacityBytes: 64L * 1024 * 1024, diskCacheDirectory: diskDir);
+        new(metrics, () => false, () => width, PixelBufferImageCodec.Instance, capacityBytes: 64L * 1024 * 1024, diskCacheDirectory: diskDir);
 
     /// <summary>Decodes once with a fresh service so its persist worker writes the entry, and returns that entry's path and bytes.</summary>
     private async Task<(string Path, byte[] Bytes)> WriteEntryAsync(string diskDir)
@@ -50,7 +50,7 @@ public sealed class PreviewImageServiceFaultTests : IDisposable
         "width-negative",
         "exif-length-past-eof",
         "garbage-payload",
-        // Header, EXIF block and end-of-image marker are all valid, so PreviewCacheFile.Read reaches the WPF decoder,
+        // Header, EXIF block and end-of-image marker are all valid, so PreviewCacheFile.Read reaches the WIC decoder,
         // which then rejects the payload with whatever exception type it picks (not only IO/NotSupported/FileFormat).
         "garbage-with-eoi",
         "jpeg-soi-garbage-eoi",
@@ -135,7 +135,7 @@ public sealed class PreviewImageServiceFaultTests : IDisposable
         Assert.Equal(0, snapshot.SourceReads);
         Assert.Equal(1, snapshot.DiskCacheHits);
         using var served = PhotoReview.TestSupport.Windows.PixelAssert.FromBitmapSource(
-            (System.Windows.Media.Imaging.BitmapSource)image.PlatformImage, PhotoReview.Imaging.Pixels.PixelLayout.Bgr32);
+            image.ToBitmap(), PhotoReview.Imaging.Pixels.PixelLayout.Bgr32);
         PhotoReview.TestSupport.Windows.PixelAssert.Equal(cleanPixels, served, compareUnusedByte: false);
     }
     [Fact(DisplayName = "An entry file that another process holds open exclusively is a miss (the source is decoded), not an error")]
@@ -213,7 +213,7 @@ public sealed class PreviewImageServiceFaultTests : IDisposable
         }).ToArray();
         var diskDir = _root.Dir("thrash-disk");
         // 32x32 previews cost 4096 bytes each; the budget holds about three.
-        var service = new PreviewImageService(new ReviewMetrics(), () => false, () => 32, WpfBitmapSourceCodec.Instance, capacityBytes: 3 * 4096 + 100,
+        var service = new PreviewImageService(new ReviewMetrics(), () => false, () => 32, PixelBufferImageCodec.Instance, capacityBytes: 3 * 4096 + 100,
             diskCacheDirectory: diskDir, disableDiskCacheOverride: true);
         using var barrier = new Barrier(8);
         var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
@@ -235,10 +235,10 @@ public sealed class PreviewImageServiceFaultTests : IDisposable
         Assert.InRange(service.CacheCount, 1, 4);
     }
 
-    /// <summary>Decodes with WPF but only after the test says so, so the test can change the source while the decode is "in flight".</summary>
+    /// <summary>Decodes for real but only after the test says so, so the test can change the source while the decode is "in flight".</summary>
     private sealed class GatedDecoder(ManualResetEventSlim entered, ManualResetEventSlim release) : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _inner = new();
+        private readonly WicDirectDecoder _inner = new(PixelBufferImageCodec.Instance);
 
         public IDecodedImage Decode(DecodeRequest request)
         {
@@ -259,7 +259,7 @@ public sealed class PreviewImageServiceFaultTests : IDisposable
         var diskDir = _root.Dir("replaced-disk");
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        var service = new PreviewImageService(new ReviewMetrics(), () => false, () => 32, WpfBitmapSourceCodec.Instance, capacityBytes: 64L * 1024 * 1024,
+        var service = new PreviewImageService(new ReviewMetrics(), () => false, () => 32, PixelBufferImageCodec.Instance, capacityBytes: 64L * 1024 * 1024,
             diskCacheDirectory: diskDir, decoder: new GatedDecoder(entered, release));
 
         var pending = service.GetPreviewAsync(path);
@@ -275,7 +275,7 @@ public sealed class PreviewImageServiceFaultTests : IDisposable
         Assert.Empty(Directory.GetFiles(diskDir, "*.pv4"));
 
         // The failure is not sticky: the next request keys on the new identity and succeeds (the gate stays open).
-        var service2 = new PreviewImageService(new ReviewMetrics(), () => false, () => 32, WpfBitmapSourceCodec.Instance, capacityBytes: 64L * 1024 * 1024,
+        var service2 = new PreviewImageService(new ReviewMetrics(), () => false, () => 32, PixelBufferImageCodec.Instance, capacityBytes: 64L * 1024 * 1024,
             diskCacheDirectory: diskDir, disableDiskCacheOverride: true, decoder: new GatedDecoder(entered, release));
         Assert.True((await service2.GetPreviewAsync(path)).PixelWidth > 0);
         Assert.False(service.HasInflightPreview(service.GetCurrentCacheKey(path)));
@@ -283,7 +283,7 @@ public sealed class PreviewImageServiceFaultTests : IDisposable
 
     private sealed class RecordingDecoder : IImageDecoder
     {
-        private readonly WpfBitmapImageDecoder _inner = new();
+        private readonly WicDirectDecoder _inner = new(PixelBufferImageCodec.Instance);
         public bool? SawPreReadBytes { get; private set; }
 
         public IDecodedImage Decode(DecodeRequest request)
@@ -304,7 +304,7 @@ public sealed class PreviewImageServiceFaultTests : IDisposable
         await File.WriteAllBytesAsync(path, TestImages.OpaquePng);
         Assert.True(new FileInfo(path).Length > 60 && new FileInfo(path).Length < 100_000);
         var decoder = new RecordingDecoder();
-        var service = new PreviewImageService(new ReviewMetrics(), () => false, () => 32, WpfBitmapSourceCodec.Instance, capacityBytes: 64L * 1024 * 1024,
+        var service = new PreviewImageService(new ReviewMetrics(), () => false, () => 32, PixelBufferImageCodec.Instance, capacityBytes: 64L * 1024 * 1024,
             diskCacheDirectory: _root.Dir("preread-disk-" + cacheCapacity), disableDiskCacheOverride: true, decoder: decoder,
             sourceBytesCache: new SourceBytesCache(cacheCapacity));
 

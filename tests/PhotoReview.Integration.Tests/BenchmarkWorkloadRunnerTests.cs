@@ -1,5 +1,6 @@
 using PhotoReview.Benchmarking;
 using System.IO;
+using PhotoReview.Imaging.Decoding.Wic;
 using PhotoReview.Core.Abstractions;
 
 namespace PhotoReview.Integration.Tests;
@@ -38,7 +39,7 @@ public sealed class BenchmarkWorkloadRunnerTests : IDisposable
     private BenchmarkImageExecutor NewExecutor(BenchmarkProfile profile, string[] files,
         Func<double, bool>? hasHeadroom = null)
     {
-        var executor = new BenchmarkImageExecutor(profile, files, WpfBitmapSourceCodec.Instance, hasHeadroom, new WpfBitmapImageDecoder());
+        var executor = new BenchmarkImageExecutor(profile, files, PixelBufferImageCodec.Instance, hasHeadroom, new WicDirectDecoder(PixelBufferImageCodec.Instance));
         _executors.Add(executor);
         return executor;
     }

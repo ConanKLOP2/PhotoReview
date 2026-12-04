@@ -40,10 +40,9 @@ public sealed class InvalidOrientationValueTests
 
         var decoders = new (string Name, IImageDecoder Decoder)[]
         {
-            ("Wpf", new WpfBitmapImageDecoder()),
-            ("WicDirect", new WicDirectDecoder(WpfBitmapSourceCodec.Instance)),
-            ("TurboJpeg", new TurboJpegDecoder(WpfBitmapSourceCodec.Instance)),
-            ("Turbo->Wpf", new FallbackImageDecoder(new TurboJpegDecoder(WpfBitmapSourceCodec.Instance), DecoderBackend.TurboJpeg, new WpfBitmapImageDecoder())),
+            ("WicDirect", new WicDirectDecoder(PixelBufferImageCodec.Instance)),
+            ("TurboJpeg", new TurboJpegDecoder(PixelBufferImageCodec.Instance)),
+            ("Turbo->WicDirect", new FallbackImageDecoder(new TurboJpegDecoder(PixelBufferImageCodec.Instance), DecoderBackend.TurboJpeg, new WicDirectDecoder(PixelBufferImageCodec.Instance))),
         };
         foreach (var (name, decoder) in decoders)
         {

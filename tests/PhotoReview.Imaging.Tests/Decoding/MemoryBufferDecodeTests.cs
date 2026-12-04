@@ -21,9 +21,8 @@ public sealed class MemoryBufferDecodeTests
     {
         var decoders = new (string Name, IImageDecoder Decoder)[]
         {
-            ("Wpf", new WpfBitmapImageDecoder()),
-            ("WicDirect", new WicDirectDecoder(WpfBitmapSourceCodec.Instance)),
-            ("TurboJpeg", new TurboJpegDecoder(WpfBitmapSourceCodec.Instance)),
+            ("WicDirect", new WicDirectDecoder(PixelBufferImageCodec.Instance)),
+            ("TurboJpeg", new TurboJpegDecoder(PixelBufferImageCodec.Instance)),
         };
         foreach (var (name, decoder) in decoders)
         {

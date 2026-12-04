@@ -9,12 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\PhotoReview.App\PhotoReview.App.csproj" />
+    <ProjectReference Include="..\..\src\PhotoReview.App.Shared\PhotoReview.App.Shared.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Core\PhotoReview.Core.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Benchmarking\PhotoReview.Benchmarking.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Imaging\PhotoReview.Imaging.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Imaging.TurboJpeg\PhotoReview.Imaging.TurboJpeg.csproj" />
-    <ProjectReference Include="..\..\src\PhotoReview.Imaging.Wpf\PhotoReview.Imaging.Wpf.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Imaging.Raw\PhotoReview.Imaging.Raw.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.Imaging.LibRaw\PhotoReview.Imaging.LibRaw.csproj" />
     <ProjectReference Include="..\..\src\PhotoReview.PerfAnalysis\PhotoReview.PerfAnalysis.csproj" />

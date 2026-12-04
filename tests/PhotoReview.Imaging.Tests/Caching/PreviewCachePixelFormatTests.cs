@@ -18,11 +18,14 @@ public sealed class PreviewCachePixelFormatTests(ITestOutputHelper output) : IDi
 
     public void Dispose() => _root.Dispose();
 
-    private static BitmapSource Convert(PixelFormat format, BitmapPalette? palette = null)
+    private static CachedBitmap Convert(PixelFormat format, BitmapPalette? palette = null)
     {
         var source = FixtureGenerator.CreateGradientCheckerboard(17, 11);
-        // Materialized (frozen, palette kept) like a real decoder's output; an unfrozen FormatConvertedBitmap would be thread-affine.
-        return WpfImageAdapter.Materialize(new FormatConvertedBitmap(source, format, palette, 0));
+        // Materialized (frozen, palette kept) in memory; an unfrozen FormatConvertedBitmap would be thread-affine.
+        var materialized = new CachedBitmap(new FormatConvertedBitmap(source, format, palette, 0),
+            BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        materialized.Freeze();
+        return materialized;
     }
 
     public static TheoryData<string> Formats() =>
@@ -57,8 +60,8 @@ public sealed class PreviewCachePixelFormatTests(ITestOutputHelper output) : IDi
         var bitmap = Convert(format, palette);
         var path = _root.Combine(name + ".pv4");
 
-        await PreviewCacheFileWpf.WriteAtomicallyAsync(bitmap, DecoderBackend.Wpf, orientation: 1, originalWidth: 0, originalHeight: 0, path);
-        var read = PreviewCacheFileWpf.Read(path);
+        await PreviewCacheFileBitmaps.WriteAtomicallyAsync(bitmap, DecoderBackend.Wpf, orientation: 1, originalWidth: 0, originalHeight: 0, path);
+        var read = PreviewCacheFileBitmaps.Read(path);
 
         output.WriteLine($"{name}: {bitmap.Format} -> {read.Bitmap.Format}");
         Assert.Equal((17, 11), (read.Bitmap.PixelWidth, read.Bitmap.PixelHeight));

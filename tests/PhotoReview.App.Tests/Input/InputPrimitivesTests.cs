@@ -1,11 +1,9 @@
 using System.Windows;
-using System.Windows.Input;
 using PhotoReview.App.Input;
-using PhotoReview.App.Services;
 
 namespace PhotoReview.App.Tests.Input;
 
-/// <summary>C-06 primitives: <see cref="RectD.Contains"/> keeps <see cref="Rect.Contains(Point)"/> semantics, and the WPF adapter is lossless.</summary>
+/// <summary>C-06 primitives: <see cref="RectD.Contains"/> keeps <see cref="Rect.Contains(Point)"/> semantics (plain WPF types as the oracle).</summary>
 public class InputPrimitivesTests
 {
     [Fact(DisplayName = "RectD.Contains agrees with System.Windows.Rect.Contains on edges, corners and zero-size rectangles; a negative size is empty")]
@@ -47,15 +45,5 @@ public class InputPrimitivesTests
         var rect = new RectD(10, 20, 30, 40);
         Assert.Equal(40, rect.Right);
         Assert.Equal(60, rect.Bottom);
-    }
-
-    [Fact(DisplayName = "The WPF adapter keeps coordinates, and key / button / modifier numbers")]
-    public void WpfInputAdapters_AreLossless()
-    {
-        Assert.Equal(new PointD(1.25, -3.5), new Point(1.25, -3.5).ToPointD());
-        Assert.Equal(new Point(1.25, -3.5), new PointD(1.25, -3.5).ToWpfPoint());
-        Assert.Equal(KeyId.F11, Key.F11.ToKeyId());
-        Assert.Equal(PointerButton.XButton2, MouseButton.XButton2.ToPointerButton());
-        Assert.Equal(KeyModifiers.Control | KeyModifiers.Shift, (ModifierKeys.Control | ModifierKeys.Shift).ToKeyModifiers());
     }
 }

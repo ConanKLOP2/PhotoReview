@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-  Memory balloon for the memory-pressure stage S6 of the device-tuning bench: allocates and TOUCHES N GB of private memory,
+  Memory balloon for manual memory-pressure checks: allocates and TOUCHES N GB of private memory,
   holds it until a stop file appears (or a timeout), then frees it. Not referenced by the product; a diagnostic tool only.
 
 .DESCRIPTION
   USAGE
     # hold 16 GB until the file <stop> appears or 2 hours pass; run it in the background:
     .\tools\diag\MemBalloon.ps1 -SizeGb 16 -StopFile C:\Temp\balloon.stop -TimeoutMinutes 120
-    # ... run the tune-matrix batch ...
+    # ... exercise or measure the app under memory pressure ...
     New-Item C:\Temp\balloon.stop -ItemType File        # releases the memory (or just wait for the timeout)
     # sanity check without allocating anything:
     .\tools\diag\MemBalloon.ps1 -SizeGb 16 -WhatIf
@@ -19,9 +19,6 @@
   -ReadyFile when the allocation is complete, so a driver script can wait for it with a bounded timeout).
   The OS may page part of the balloon out under pressure; -SizeGb is therefore the committed amount, and the printed
   "resident" figure is the working set after touching.
-
-  S6 HOW-TO (docs: tools\diag\tune\README.md): start the balloon (8 / 16 / 22 GB), wait for the ready file, run the stage with
-  tune-matrix.ps1 (it samples minAvailRam), release the balloon, cool down, next size.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(

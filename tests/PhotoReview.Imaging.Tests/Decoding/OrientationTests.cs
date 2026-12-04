@@ -6,13 +6,7 @@ namespace PhotoReview.Imaging.Tests.Decoding;
 public sealed class OrientationTests(OrientationFixture files) : IClassFixture<OrientationFixture>
 {
     private readonly OrientationFixture _files = files;
-    private readonly WpfBitmapImageDecoder _decoder = new();
-
-    [Fact(DisplayName = "ExifOrientation.Read handles null, invalid, and standard values cleanly")]
-    public void ReadHandlesNullAndInvalidCleanly()
-    {
-        Assert.Equal(1, WpfExifOrientation.Read(null));
-    }
+    private readonly WicDirectDecoder _decoder = new(PixelBufferImageCodec.Instance);
 
     [Theory(DisplayName = "ImageInfo.Width and Height swap for transposed orientations (5-8) only")]
     [InlineData(1, 64, 48, 64, 48)]

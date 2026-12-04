@@ -17,10 +17,8 @@ namespace PhotoReview.Imaging.Tests.Decoding;
 /// <item>the pixels are byte-identical (including the X byte of Bgr32) to the pre-WP-03 path, recorded inside the test as a
 /// <see cref="BitmapSource"/> built exactly as the old decoder did (same WIC chain, <c>BitmapSource.Create</c> from the scratch
 /// buffer, <c>Freeze</c>);</item>
-/// <item>the WPF codec (<see cref="WpfBitmapSourceCodec"/>, the app's) and the pixel codec (<see cref="PixelBufferImageCodec"/>,
-/// the future shell's) give the same bytes, format and metadata;</item>
 /// <item>at full size the result also equals an independent WPF reference (<c>BitmapDecoder</c> + <c>FormatConvertedBitmap</c> +
-/// <c>ExifOrientation.Apply</c>/<c>TransformedBitmap</c>).</item>
+/// <c>TransformedBitmap</c>).</item>
 /// </list>
 /// WebP lives in <see cref="WicDirectDecoderWebpParityTests"/> (needs the Windows codec: Category=Native). No HEIC: no encoder
 /// to make a fixture with on this machine.
@@ -56,36 +54,27 @@ public sealed class WicDirectDecoderPixelParityTests : IClassFixture<WicDirectDe
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void Decode_MatchesThePreWp03PathByteForByte_WithBothCodecs(string name, int orientation, bool downscale)
+    public void Decode_MatchesThePreWp03PathByteForByte(string name, int orientation, bool downscale)
     {
         var path = _corpus.Paths[name];
         var request = Request(path, orientation, downscale);
 
-        var wpf = new WicDirectDecoder(WpfBitmapSourceCodec.Instance).Decode(request);
-        var pix = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(request);
+        var image = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(request);
         var legacy = LegacyWicDirect.Decode(path, request);
 
-        var wpfBitmap = Assert.IsAssignableFrom<BitmapSource>(wpf.PlatformImage);
-        Assert.True(wpfBitmap.IsFrozen);
-        Assert.Equal(legacy.Bitmap.Format, wpfBitmap.Format);
-        Assert.Equal((96.0, 96.0), (wpfBitmap.DpiX, wpfBitmap.DpiY));
-        var pixels = Assert.IsType<PixelBuffer>(pix.PlatformImage);
+        var pixels = Assert.IsType<PixelBuffer>(image.PlatformImage);
         try
         {
             PixelAssert.Equal(legacy.Bitmap, pixels);
-            PixelAssert.Equal(wpfBitmap, pixels);
             Assert.Equal(legacy.Bitmap.Format == PixelFormats.Bgr32 ? PixelLayout.Bgr32 : PixelLayout.Pbgra32, pixels.Layout);
 
-            foreach (var image in new[] { wpf, pix })
-            {
-                Assert.Equal((legacy.Bitmap.PixelWidth, legacy.Bitmap.PixelHeight), (image.PixelWidth, image.PixelHeight));
-                Assert.Equal(legacy.Downscaled, image.Downscaled);
-                Assert.Equal(orientation, image.Orientation);
-                Assert.Equal((legacy.OriginalWidth, legacy.OriginalHeight), (image.OriginalWidth, image.OriginalHeight));
-                Assert.Equal((long)image.PixelWidth * image.PixelHeight * 4, image.EstimatedBytes);
-                Assert.Equal(DecoderBackend.WicDirect, image.ActualBackend);
-                Assert.False(image.IsDegradedFallback);
-            }
+            Assert.Equal((legacy.Bitmap.PixelWidth, legacy.Bitmap.PixelHeight), (image.PixelWidth, image.PixelHeight));
+            Assert.Equal(legacy.Downscaled, image.Downscaled);
+            Assert.Equal(orientation, image.Orientation);
+            Assert.Equal((legacy.OriginalWidth, legacy.OriginalHeight), (image.OriginalWidth, image.OriginalHeight));
+            Assert.Equal((long)image.PixelWidth * image.PixelHeight * 4, image.EstimatedBytes);
+            Assert.Equal(DecoderBackend.WicDirect, image.ActualBackend);
+            Assert.False(image.IsDegradedFallback);
         }
         finally
         {
@@ -101,7 +90,7 @@ public sealed class WicDirectDecoderPixelParityTests : IClassFixture<WicDirectDe
         var decoded = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(Request(path, orientation, downscale: false));
         using var pixels = Assert.IsType<PixelBuffer>(decoded.PlatformImage);
 
-        PixelAssert.Equal(WpfReference(path, pixels.Layout, orientation), pixels);
+        PixelAssert.Equal(OrientedReference(path, pixels.Layout, orientation), pixels);
         Assert.False(decoded.Downscaled);
     }
 
@@ -161,7 +150,7 @@ public sealed class WicDirectDecoderPixelParityTests : IClassFixture<WicDirectDe
     }
 
     /// <summary>The image as WPF itself decodes it at full size: frame -> format converter -> TransformedBitmap.</summary>
-    private static BitmapSource WpfReference(string path, PixelLayout layout, int orientation)
+    private static BitmapSource OrientedReference(string path, PixelLayout layout, int orientation)
     {
         using var stream = File.OpenRead(path);
         var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile,
@@ -169,7 +158,7 @@ public sealed class WicDirectDecoderPixelParityTests : IClassFixture<WicDirectDe
         var format = layout == PixelLayout.Bgr32 ? PixelFormats.Bgr32 : PixelFormats.Pbgra32;
         BitmapSource converted = new FormatConvertedBitmap(frame, format, null, 0);
         converted.Freeze();
-        return WpfExifOrientation.Apply(converted, orientation);
+        return WpfReference.ApplyOrientation(converted, orientation);
     }
 
     /// <summary>Thirty synthetic images, written once per test class.</summary>
@@ -331,11 +320,9 @@ public sealed class WicDirectDecoderWebpParityTests : IDisposable
         var request = WicDirectDecoderPixelParityTests.Request(path, orientation, downscale);
         var decoded = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(request);
         using var pixels = Assert.IsType<PixelBuffer>(decoded.PlatformImage);
-        var wpf = Assert.IsAssignableFrom<BitmapSource>(new WicDirectDecoder(WpfBitmapSourceCodec.Instance).Decode(request).PlatformImage);
 
         var legacy = LegacyWicDirect.Decode(path, request);
         PixelAssert.Equal(legacy.Bitmap, pixels);
-        PixelAssert.Equal(wpf, pixels);
         Assert.Equal(PixelLayout.Pbgra32, pixels.Layout); // the WebP codec reports 32bppBGRA even for opaque files
         Assert.Equal(legacy.Downscaled, decoded.Downscaled);
     }

@@ -27,13 +27,12 @@ public sealed class DecoderExifTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    public static TheoryData<string> Backends => new() { "Wpf", "WicDirect", "TurboJpeg" };
+    public static TheoryData<string> Backends => new() { "WicDirect", "TurboJpeg" };
 
     private static IImageDecoder Create(string backend) => backend switch
     {
-        "Wpf" => new WpfBitmapImageDecoder(),
-        "WicDirect" => new WicDirectDecoder(WpfBitmapSourceCodec.Instance),
-        _ => new TurboJpegDecoder(WpfBitmapSourceCodec.Instance),
+        "WicDirect" => new WicDirectDecoder(PixelBufferImageCodec.Instance),
+        _ => new TurboJpegDecoder(PixelBufferImageCodec.Instance),
     };
 
     private string Write(byte[] bytes, string name)
@@ -107,23 +106,24 @@ public sealed class DecoderExifTests : IDisposable
     {
         var bytes = ExifTestData.EncodeJpegWithExif();
         // Primary reports a different backend than registered, so FallbackImageDecoder re-wraps the image.
-        var decoder = new FallbackImageDecoder(new WpfBitmapImageDecoder(), PhotoReview.Core.Model.DecoderBackend.WicDirect, new WicDirectDecoder(WpfBitmapSourceCodec.Instance));
+        var decoder = new FallbackImageDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance), PhotoReview.Core.Model.DecoderBackend.TurboJpeg, new WicDirectDecoder(PixelBufferImageCodec.Instance));
 
         var decoded = decoder.Decode(new DecodeRequest("x.jpg", new DecodeBox(16, 16), bytes: bytes));
 
-        Assert.Equal(PhotoReview.Core.Model.DecoderBackend.WicDirect, decoded.ActualBackend);
-        Assert.IsNotType<WpfDecodedImage>(decoded);
+        Assert.Equal(PhotoReview.Core.Model.DecoderBackend.TurboJpeg, decoded.ActualBackend);
         ExifTestData.AssertFullCamera(decoded.Exif);
     }
 
-    [Fact(DisplayName = "The byte parser (TurboJpeg) and the WIC query readers agree on an encoder-written JPEG")]
+    [Fact(DisplayName = "The byte parser (TurboJpeg), WIC Direct and the WPF metadata queries agree on an encoder-written JPEG")]
     public void ParserMatchesWicQueries()
     {
         var bytes = ExifTestData.EncodeJpegWithExif();
 
         var parsed = ExifParser.TryParseJpeg(bytes);
-        var wpf = new WpfBitmapImageDecoder().Decode(new DecodeRequest("x.jpg", new DecodeBox(16, 16), bytes: bytes)).Exif;
-        var wic = new WicDirectDecoder(WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest("x.jpg", new DecodeBox(16, 16), bytes: bytes)).Exif;
+        using var stream = new MemoryStream(bytes);
+        var wpf = WpfReference.ReadExif((System.Windows.Media.Imaging.BitmapMetadata)System.Windows.Media.Imaging.BitmapDecoder.Create(stream,
+            System.Windows.Media.Imaging.BitmapCreateOptions.DelayCreation, System.Windows.Media.Imaging.BitmapCacheOption.None).Frames[0].Metadata);
+        var wic = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest("x.jpg", new DecodeBox(16, 16), bytes: bytes)).Exif;
 
         ExifTestData.AssertFullCamera(parsed);
         Assert.Equal(parsed, wpf);
@@ -136,8 +136,7 @@ public sealed class DecoderExifTests : IDisposable
         var path = Path.Combine(_dir, "a.png");
         PhotoReview.Imaging.Tests.Fixtures.FixtureGenerator.GeneratePng(path, 40, 30);
 
-        Assert.Null(new WpfBitmapImageDecoder().Decode(new DecodeRequest(path, new DecodeBox(20, 20))).Exif);
-        Assert.Null(new WicDirectDecoder(WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest(path, new DecodeBox(20, 20))).Exif);
+        Assert.Null(new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(path, new DecodeBox(20, 20))).Exif);
     }
 
     /// <summary>
@@ -159,13 +158,13 @@ public sealed class DecoderExifTests : IDisposable
         var frame = System.Windows.Media.Imaging.BitmapDecoder.Create(stream,
             System.Windows.Media.Imaging.BitmapCreateOptions.DelayCreation, System.Windows.Media.Imaging.BitmapCacheOption.None).Frames[0];
         var metadata = (System.Windows.Media.Imaging.BitmapMetadata)frame.Metadata;
-        _ = WpfExifOrientation.Read(metadata); // the query the WPF decoder already made before this feature
+        _ = WpfReference.ReadOrientation(metadata); // warm-up query
         var queries = Stopwatch.StartNew();
-        for (var i = 0; i < rounds; i++) last = WpfExifReader.Read(metadata);
+        for (var i = 0; i < rounds; i++) last = WpfReference.ReadExif(metadata);
         queries.Stop();
         ExifTestData.AssertFullCamera(last);
 
-        var decoder = new WicDirectDecoder(WpfBitmapSourceCodec.Instance);
+        var decoder = new WicDirectDecoder(PixelBufferImageCodec.Instance);
         var request = new DecodeRequest("x.jpg", new DecodeBox(960, 640), bytes: bytes);
         decoder.Decode(request); // warm-up
         var decode = Stopwatch.StartNew();
@@ -173,7 +172,7 @@ public sealed class DecoderExifTests : IDisposable
         decode.Stop();
 
         _output.WriteLine($"ExifParser.TryParseJpeg: {parse.Elapsed.TotalMilliseconds * 1000 / rounds:F1} us/call");
-        _output.WriteLine($"WpfExifReader (BitmapMetadata queries): {queries.Elapsed.TotalMilliseconds * 1000 / rounds:F1} us/call");
+        _output.WriteLine($"WPF BitmapMetadata queries: {queries.Elapsed.TotalMilliseconds * 1000 / rounds:F1} us/call");
         _output.WriteLine($"WicDirect 1500x1000 -> 960x640 decode incl. EXIF: {decode.Elapsed.TotalMilliseconds / 10:F2} ms/call");
         Assert.NotNull(last);
     }

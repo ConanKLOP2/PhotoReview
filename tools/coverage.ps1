@@ -30,7 +30,7 @@ param(
     Measurement path (no package is added to any project): the VSTest "Code Coverage" data collector that
     ships inside Microsoft.NET.Test.Sdk (already referenced by every test project), plus the
     `dotnet-coverage` local tool (dotnet-tools.json) only to MERGE the per-project .coverage files into
-    one cobertura file. Each project runs through tools/run-tests-hidden.ps1, so Category=UI real-WPF
+    one cobertura file. Each project runs through tools/run-tests-hidden.ps1, so Category=UI real
     tests run (never skipped) on the private hidden desktop, with the same filter and hang guard
     (blame-hang 120s + the 20 min TestSessionTimeout) as the CI gate.
 
@@ -64,7 +64,7 @@ $merged = Join-Path $OutDir 'merged.cobertura.xml'
 $mergedXml = Join-Path $OutDir 'merged.coverage.xml'
 $rawDir = Join-Path $OutDir 'raw'
 
-$allProjects = @('Architecture.Tests', 'Core.Tests', 'Imaging.Tests', 'Integration.Tests', 'App.Tests', 'Shell.Tests', 'Shell.Integration.Tests', 'Shell.WpfBridge.Tests') |
+$allProjects = @('Architecture.Tests', 'Core.Tests', 'Imaging.Tests', 'Integration.Tests', 'App.Tests', 'Shell.Tests', 'Shell.Integration.Tests') |
     ForEach-Object { "PhotoReview.$_" }
 if ($Project.Count -gt 0) {
     # Accept 'Core', 'Core.Tests' or 'PhotoReview.Core.Tests'.

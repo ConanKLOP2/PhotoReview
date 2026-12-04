@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- NO-WPF-EXEC-PLAN mục 3 (WP-01): cửa sổ xem ảnh Win32 + Direct2D, exe PhotoReview.exe (NE-2 = a; bản WPF giữ
-       PhotoReview.App.exe). WP-01: chỉ khung - hợp đồng C-11 (overlay), C-12 (host menu), C-15, C-16 (startup) và một
+  <!-- NO-WPF-EXEC-PLAN mục 3 (WP-01): cửa sổ xem ảnh Win32 + Direct2D, exe PhotoReview.exe (NE-2 = a; bản WPF cũ đã xoá
+       ở WP-37, ADR 0011). WP-01: chỉ khung - hợp đồng C-11 (overlay), C-12 (host menu), C-15, C-16 (startup) và một
        cửa sổ trống; PhotoReview.exe với tham số smoke tạo + hiện cửa sổ rồi thoát mã 0. Không WPF (L-SHELL). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -12,12 +12,12 @@
     <RootNamespace>PhotoReview.Shell.Win32</RootNamespace>
     <!-- PerMonitorV2 + comctl32 v6 (TaskDialogIndirect ở WP-19a). -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <!-- Shell menus/icon fix: cùng icon với bản WPF (PhotoReview.App\Assets\PhotoReview.ico); lớp cửa sổ + WM_SETICON nạp từ tài nguyên
-         của exe (Hosting/ShellIcons.cs), nên exe/thanh tác vụ/Alt-Tab/hộp thoại có icon mà không phụ thuộc WPF. -->
-    <ApplicationIcon>..\PhotoReview.App\Assets\PhotoReview.ico</ApplicationIcon>
+    <!-- Shell menus/icon fix: lớp cửa sổ + WM_SETICON nạp icon từ tài nguyên của exe (Hosting/ShellIcons.cs), nên exe/thanh tác vụ/
+         Alt-Tab/hộp thoại đều có icon. -->
+    <ApplicationIcon>Assets\PhotoReview.ico</ApplicationIcon>
     <IsAotCompatible>true</IsAotCompatible>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- perf(startup): biên dịch trước (R2R) mã của exe và gói khi publish, như bản WPF (ảnh đầu không bị JIT chặn). Chỉ publish. -->
+    <!-- perf(startup): biên dịch trước (R2R) mã của exe và gói khi publish (ảnh đầu không bị JIT chặn). Chỉ publish. -->
     <PublishReadyToRun Condition="'$(ShellAot)' != 'true'">true</PublishReadyToRun>
     <!-- WP-32 spike S1: `-p:ShellAot=true` publishes Native AOT (PublishAot is set here, not on the command line, so it does not
          flow to the netstandard analyzer projects, which NETSDK1207 rejects). -->
@@ -28,7 +28,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- WP-30: the notices ship beside PhotoReview.exe too (the release folder is shared with the WPF app; same file, same bytes). -->
+    <!-- Legal: the third-party notices (libjpeg-turbo BSD/IJG/zlib, ICC profile, ...) must ship beside the exe; tools/verify-release.ps1 requires it. -->
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
@@ -39,14 +39,12 @@
     <ProjectReference Include="..\PhotoReview.App.Shared\PhotoReview.App.Shared.csproj" />
     <ProjectReference Include="..\PhotoReview.Shell.Interop\PhotoReview.Shell.Interop.csproj" />
     <ProjectReference Include="..\PhotoReview.Shell.Rendering\PhotoReview.Shell.Rendering.csproj" />
-    <!-- WP-35 GĐ5: no reference to Shell.WpfBridge any more (it was the only WPF edge of this project). Every secondary window is a
-         native Win32 dialog, identical in the hybrid R2R and the Native AOT build; the WPF app keeps its own copies (App.WpfWindows). -->
+    <!-- Every secondary window is a native Win32 dialog, identical in the framework-dependent R2R and the Native AOT build. -->
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="PhotoReview.Shell.Tests" />
     <InternalsVisibleTo Include="PhotoReview.Shell.Integration.Tests" />
-    <InternalsVisibleTo Include="PhotoReview.Shell.WpfBridge.Tests" />
   </ItemGroup>
 
 </Project>

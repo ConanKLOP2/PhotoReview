@@ -40,12 +40,7 @@ public static class ImageCompare
     {
         ArgumentNullException.ThrowIfNull(image);
 
-        if (image.PlatformImage is BitmapSource bitmap)
-        {
-            return ToBgra32(bitmap);
-        }
-
-        throw new NotSupportedException($"Unsupported PlatformImage type: {image.PlatformImage?.GetType().FullName ?? "null"}");
+        return ToBgra32(image.ToBitmap());
     }
 
     /// <summary>

@@ -4,7 +4,7 @@ using PhotoReview.Benchmark.Cli;
 namespace PhotoReview.Integration.Tests;
 
 /// <summary>The benchmark CLI writes summary.md files that are read by tools and humans across machines: decimals must not
-/// follow the user's locale (app ships Vietnamese, "1,25x"), and a missing Wpf baseline must not read as "1.00x".</summary>
+/// follow the user's locale (app ships Vietnamese, "1,25x"), and a missing WicDirect baseline must not read as "1.00x".</summary>
 public sealed class BenchmarkReportFormattingTests
 {
     private static void UnderVietnameseCulture(Action body)
@@ -20,7 +20,7 @@ public sealed class BenchmarkReportFormattingTests
     {
         Backend = backend, TargetWidth = 1920, TotalRuns = 4, SuccessCount = 4,
         P50Ms = p50, P95Ms = p50 * 1.5, MeanMs = p50, MaxMs = p50 * 2, ThroughputMegapixelsPerSec = 12.5,
-        AvgAllocatedBytes = 1536, SpeedupVsWpf = speedup,
+        AvgAllocatedBytes = 1536, SpeedupVsWicDirect = speedup,
     };
 
     private static DecoderBenchmark.BenchmarkSummary Summary(params DecoderBenchmark.GroupStatistics[] groups) => new()
@@ -32,7 +32,7 @@ public sealed class BenchmarkReportFormattingTests
     public void DecoderMarkdown_IsCultureInvariant()
     {
         string md = "";
-        UnderVietnameseCulture(() => md = DecoderBenchmark.GenerateMarkdownReport(Summary(Group("Wpf", 20, 1.0), Group("TurboJpeg", 8, 2.5))));
+        UnderVietnameseCulture(() => md = DecoderBenchmark.GenerateMarkdownReport(Summary(Group("WicDirect", 20, 1.0), Group("TurboJpeg", 8, 2.5))));
 
         Assert.Contains("2.50x", md, StringComparison.Ordinal);
         Assert.Contains("1.5 KB", md, StringComparison.Ordinal);
@@ -40,22 +40,22 @@ public sealed class BenchmarkReportFormattingTests
         Assert.DoesNotContain("1,5 KB", md, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "Decoder benchmark shows n/a, not 1.00x, when a width has no Wpf baseline")]
+    [Fact(DisplayName = "Decoder benchmark shows n/a, not 1.00x, when a width has no WicDirect baseline")]
     public void DecoderMarkdown_MissingBaselineIsNotAvailable()
     {
-        var md = DecoderBenchmark.GenerateMarkdownReport(Summary(Group("WicDirect", 10, 0), Group("TurboJpeg", 5, 0)));
+        var md = DecoderBenchmark.GenerateMarkdownReport(Summary(Group("LibRaw", 10, 0), Group("TurboJpeg", 5, 0)));
 
         Assert.Contains("**n/a**", md, StringComparison.Ordinal);
         Assert.DoesNotContain("1.00x", md, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "Decoder benchmark 'improvement over X' is computed against X, not against Wpf")]
+    [Fact(DisplayName = "Decoder benchmark 'improvement over X' is computed against X, not against WicDirect")]
     public void DecoderMarkdown_ImprovementIsRelativeToTheBaselineActuallyUsed()
     {
-        // No Wpf group: baseline falls back to the slowest backend (WicDirect 10 ms); TurboJpeg 5 ms is 2.00x faster.
-        var md = DecoderBenchmark.GenerateMarkdownReport(Summary(Group("WicDirect", 10, 0), Group("TurboJpeg", 5, 0)));
+        // No WicDirect group: baseline falls back to the slowest backend (LibRaw 10 ms); TurboJpeg 5 ms is 2.00x faster.
+        var md = DecoderBenchmark.GenerateMarkdownReport(Summary(Group("LibRaw", 10, 0), Group("TurboJpeg", 5, 0)));
 
-        Assert.Contains("Improvement over WicDirect:** 50.0% faster (2.00x speedup)", md, StringComparison.Ordinal);
+        Assert.Contains("Improvement over LibRaw:** 50.0% faster (2.00x speedup)", md, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "io-decode-split summary.md uses invariant decimals under a vi-VN culture")]
@@ -95,26 +95,26 @@ public sealed class BenchmarkReportFormattingTests
     [Fact(DisplayName = "Speedup skips a backend that failed every decode at a width (no Infinity)")]
     public void ApplySpeedups_SkipsAllFailedGroup()
     {
-        var wpf = Group("Wpf", 20, 0);
+        var baseline = Group("WicDirect", 20, 0);
         var failed = new DecoderBenchmark.GroupStatistics { Backend = "TurboJpeg", TargetWidth = 1920, TotalRuns = 4, FailureCount = 4 };
-        var ok = Group("WicDirect", 10, 0);
+        var ok = Group("LibRaw", 10, 0);
 
-        DecoderBenchmark.ApplySpeedups([wpf, failed, ok], [1920]);
+        DecoderBenchmark.ApplySpeedups([baseline, failed, ok], [1920]);
 
-        Assert.Equal(0, failed.SpeedupVsWpf);
-        Assert.Equal(2.0, ok.SpeedupVsWpf, 6);
-        var json = System.Text.Json.JsonSerializer.Serialize(Summary(wpf, failed, ok));
+        Assert.Equal(0, failed.SpeedupVsWicDirect);
+        Assert.Equal(2.0, ok.SpeedupVsWicDirect, 6);
+        var json = System.Text.Json.JsonSerializer.Serialize(Summary(baseline, failed, ok));
         Assert.DoesNotContain("Infinity", json, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "decoder-bench parses widths and iterations with the shared validators")]
     public void DecoderBenchOptions_UseSharedParsers()
     {
-        var (_, widths, iterations) = DecoderBenchmark.ParseOptions(["--decoder-bench", "f", "o", "Wpf", "1920,0", "3"]);
+        var (_, widths, iterations) = DecoderBenchmark.ParseOptions(["--decoder-bench", "f", "o", "WicDirect", "1920,0", "3"]);
         Assert.Equal([1920, 0], widths);
         Assert.Equal(3, iterations);
-        Assert.Throws<ArgumentException>(() => DecoderBenchmark.ParseOptions(["--decoder-bench", "f", "o", "Wpf", "1920,abc"]));
-        Assert.Throws<ArgumentException>(() => DecoderBenchmark.ParseOptions(["--decoder-bench", "f", "o", "Wpf", "-5"]));
-        Assert.Throws<ArgumentException>(() => DecoderBenchmark.ParseOptions(["--decoder-bench", "f", "o", "Wpf", "1920", "x"]));
+        Assert.Throws<ArgumentException>(() => DecoderBenchmark.ParseOptions(["--decoder-bench", "f", "o", "WicDirect", "1920,abc"]));
+        Assert.Throws<ArgumentException>(() => DecoderBenchmark.ParseOptions(["--decoder-bench", "f", "o", "WicDirect", "-5"]));
+        Assert.Throws<ArgumentException>(() => DecoderBenchmark.ParseOptions(["--decoder-bench", "f", "o", "WicDirect", "1920", "x"]));
     }
 }

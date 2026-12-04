@@ -36,10 +36,10 @@ public sealed class RawPreloadBudgetSlowTests
 
         var sourceReader = new CountingSourceReader();
         var sourceBytesCache = new SourceBytesCache(16 * 1024 * 1024, sourceReader);
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder(sourceReader), sourceReader, sourceBytesCache: sourceBytesCache);
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance, sourceReader), sourceReader, sourceBytesCache: sourceBytesCache);
         var metrics = new ReviewMetrics();
         var log = new CapturingLog();
-        var service = new PreviewImageService(metrics, () => false, () => new DecodeBox(Width, Height), WpfBitmapSourceCodec.Instance,
+        var service = new PreviewImageService(metrics, () => false, () => new DecodeBox(Width, Height), PixelBufferImageCodec.Instance,
             capacityBytes: CacheCapacityBytes, diskCacheDirectory: Path.Combine(root, "preview-cache"),
             diskCacheCapacityBytes: 0, disableDiskCacheOverride: true, decoder: decoder,
             sourceBytesCache: sourceBytesCache, sourceReader: sourceReader);

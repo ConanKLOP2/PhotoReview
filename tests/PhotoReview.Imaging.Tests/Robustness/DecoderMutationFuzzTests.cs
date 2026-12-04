@@ -12,7 +12,7 @@ namespace PhotoReview.Imaging.Tests.Robustness;
 
 /// <summary>
 /// Byte-level mutation of small valid images (JPEG with EXIF, grayscale JPEG, PNG) through every decoder and through the
-/// production TurboJpeg -> WPF fallback chain. A corrupt file may fail, but only with the exception types the
+/// production TurboJpeg -> WicDirect fallback chain. A corrupt file may fail, but only with the exception types the
 /// application's error paths understand: a managed-bug exception (NullReference, IndexOutOfRange, InvalidCast, Overflow,
 /// ArgumentOutOfRange, DivideByZero), an out-of-memory from a tiny mutated header, or a stall is a decoder defect.
 /// The decodes run from in-memory bytes (no file I/O), so the corpus is pure CPU.
@@ -53,11 +53,9 @@ public sealed class DecoderMutationFuzzTests(ITestOutputHelper output)
 
     private static IEnumerable<(string Name, IImageDecoder Decoder)> Decoders()
     {
-        yield return ("Wpf", new WpfBitmapImageDecoder());
-        yield return ("WicDirect", new WicDirectDecoder(WpfBitmapSourceCodec.Instance));
-        yield return ("TurboJpeg", new TurboJpegDecoder(WpfBitmapSourceCodec.Instance));
-        yield return ("Turbo->Wpf chain", new FallbackImageDecoder(new TurboJpegDecoder(WpfBitmapSourceCodec.Instance), DecoderBackend.TurboJpeg, new WpfBitmapImageDecoder()));
-        yield return ("WicDirect->Wpf chain", new FallbackImageDecoder(new WicDirectDecoder(WpfBitmapSourceCodec.Instance), DecoderBackend.WicDirect, new WpfBitmapImageDecoder()));
+        yield return ("WicDirect", new WicDirectDecoder(PixelBufferImageCodec.Instance));
+        yield return ("TurboJpeg", new TurboJpegDecoder(PixelBufferImageCodec.Instance));
+        yield return ("Turbo->WicDirect chain", new FallbackImageDecoder(new TurboJpegDecoder(PixelBufferImageCodec.Instance), DecoderBackend.TurboJpeg, new WicDirectDecoder(PixelBufferImageCodec.Instance)));
     }
 
     private void Run(int iterationsPerSeed, int rngSeed)
@@ -210,9 +208,7 @@ public sealed class DecoderMutationFuzzTests(ITestOutputHelper output)
         var at = start + 4 + 6 + tiffOffset;
         jpeg[at] = (byte)(jpeg[at] ^ 0x5A);
 
-        // The bare WicDirect decoder may answer COMException for damaged colour metadata: that is its designed signal to
-        // hand the file to the WPF fallback, which is what the chain (the production configuration) must then do.
-        foreach (var (name, decoder) in Decoders().Where(d => d.Name != "WicDirect"))
+        foreach (var (name, decoder) in Decoders())
         {
             foreach (var box in new[] { new DecodeBox(12, 12), DecodeBox.Unbounded })
             {

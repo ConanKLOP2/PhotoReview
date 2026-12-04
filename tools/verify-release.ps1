@@ -2,10 +2,6 @@
 param(
     [string]$ReleaseDirectory = '',
     [switch]$SelfContained,
-    # RELEASE-SHELL-ONLY: the package holds ONE product, PhotoReview.exe (Win32 + Direct2D shell). Pass this for a folder built
-    # with publish-release.ps1 -IncludeWpf (also requires PhotoReview.App.exe and its WPF libraries). Without it the WPF files
-    # are FORBIDDEN, so a stale folder that still carries them fails instead of shipping a second product.
-    [switch]$IncludeWpf,
     # Also start PhotoReview.exe --smoke (creates + shows the Win32 window, then exits 0). Needs a desktop session; off by
     # default so the script stays usable on fake folders in tests. CI passes it.
     [switch]$Smoke,
@@ -65,7 +61,7 @@ function Test-AotRelease {
         'LibRaw-NOTICE.txt', 'THIRD-PARTY-NOTICES.md', 'Languages\en.json', 'Languages\vi.json')
     $aotMissing = @($aotRequired | Where-Object { -not (Test-Path -LiteralPath (Join-Path $aot $_) -PathType Leaf) })
     if ($aotMissing.Count -gt 0) { Write-Error ('Missing AOT file(s): ' + ($aotMissing -join ', ')); exit 1 }
-    # A managed or WPF file here means the variant was not really ahead-of-time compiled / still drags the WPF bridge.
+    # A managed or WPF file here means the variant was not really ahead-of-time compiled (or is a stale WPF-era folder).
     $forbidden = @('PhotoReview.dll', 'PhotoReview.runtimeconfig.json', 'PhotoReview.deps.json', 'PhotoReview.Shell.WpfBridge.dll',
         'PhotoReview.App.WpfWindows.dll', 'PresentationFramework.dll', 'WindowsBase.dll', 'coreclr.dll', 'hostfxr.dll')
     $present = @($forbidden | Where-Object { Test-Path -LiteralPath (Join-Path $aot $_) -PathType Leaf })
@@ -152,12 +148,12 @@ if ($AotOnly) {
     exit 0
 }
 
-if ([string]::IsNullOrWhiteSpace($ReleaseDirectory)) { $ReleaseDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'src\PhotoReview.App\bin\Release\net10.0-windows\publish' }
+if ([string]::IsNullOrWhiteSpace($ReleaseDirectory)) { $ReleaseDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'src\PhotoReview.Shell.Win32\bin\Release\net10.0-windows\publish' }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $resolved = [IO.Path]::GetFullPath($ReleaseDirectory)
 $required = @(
-    # RELEASE-SHELL-ONLY: the Win32 + Direct2D shell (PhotoReview.exe) is the one product. It loads no WPF (WP-35 G5: every
-    # secondary window is a native Win32 dialog), so no WPF library is part of the package.
+    # RELEASE-SHELL-ONLY: the Win32 + Direct2D shell (PhotoReview.exe) is the one product. It loads no WPF, so no WPF library
+    # is part of the package.
     'PhotoReview.exe',
     'PhotoReview.dll',
     'PhotoReview.deps.json',
@@ -183,21 +179,20 @@ $required = @(
     # Translation catalogs (ADR 0006): English is also embedded, but shipped files let users read/edit them.
     'Languages\en.json',
     'Languages\vi.json')
-# The legacy WPF app and the libraries only it uses (Imaging.Wpf, App.WpfWindows). Required with -IncludeWpf, forbidden without.
+# Files of the removed WPF app (WP-37, ADR 0011) and of its libraries: a stale folder that still carries one fails instead of
+# shipping a second product.
 $wpfFiles = @(
     'PhotoReview.App.exe',
     'PhotoReview.App.dll',
     'PhotoReview.App.deps.json',
     'PhotoReview.App.runtimeconfig.json',
     'PhotoReview.Imaging.Wpf.dll',
-    'PhotoReview.App.WpfWindows.dll')
-if ($IncludeWpf) { $required += $wpfFiles }
-else {
-    $wpfPresent = @($wpfFiles | Where-Object { Test-Path -LiteralPath (Join-Path $resolved $_) -PathType Leaf })
-    if ($wpfPresent.Count -gt 0) {
-        Write-Error ('Release folder must not contain the WPF app (shell-only package; use -IncludeWpf for a WPF build): ' + ($wpfPresent -join ', '))
-        exit 1
-    }
+    'PhotoReview.App.WpfWindows.dll',
+    'PhotoReview.Shell.WpfBridge.dll')
+$wpfPresent = @($wpfFiles | Where-Object { Test-Path -LiteralPath (Join-Path $resolved $_) -PathType Leaf })
+if ($wpfPresent.Count -gt 0) {
+    Write-Error ('Release folder must not contain files of the removed WPF app: ' + ($wpfPresent -join ', '))
+    exit 1
 }
 $required += if ($SelfContained) { @('coreclr.dll', 'hostfxr.dll') } else { @() }
 $missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $resolved $_) -PathType Leaf) })
@@ -251,29 +246,26 @@ foreach ($check in $legalMarkers) {
     }
 }
 
-# Every executable must come with every assembly their dependency manifest names: a missing library would only show up at the
-# first use in the shipped app (the shell loads the WPF bridge late, so a smoke run alone would not notice).
-$depsNames = @('PhotoReview.deps.json')
-if ($IncludeWpf) { $depsNames = @('PhotoReview.App.deps.json') + $depsNames }
-foreach ($depsName in $depsNames) {
-    try { $deps = [IO.File]::ReadAllText((Join-Path $resolved $depsName), [Text.Encoding]::UTF8) | ConvertFrom-Json }
-    catch { Write-Error "$depsName is not valid JSON: $($_.Exception.Message)"; exit 1 }
-    $missingLibraries = New-Object System.Collections.Generic.List[string]
-    foreach ($target in @($deps.targets.PSObject.Properties)) {
-        foreach ($library in @($target.Value.PSObject.Properties)) {
-            if ($null -eq $library.Value.runtime) { continue }
-            foreach ($assembly in @($library.Value.runtime.PSObject.Properties)) {
-                $fileName = [IO.Path]::GetFileName([string]$assembly.Name)
-                if (-not (Test-Path -LiteralPath (Join-Path $resolved $fileName) -PathType Leaf) -and -not $missingLibraries.Contains($fileName)) {
-                    $missingLibraries.Add($fileName)
-                }
+# The executable must come with every assembly its dependency manifest names: a missing library would only show up at the
+# first use in the shipped app (libraries load lazily, so a smoke run alone would not notice).
+$depsName = 'PhotoReview.deps.json'
+try { $deps = [IO.File]::ReadAllText((Join-Path $resolved $depsName), [Text.Encoding]::UTF8) | ConvertFrom-Json }
+catch { Write-Error "$depsName is not valid JSON: $($_.Exception.Message)"; exit 1 }
+$missingLibraries = New-Object System.Collections.Generic.List[string]
+foreach ($target in @($deps.targets.PSObject.Properties)) {
+    foreach ($library in @($target.Value.PSObject.Properties)) {
+        if ($null -eq $library.Value.runtime) { continue }
+        foreach ($assembly in @($library.Value.runtime.PSObject.Properties)) {
+            $fileName = [IO.Path]::GetFileName([string]$assembly.Name)
+            if (-not (Test-Path -LiteralPath (Join-Path $resolved $fileName) -PathType Leaf) -and -not $missingLibraries.Contains($fileName)) {
+                $missingLibraries.Add($fileName)
             }
         }
     }
-    if ($missingLibraries.Count -gt 0) {
-        Write-Error ("$depsName names assemblies that are not in the release folder: " + ($missingLibraries -join ', '))
-        exit 1
-    }
+}
+if ($missingLibraries.Count -gt 0) {
+    Write-Error ("$depsName names assemblies that are not in the release folder: " + ($missingLibraries -join ', '))
+    exit 1
 }
 
 $shellExe = Get-Item -LiteralPath (Join-Path $resolved 'PhotoReview.exe')
@@ -290,7 +282,7 @@ $frameworks = @()
 if ($null -ne $runtimeConfig.runtimeOptions.framework) { $frameworks += $runtimeConfig.runtimeOptions.framework }
 if ($null -ne $runtimeConfig.runtimeOptions.frameworks) { $frameworks += @($runtimeConfig.runtimeOptions.frameworks) }
 $frameworkText = (@($frameworks | ForEach-Object { "$($_.name) $($_.version)" }) -join ', ')
-if (-not $IncludeWpf -and $frameworkText -match 'WindowsDesktop') {
+if ($frameworkText -match 'WindowsDesktop') {
     Write-Error "PhotoReview.exe needs the WindowsDesktop runtime ($frameworkText); the shell-only package must run on Microsoft.NETCore.App alone."
     exit 1
 }
@@ -310,25 +302,19 @@ if ($expectedInformational -match '-nogit' -or $expectedInformational -notmatch 
     exit 1
 }
 $expectedCommit = ([string]$expected.InformationalVersion -split '\+', 2)[1] -replace '\.dirty$', ''
-# Every entry assembly must carry the same commit: a folder where only some publishes are from this commit is stale.
-$entryAssemblies = @('PhotoReview.dll')
-if ($IncludeWpf) { $entryAssemblies = @('PhotoReview.App.dll') + $entryAssemblies }
-foreach ($entry in $entryAssemblies) {
-    $dllInfo = (Get-Item -LiteralPath (Join-Path $resolved $entry)).VersionInfo
-    $actualFileVersion = $dllInfo.FileVersion
-    $actualCommit = ([string]$dllInfo.ProductVersion -split '\+', 2)[1] -replace '\.dirty$', ''
-    if ([string]$dllInfo.ProductVersion -match '-nogit' -or [string]::IsNullOrEmpty($actualCommit)) {
-        Write-Error "Release binary $entry version '$($dllInfo.ProductVersion)' has no git commit (nogit build)."
-        exit 1
-    }
-    if ($actualFileVersion -ne $expectedFileVersion) {
-        Write-Error "Release version mismatch in ${entry}: expected $expectedFileVersion, found $actualFileVersion"
-        exit 1
-    }
-    if ($actualCommit -ne $expectedCommit) {
-        Write-Error "Release commit mismatch in ${entry}: expected $expectedCommit, found $actualCommit (stale publish folder?)"
-        exit 1
-    }
+$dllInfo = (Get-Item -LiteralPath (Join-Path $resolved 'PhotoReview.dll')).VersionInfo
+$actualCommit = ([string]$dllInfo.ProductVersion -split '\+', 2)[1] -replace '\.dirty$', ''
+if ([string]$dllInfo.ProductVersion -match '-nogit' -or [string]::IsNullOrEmpty($actualCommit)) {
+    Write-Error "Release binary PhotoReview.dll version '$($dllInfo.ProductVersion)' has no git commit (nogit build)."
+    exit 1
+}
+if ($dllInfo.FileVersion -ne $expectedFileVersion) {
+    Write-Error "Release version mismatch in PhotoReview.dll: expected $expectedFileVersion, found $($dllInfo.FileVersion)"
+    exit 1
+}
+if ($actualCommit -ne $expectedCommit) {
+    Write-Error "Release commit mismatch in PhotoReview.dll: expected $expectedCommit, found $actualCommit (stale publish folder?)"
+    exit 1
 }
 $dllInfo = (Get-Item -LiteralPath (Join-Path $resolved 'PhotoReview.dll')).VersionInfo
 $actualFileVersion = $dllInfo.FileVersion
@@ -360,11 +346,6 @@ if (-not [string]::IsNullOrWhiteSpace($AotDirectory)) {
 Write-Output "PASS: release files present ($resolved)"
 Write-Output "Version: $($dllInfo.ProductVersion) (file $actualFileVersion)"
 Write-Output "Runtime required: $frameworkText"
-if ($IncludeWpf) {
-    $exe = Get-Item -LiteralPath (Join-Path $resolved 'PhotoReview.App.exe')
-    Write-Output "WPF EXE bytes: $($exe.Length)"
-    Write-Output "WPF EXE SHA256: $((Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash)"
-}
 Write-Output "SHELL EXE bytes: $($shellExe.Length)"
 Write-Output "SHELL EXE SHA256: $((Get-FileHash -LiteralPath $shellExe.FullName -Algorithm SHA256).Hash)"
 if ($SelfContained) { Write-Output 'PASS: self-contained runtime files present' }

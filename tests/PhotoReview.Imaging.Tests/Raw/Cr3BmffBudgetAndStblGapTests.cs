@@ -98,7 +98,7 @@ public sealed class Cr3BmffBudgetAndStblGapTests
     {
         using var temp = new TempRoot("cr3-flood");
         var path = temp.File("flood.cr3", FloodOfTinyBoxes());
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder());
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance));
 
         var ex = Assert.Throws<InvalidDataException>(() => decoder.ReadInfo(path));
 

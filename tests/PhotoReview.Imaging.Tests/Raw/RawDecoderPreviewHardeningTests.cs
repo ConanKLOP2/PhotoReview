@@ -19,7 +19,7 @@ public sealed class RawDecoderPreviewHardeningTests
     }
 
     private static RawDecoder NewDecoder(RawContainerInfo info, IImageDecoder? inner = null, IRawPreviewFallback? fallback = null) =>
-        new(inner ?? new WpfBitmapImageDecoder(),
+        new(inner ?? new WicDirectDecoder(PixelBufferImageCodec.Instance),
             registry: new RawContainerReaderRegistry([new FixedContainerReader(info)]),
             previewFallback: fallback);
 
@@ -150,7 +150,7 @@ public sealed class RawDecoderPreviewHardeningTests
         var path = temp.File("bad.dng", new byte[256]);
         var full = new CountingFullDecoder();
         var fallback = new CountingFallback();
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder(),
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance),
             registry: new RawContainerReaderRegistry([new ThrowingContainerReader()]),
             previewFallback: fallback, noPreviewDecoder: full);
 

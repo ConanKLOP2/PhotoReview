@@ -4,8 +4,8 @@
     one diff image per case (WP-28).
 
 .DESCRIPTION
-    NO-WPF-EXEC-PLAN section 7.3 (2). The golden frames are tests/Fixtures/golden/pixel/*.png, recorded from the real WPF
-    MainWindow by tools/diag/record-golden.ps1 (PixelGoldenRecordTests). The shell frames are drawn by the shell's own
+    NO-WPF-EXEC-PLAN section 7.3 (2). The golden frames are tests/Fixtures/golden/pixel/*.png, frozen recordings of the former
+    WPF MainWindow (the WPF app and its recorder were removed in WP-37). The shell frames are drawn by the shell's own
     viewport layout, composer, D2D renderer and scroll bars (tests/PhotoReview.Shell.Tests/Golden). For each case this writes
 
         <OutDir>\report.txt            one line per case: picture-region PSNR/SSIM/MAE/max delta, whole-frame PSNR/SSIM,

@@ -19,12 +19,12 @@ public sealed class ReadInfoBufferBenchmarkTests(ITestOutputHelper output) : IDi
 
     public void Dispose() => _root.Dispose();
 
-    [Fact(DisplayName = "ReadInfo allocation and time per call (WPF and WicDirect)")]
+    [Fact(DisplayName = "ReadInfo allocation and time per call (WicDirect)")]
     public void ReadInfoCost()
     {
         var path = FixtureGenerator.GenerateGradientJpeg(Path.Combine(_root.Path, "big.jpg"), 6000, 4000);
         output.WriteLine($"fixture: {new FileInfo(path).Length / 1024} KiB");
-        foreach (var (name, decoder) in new (string, IImageDecoder)[] { ("Wpf", new WpfBitmapImageDecoder()), ("WicDirect", new WicDirectDecoder(WpfBitmapSourceCodec.Instance)) })
+        foreach (var (name, decoder) in new (string, IImageDecoder)[] { ("WicDirect", new WicDirectDecoder(PixelBufferImageCodec.Instance)) })
         {
             for (var i = 0; i < 50; i++) decoder.ReadInfo(path); // warm-up (JIT, file cache)
             var times = new double[Iterations];

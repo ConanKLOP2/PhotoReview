@@ -27,7 +27,7 @@ public sealed class DecoderContractRegressionTests : IDisposable
         string path = Path.Combine(_tempDir, "oriented.jpg");
         FixtureGenerator.GenerateJpegWithOrientation(path, 64, 48, orientation: 6);
 
-        var decoded = new TurboJpegDecoder(WpfBitmapSourceCodec.Instance).Decode(
+        var decoded = new TurboJpegDecoder(PixelBufferImageCodec.Instance).Decode(
             new DecodeRequest(path, TargetWidth: 0, ApplyOrientation: true));
 
         Assert.Equal(DecoderBackend.TurboJpeg, decoded.ActualBackend);
@@ -37,15 +37,15 @@ public sealed class DecoderContractRegressionTests : IDisposable
     }
 
     [Fact]
-    public void WpfSuccessReportsOrientationMetadata()
+    public void WicDirectSuccessReportsOrientationMetadata()
     {
-        string path = Path.Combine(_tempDir, "wpf-oriented.jpg");
+        string path = Path.Combine(_tempDir, "wic-oriented.jpg");
         FixtureGenerator.GenerateJpegWithOrientation(path, 64, 48, orientation: 8);
 
-        var decoded = new WpfBitmapImageDecoder().Decode(
+        var decoded = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(
             new DecodeRequest(path, TargetWidth: 0, ApplyOrientation: true));
 
-        Assert.Equal(DecoderBackend.Wpf, decoded.ActualBackend);
+        Assert.Equal(DecoderBackend.WicDirect, decoded.ActualBackend);
         Assert.Equal(8, decoded.Orientation);
         Assert.Equal(48, decoded.PixelWidth);
         Assert.Equal(64, decoded.PixelHeight);
@@ -65,7 +65,7 @@ public sealed class DecoderContractRegressionTests : IDisposable
         var sentinel = new FileFormatException("sentinel: fallback's own final failure");
         var fallback = new CountingDecoder(new ThrowingDecoder(sentinel));
         var decoder = new FallbackImageDecoder(
-            new TurboJpegDecoder(WpfBitmapSourceCodec.Instance), DecoderBackend.TurboJpeg,
+            new TurboJpegDecoder(PixelBufferImageCodec.Instance), DecoderBackend.TurboJpeg,
             fallback);
 
         var thrown = Assert.Throws<FileFormatException>(() => decoder.Decode(new DecodeRequest(path, 0)));
@@ -81,9 +81,9 @@ public sealed class DecoderContractRegressionTests : IDisposable
         FixtureGenerator.GenerateGradientJpeg(path, 256, 192);
         byte[] completeJpeg = File.ReadAllBytes(path);
         File.WriteAllBytes(path, completeJpeg[..(completeJpeg.Length / 2)]);
-        var fallback = new CountingDecoder(new WpfBitmapImageDecoder());
+        var fallback = new CountingDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance));
         var decoder = new FallbackImageDecoder(
-            new TurboJpegDecoder(WpfBitmapSourceCodec.Instance), DecoderBackend.TurboJpeg,
+            new TurboJpegDecoder(PixelBufferImageCodec.Instance), DecoderBackend.TurboJpeg,
             fallback);
 
         IDecodedImage decoded = decoder.Decode(new DecodeRequest(path, 0));
@@ -140,7 +140,7 @@ public sealed class DecoderContractRegressionTests : IDisposable
         {
             var bitmap = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[4], 4);
             bitmap.Freeze();
-            return new WpfDecodedImage(bitmap);
+            return TestBitmaps.Decoded(bitmap);
         }
 
         public ImageInfo ReadInfo(string path) => new(1, 1);

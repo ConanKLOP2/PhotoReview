@@ -40,7 +40,7 @@ public sealed class RealPhotosManualTests : IDisposable
     /// AR02d: these Manual tests used to build a bespoke non-DI view-model graph via
     /// <c>MainWindowHelpers.CreateTestViewModel</c> (deleted along with the second composition
     /// root). They now resolve <see cref="MainViewModel"/> from the same production graph as
-    /// everything else, via <see cref="AppHost.BuildServices"/>. A private data root is set up
+    /// everything else, via <see cref="SharedTestHost.Build"/>. A private data root is set up
     /// first (when not already set) so these tests never touch the user's real
     /// %LOCALAPPDATA%\PhotoReview state.
     /// </summary>
@@ -51,7 +51,7 @@ public sealed class RealPhotosManualTests : IDisposable
             _dataRoot = new DataRootFixture();
         }
 
-        var services = AppHost.BuildServices();
+        var services = SharedTestHost.Build();
         return (services, services.GetRequiredService<MainViewModel>());
     }
 

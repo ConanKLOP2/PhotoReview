@@ -90,7 +90,7 @@ public class PerfAnalyzeTests
         var nav5 = analysis.Navs.Single(n => n.Nav == 5);
 
         // The CSV carries ThumbEnd(source=decode, ms=20.0) from ThumbnailCache followed by
-        // ThumbEnd(source=unknown, ms=20.5) from MainWindow's own call-site total; D11 must keep
+        // ThumbEnd(source=unknown, ms=20.5) from the window's own call-site total; D11 must keep
         // the specific one.
         Assert.Equal(20.0, nav5.TThumbMs);
     }
@@ -207,7 +207,7 @@ public class PerfAnalyzeTests
         File.WriteAllText(csv,
             "# commit=test diag= qpcFrequency=10000000\n" +
             "utcTicks,qpcTicks,thread,event,nav,pathId,a,b,c,d,text\n" +
-            // --perf-session's own STA harness creating the WPF Window, well before Folder(start).
+            // A harness creating its window, well before Folder(start).
             "1,1000,1,DispatcherLongOp,,,700.0,,,,Normal;WindowCreate\n" +
             "1,500000,1,Folder,1,,0,,,,start\n" +
             "1,510000,1,DispatcherLongOp,,,20.0,,,,Background;SessionSave\n");

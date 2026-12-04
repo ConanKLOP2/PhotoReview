@@ -1,16 +1,15 @@
 using System.IO;
-using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using PhotoReview.Imaging.Decoding.Wic;
+using PhotoReview.Imaging.Pixels;
 using PhotoReview.Imaging.Tests.Fixtures;
 using PhotoReview.Imaging.TurboJpeg.Native;
 
 namespace PhotoReview.Imaging.Tests.Decoding;
 
 /// <summary>
-/// Decoders must hand the UI thread render-native, fully materialized bitmaps:
-/// Bgr32 for opaque JPEG, premultiplied Pbgra32 for alpha, and never a lazy TransformedBitmap.
+/// Decoders must hand the UI thread render-native, fully materialized pixels:
+/// Bgr32 for opaque JPEG, premultiplied Pbgra32 for alpha.
 /// </summary>
 [Trait("Category", "HotPath")]
 public sealed class DecoderOutputFormatTests : IDisposable
@@ -37,9 +36,9 @@ public sealed class DecoderOutputFormatTests : IDisposable
         var path = FixtureGenerator.GenerateJpegWithOrientation(
             Path.Combine(_tempDir, $"wic-{targetWidth}-{orientation}.jpg"), 64, 48, orientation);
 
-        var decoded = new WicDirectDecoder(WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest(path, targetWidth));
+        var decoded = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(path, targetWidth));
 
-        AssertMaterialized(decoded, PixelFormats.Bgr32);
+        AssertMaterialized(decoded, PixelLayout.Bgr32);
     }
 
     [Fact]
@@ -60,11 +59,10 @@ public sealed class DecoderOutputFormatTests : IDisposable
         var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
         FixtureGenerator.SavePng(source, path, is32Bit: true);
 
-        var decoded = new WicDirectDecoder(WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest(path, 0));
-        var bitmap = AssertMaterialized(decoded, PixelFormats.Pbgra32);
+        var decoded = new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(path, 0));
+        var buffer = AssertMaterialized(decoded, PixelLayout.Pbgra32);
 
-        var first = new byte[4];
-        bitmap.CopyPixels(new Int32Rect(0, 0, 1, 1), first, 4, 0);
+        var first = buffer.GetRow(0)[..4].ToArray();
         Assert.Equal(128, first[3]);
         Assert.InRange(first[0], 99, 101); // 200 * 128/255, premultiplied
         Assert.InRange(first[1], 49, 51);
@@ -82,61 +80,17 @@ public sealed class DecoderOutputFormatTests : IDisposable
         var path = FixtureGenerator.GenerateJpegWithOrientation(
             Path.Combine(_tempDir, $"turbo-{targetWidth}-{orientation}.jpg"), 64, 48, orientation);
 
-        var decoded = new TurboJpegDecoder(WpfBitmapSourceCodec.Instance).Decode(new DecodeRequest(path, targetWidth));
+        var decoded = new TurboJpegDecoder(PixelBufferImageCodec.Instance).Decode(new DecodeRequest(path, targetWidth));
 
         // Scale + rotation run on the worker; the result is Bgr32 (opaque) or Pbgra32 if WIC's
         // scaler chose a premultiplied intermediate - both render without conversion.
-        var bitmap = Assert.IsAssignableFrom<BitmapSource>(decoded.PlatformImage);
-        Assert.True(bitmap.Format == PixelFormats.Bgr32 || bitmap.Format == PixelFormats.Pbgra32,
-            $"Unexpected format {bitmap.Format}");
-        AssertMaterialized(decoded, bitmap.Format);
+        var layout = Assert.IsType<PixelBuffer>(decoded.PlatformImage).Layout;
+        Assert.True(layout is PixelLayout.Bgr32 or PixelLayout.Pbgra32, $"Unexpected layout {layout}");
+        AssertMaterialized(decoded, layout);
 
         bool transposed = orientation is >= 5 and <= 8;
         int expectedWidth = targetWidth > 0 ? targetWidth : (transposed ? 48 : 64);
         Assert.Equal(expectedWidth, decoded.PixelWidth);
-    }
-
-    [Fact]
-    public void WpfOrientedDecodeIsMaterialized()
-    {
-        var path = FixtureGenerator.GenerateJpegWithOrientation(
-            Path.Combine(_tempDir, "wpf-6.jpg"), 64, 48, 6);
-
-        var decoded = new WpfBitmapImageDecoder().Decode(new DecodeRequest(path, 40));
-
-        var bitmap = Assert.IsAssignableFrom<BitmapSource>(decoded.PlatformImage);
-        Assert.IsNotType<TransformedBitmap>(bitmap);
-        Assert.True(bitmap.IsFrozen);
-        Assert.Equal(40, decoded.PixelWidth);
-        Assert.Equal((long)bitmap.PixelWidth * bitmap.PixelHeight * 4, decoded.EstimatedBytes);
-    }
-
-    [Fact]
-    public void MaterializeCopiesPixelsEagerly()
-    {
-        var writable = new WriteableBitmap(4, 2, 96, 96, PixelFormats.Bgr32, null);
-        var red = new byte[4 * 2 * 4];
-        for (var i = 0; i < red.Length; i += 4)
-        {
-            red[i + 2] = 255;
-        }
-
-        writable.WritePixels(new Int32Rect(0, 0, 4, 2), red, 16, 0);
-        var transformed = new TransformedBitmap(writable, new RotateTransform(90));
-
-        var materialized = WpfImageAdapter.Materialize(transformed);
-
-        // Mutate the source after materializing: a lazy pipeline would observe the change.
-        writable.WritePixels(new Int32Rect(0, 0, 4, 2), new byte[4 * 2 * 4], 16, 0);
-
-        Assert.True(materialized.IsFrozen);
-        Assert.IsNotType<TransformedBitmap>(materialized);
-        Assert.Equal(2, materialized.PixelWidth);
-        Assert.Equal(4, materialized.PixelHeight);
-        Assert.Equal(PixelFormats.Bgr32, materialized.Format);
-        var pixel = new byte[4];
-        materialized.CopyPixels(new Int32Rect(1, 3, 1, 1), pixel, 4, 0);
-        Assert.Equal(255, pixel[2]);
     }
 
     [Theory]
@@ -158,14 +112,13 @@ public sealed class DecoderOutputFormatTests : IDisposable
         Assert.True(scaledW >= targetW && scaledH >= targetH, "Scaled decode must never undershoot the target.");
     }
 
-    private static BitmapSource AssertMaterialized(IDecodedImage decoded, PixelFormat expectedFormat)
+    /// <summary>The platform image is a finished pixel buffer of the expected layout, sized like the decoded image.</summary>
+    private static PixelBuffer AssertMaterialized(IDecodedImage decoded, PixelLayout expectedLayout)
     {
-        var bitmap = Assert.IsAssignableFrom<BitmapSource>(decoded.PlatformImage);
-        Assert.IsNotType<TransformedBitmap>(bitmap);
-        Assert.IsNotType<FormatConvertedBitmap>(bitmap);
-        Assert.True(bitmap.IsFrozen);
-        Assert.Equal(expectedFormat, bitmap.Format);
-        Assert.Equal((long)bitmap.PixelWidth * bitmap.PixelHeight * 4, decoded.EstimatedBytes);
-        return bitmap;
+        var pixels = Assert.IsType<PixelBuffer>(decoded.PlatformImage);
+        Assert.Equal(expectedLayout, pixels.Layout);
+        Assert.Equal((decoded.PixelWidth, decoded.PixelHeight), (pixels.Width, pixels.Height));
+        Assert.Equal((long)pixels.Width * pixels.Height * 4, decoded.EstimatedBytes);
+        return pixels;
     }
 }

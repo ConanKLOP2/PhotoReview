@@ -22,7 +22,7 @@ public sealed class RawReadInfoAndHeaderSourceParityTests
         data[92] = data[93] = data[94] = data[95] = 0;
         var path = temp.File("nosize.raf", data);
 
-        var ex = Assert.Throws<InvalidDataException>(() => new RawDecoder(new WpfBitmapImageDecoder()).ReadInfo(path));
+        var ex = Assert.Throws<InvalidDataException>(() => new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance)).ReadInfo(path));
 
         // Pin the REASON (the 0x0 rule in RawDecoder.ReadInfo), not just the exception type any malformed RAF would also throw.
         Assert.Contains("declares no image size", ex.Message, StringComparison.Ordinal);
@@ -54,7 +54,7 @@ public sealed class RawReadInfoAndHeaderSourceParityTests
         using var temp = new TempRoot("raw-readinfo-real-raf");
         var path = temp.File("cfa-only.raf", RafWithoutPreviewAndCfaSize(6000, 4000));
 
-        var info = new RawDecoder(new WpfBitmapImageDecoder()).ReadInfo(path);
+        var info = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance)).ReadInfo(path);
 
         Assert.Equal((6000, 4000), (info.Width, info.Height));
     }
@@ -67,7 +67,7 @@ public sealed class RawReadInfoAndHeaderSourceParityTests
         data[84] = data[85] = data[86] = data[87] = 0;
         var info = new RawContainerInfo(RawFormat.Raf, 6000, 4000, 1, [], []);
         var path = temp.File("sensor.raf", data);
-        var decoder = new RawDecoder(new WpfBitmapImageDecoder(),
+        var decoder = new RawDecoder(new WicDirectDecoder(PixelBufferImageCodec.Instance),
             registry: new RawContainerReaderRegistry([new FixedRafReader(info)]));
 
         Assert.Equal((6000, 4000), (decoder.ReadInfo(path).Width, decoder.ReadInfo(path).Height));

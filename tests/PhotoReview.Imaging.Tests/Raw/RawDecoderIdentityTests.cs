@@ -48,7 +48,7 @@ public sealed class RawDecoderIdentityTests
     }
 
     private static RawDecoder NewDecoder(FixedContainerReader reader, ISourceReader sourceReader, IImageDecoder? inner = null, IImageDecoder? noPreview = null) =>
-        new(inner ?? new WpfBitmapImageDecoder(), sourceReader, new RawContainerReaderRegistry([reader]), noPreviewDecoder: noPreview);
+        new(inner ?? new WicDirectDecoder(PixelBufferImageCodec.Instance), sourceReader, new RawContainerReaderRegistry([reader]), noPreviewDecoder: noPreview);
 
     [Fact]
     public void Decode_FileReplacedWithADifferentLengthBetweenStatAndOpen_FailsAndIsNotCached()
@@ -136,7 +136,7 @@ public sealed class RawDecoderIdentityTests
                 throw new InvalidDataException("corrupt preview");
             }
 
-            return new WpfBitmapImageDecoder().Decode(request);
+            return new WicDirectDecoder(PixelBufferImageCodec.Instance).Decode(request);
         }
     }
 

@@ -159,7 +159,7 @@ public sealed class WicDirectDecoderWp03ReviewTests : IDisposable
         var path = _root.Combine("app1-" + kind + ".jpg");
         File.WriteAllBytes(path, bytes);
 
-        var error = Record.Exception(() => EmbeddedThumbnailReader.TryRead(path, WpfBitmapSourceCodec.Instance));
+        var error = Record.Exception(() => EmbeddedThumbnailReader.TryRead(path, PixelBufferImageCodec.Instance));
 
         Assert.Null(error);
     }
@@ -180,7 +180,7 @@ public sealed class WicDirectDecoderWp03ReviewTests : IDisposable
         var path = _root.Combine("damaged" + offsetInTiff + ".jpg");
         File.WriteAllBytes(path, bytes);
 
-        var error = Record.Exception(() => EmbeddedThumbnailReader.TryRead(path, WpfBitmapSourceCodec.Instance));
+        var error = Record.Exception(() => EmbeddedThumbnailReader.TryRead(path, PixelBufferImageCodec.Instance));
 
         Assert.Null(error);
     }
