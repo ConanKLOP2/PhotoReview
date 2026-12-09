@@ -908,6 +908,48 @@ public sealed class ShellAssociationScriptTests : IDisposable
         Assert.Equal("jpegfile", Default(".jpg"));
     }
 
+    private void SetDefault(string relative, string value)
+    {
+        using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(_keyName + "\\" + relative);
+        key.SetValue(null, value);
+    }
+
+    [Fact(DisplayName = "association (UNINSTALL-WPF-VERB-SAFE): uninstall -Variant Wpf keeps a PhotoReview folder verb whose command points at PhotoReview.exe")]
+    public void Uninstall_WpfVariant_KeepsAVerbThatPointsAtTheShell()
+    {
+        var shellExe = Exe();
+        SeedLegacyWpfRegistration(Exe("PhotoReview.App.exe"));
+        // The shell's own Explorer integration shares the key name: its commands point at PhotoReview.exe.
+        SetDefault(@"Directory\shell\PhotoReview\command", $"\"{shellExe}\" \"%1\"");
+        SetDefault(@"Directory\Background\shell\PhotoReview\command", $"\"{shellExe}\" \"%V\"");
+
+        var (code, output) = Uninstall("-Variant", "Wpf");
+
+        Assert.True(code == 0, output);
+        Assert.Null(Open("PhotoReview.App"));
+        Assert.Equal($"\"{shellExe}\" \"%1\"", Default(@"Directory\shell\PhotoReview\command"));
+        Assert.Equal($"\"{shellExe}\" \"%V\"", Default(@"Directory\Background\shell\PhotoReview\command"));
+        Assert.Equal("Browse with PhotoReview", Default(@"Directory\shell\PhotoReview"));
+    }
+
+    [Fact(DisplayName = "association (UNINSTALL-WPF-VERB-SAFE): uninstall -Variant Wpf decides per verb key and keeps one without a command")]
+    public void Uninstall_WpfVariant_DecidesPerVerbKey()
+    {
+        SeedLegacyWpfRegistration(Exe("PhotoReview.App.exe"));
+        SetDefault(@"Directory\Background\shell\PhotoReview\command", $"\"{Exe()}\" \"%V\"");
+
+        var (code, output) = Uninstall("-Variant", "Wpf");
+
+        Assert.True(code == 0, output);
+        Assert.Null(Open(@"Directory\shell\PhotoReview"));
+        Assert.NotNull(Open(@"Directory\Background\shell\PhotoReview"));
+
+        // A bare verb key with no command is not provably the old WPF one: it stays.
+        SetDefault(@"Directory\shell\PhotoReview", "Browse with PhotoReview");
+        Assert.Equal(0, Uninstall("-Variant", "Wpf").ExitCode);
+        Assert.NotNull(Open(@"Directory\shell\PhotoReview"));
+    }
+
     [Fact(DisplayName = "association (WP-30): uninstalling the shell variant removes only the shell keys and values")]
     public void Shell_Uninstall_RemovesOnlyShellRegistration()
     {

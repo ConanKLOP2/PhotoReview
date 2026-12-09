@@ -39,15 +39,22 @@ public sealed class WicDirectDecoder : IImageDecoder
         // With pre-read bytes the path is only a label (TurboJpeg accepts any); a file is opened only without them.
         if (!request.Bytes.HasValue) ArgumentException.ThrowIfNullOrWhiteSpace(request.Path);
 
-        Stream stream = request.Bytes.HasValue
+        Stream Open() => request.Bytes.HasValue
             ? ReadOnlyMemoryStreamFactory.Create(request.Bytes.Value)
             : _sourceReader.OpenSource(request.Path, request.Priority, 1024 * 1024);
 
-        using (stream)
+        // Opening the source stays outside the data-fault handlers: an ArgumentException from it is a caller bug, not bad data.
+        using (var stream = Open())
         {
             try
             {
-                return DecodeFromStream(stream, request, _codec, MemoryInfo);
+                return DecodeFromStream(stream, request, _codec, MemoryInfo, ignoreColorProfile: false);
+            }
+            catch (NotSupportedException ex) when (IsIccProfileFailure(ex))
+            {
+                // Only the embedded-profile transform failed (damaged ICC): retry once, a fresh stream, with the profile ignored
+                // (treated as sRGB) so the photo still shows. The fast path (a usable profile) never gets here. No loop: a second
+                // failure propagates, with other decode errors untouched.
             }
             catch (ArgumentException ex) when (ex is not ArgumentNullException)
             {
@@ -57,7 +64,45 @@ public sealed class WicDirectDecoder : IImageDecoder
                 throw AsInvalidData(ex);
             }
         }
+
+        using var retryStream = Open();
+        try
+        {
+            return DecodeFromStream(retryStream, request, _codec, MemoryInfo, ignoreColorProfile: true);
+        }
+        catch (ArgumentException ex) when (ex is not ArgumentNullException)
+        {
+            throw AsInvalidData(ex);
+        }
     }
+
+    private const string IccFailureKey = "PhotoReview.IccProfileFailure";
+
+    /// <summary>Builds the (localized) NotSupportedException for a failed embedded ICC transform and tags it, so only this failure
+    /// (not any other NotSupportedException) triggers the retry without the profile.</summary>
+    private static NotSupportedException IccProfileFailed(string osMessage, Exception inner)
+    {
+        var error = new NotSupportedException("WicDirect could not transform the embedded ICC profile to sRGB: " + osMessage, inner);
+        // Truncated/corrupt data and source I/O failures surface in the same CopyPixels call; the profile is not the cause there,
+        // so they keep the localized error but are not tagged (no second read + decode).
+        if (!IsDataOrIoFailure(inner.HResult)) error.Data[IccFailureKey] = true;
+        return UserFacingError.Localized(error, () => Tr.ErrDecoderIccTransformFailed(osMessage));
+    }
+
+    /// <summary>WINCODEC_ERR_BADIMAGE/BADHEADER/FRAMEMISSING/BADMETADATAHEADER, BADSTREAMDATA/STREAMWRITE/STREAMREAD/STREAMNOTAVAILABLE,
+    /// or a Win32-facility HRESULT other than the ICM range (I/O, sharing, memory): faults of the data or the source, not of the colour profile.</summary>
+    private static bool IsDataOrIoFailure(int hresult)
+    {
+        var code = unchecked((uint)hresult);
+        return (code >= 0x88982F60 && code <= 0x88982F63)
+            || (code >= 0x88982F70 && code <= 0x88982F73)
+            || ((code >> 16) == 0x8007 && !IsIcmWin32Error(code & 0xFFFF));
+    }
+
+    /// <summary>Win32 ICM errors 2000..2024 (e.g. ERROR_INVALID_PROFILE 0x7DB, seen for a damaged embedded profile): the profile is the cause.</summary>
+    private static bool IsIcmWin32Error(uint win32) => win32 >= 2000 && win32 <= 2024;
+
+    internal static bool IsIccProfileFailure(NotSupportedException ex) => ex.Data.Contains(IccFailureKey);
 
     /// <summary>WIC reports sizes as <c>uint</c>; everything downstream is <c>int</c>. A size beyond <see cref="int.MaxValue"/> is a damaged
     /// (or hostile) header, refused as data fault instead of wrapping to a negative size or an OverflowException.</summary>
@@ -126,7 +171,7 @@ public sealed class WicDirectDecoder : IImageDecoder
     }
 
     private static DecodedImage DecodeFromStream(Stream stream, DecodeRequest request, IPlatformImageCodec codec,
-        Func<(long TotalAvailable, long Load)> memoryInfo)
+        Func<(long TotalAvailable, long Load)> memoryInfo, bool ignoreColorProfile)
     {
         var factory = CreateFactory();
         using var managedStream = new ManagedIStream(stream);
@@ -212,7 +257,7 @@ public sealed class WicDirectDecoder : IImageDecoder
 
             // Embedded ICC (or non-sRGB EXIF color space): transform to sRGB after downscaling so the
             // color math runs on the small image, not the full-resolution frame.
-            sourceContexts = ReadColorContexts(factory, frame);
+            sourceContexts = ignoreColorProfile ? null : ReadColorContexts(factory, frame);
             IWICColorContext? sourceProfile = SelectSourceColorContext(sourceContexts);
             if (sourceProfile is not null)
             {
@@ -397,9 +442,7 @@ public sealed class WicDirectDecoder : IImageDecoder
         catch (COMException ex) when (colorTransformActive)
         {
             var osMessage = ex.Message;
-            throw UserFacingError.Localized(new NotSupportedException(
-                "WicDirect could not transform the embedded ICC profile to sRGB: " + osMessage, ex),
-                () => Tr.ErrDecoderIccTransformFailed(osMessage));
+            throw IccProfileFailed(osMessage, ex);
         }
     }
 
@@ -587,9 +630,7 @@ public sealed class WicDirectDecoder : IImageDecoder
             catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException)
             {
                 var osMessage = ex.Message;
-                throw UserFacingError.Localized(new NotSupportedException(
-                    "WicDirect could not transform the embedded ICC profile to sRGB: " + osMessage, ex),
-                    () => Tr.ErrDecoderIccTransformFailed(osMessage));
+                throw IccProfileFailed(osMessage, ex);
             }
         }
 

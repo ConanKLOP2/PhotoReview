@@ -238,7 +238,6 @@
   "enum.benchmarkWorkload.warmNext": "WarmNext",
   "enum.decoderBackend.turboJpeg": "TurboJPEG (JPEG) (thử nghiệm)",
   "enum.decoderBackend.wicDirect": "WIC Direct (nhanh)",
-  "enum.decoderBackend.wpf": "WPF (mặc định, an toàn)",
   "enum.explorerOrderStatus.available": "Sẵn sàng",
   "enum.explorerOrderStatus.canceled": "Đã hủy",
   "enum.explorerOrderStatus.failed": "Thất bại",
