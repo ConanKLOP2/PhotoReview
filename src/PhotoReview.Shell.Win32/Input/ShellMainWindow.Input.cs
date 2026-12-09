@@ -49,6 +49,7 @@ internal sealed partial class ShellMainWindow : IShellInputHost
         var settingsStore = _options.SettingsStore;
         _viewModel.Settings = settingsStore?.Current ?? _viewModel.Settings; // R2-F-27: một đối tượng cài đặt cho cả cửa sổ
         _input = new ShellInput(_window, _viewport, _viewModel.Viewer, () => _viewModel.Settings, this, _options.InputEnvironment, _log);
+        _input.CompareFocusChanged += (_, _) => _window.Invalidate(); // Tab moved the focus mark between the compare panes
 
         if (settingsStore is not null)
         {
@@ -131,6 +132,22 @@ internal sealed partial class ShellMainWindow : IShellInputHost
     bool IShellInputHost.CurrentHasComparePair => _viewModel.CurrentHasComparePair;
 
     bool IShellInputHost.CurrentHasCapturePair => _viewModel.CurrentHasCapturePair;
+
+    bool IShellInputHost.CompareHasLeft => !string.IsNullOrEmpty(_viewModel.Compare.LeftPath);
+
+    bool IShellInputHost.CompareHasRight => !string.IsNullOrEmpty(_viewModel.Compare.RightPath);
+
+    void IShellInputHost.SelectComparePane(CompareSide side)
+    {
+        if (side == CompareSide.Left)
+        {
+            _viewModel.Compare.SelectLeft();
+        }
+        else
+        {
+            _viewModel.Compare.SelectRight();
+        }
+    }
 
     Task IShellInputHost.NextAsync() => _viewModel.NextAsync();
 
