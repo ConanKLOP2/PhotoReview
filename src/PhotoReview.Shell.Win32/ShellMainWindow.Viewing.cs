@@ -154,6 +154,10 @@ internal sealed partial class ShellMainWindow
         {
             _input?.ResetCompareFocus();
         }
+        else
+        {
+            _input?.RevalidateCompareFocus();
+        }
 
         UpdateRetained();
         _window.Invalidate();

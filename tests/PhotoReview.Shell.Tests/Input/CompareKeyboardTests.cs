@@ -80,7 +80,7 @@ public sealed class CompareKeyboardTests
         Assert.False(result.Handled);
         Assert.True(result.FocusChanged);
         Assert.Null(nav.Focused);
-        Assert.False(nav.OwnsActivationKeys(true, true, true));
+        Assert.False(nav.OwnsActivationKeys(KeyModifiers.None, true, true, true));
     }
 
     [Theory]
@@ -113,10 +113,55 @@ public sealed class CompareKeyboardTests
     {
         var nav = new CompareKeyboardNavigator();
         Press(nav, KeyId.Tab, KeyModifiers.Shift); // Right
-        Assert.False(nav.OwnsActivationKeys(true, true, false));
+        Assert.False(nav.OwnsActivationKeys(KeyModifiers.None, true, true, false));
 
         Assert.False(Press(nav, KeyId.Enter, right: false).Handled); // pane gone: Enter is a shortcut again
         Assert.Null(nav.Focused);
+    }
+
+    [Theory]
+    [InlineData(KeyId.Enter, KeyModifiers.Control)]
+    [InlineData(KeyId.Enter, KeyModifiers.Shift)]
+    [InlineData(KeyId.Space, KeyModifiers.Control)]
+    [InlineData(KeyId.Space, KeyModifiers.Shift)]
+    public void ModifiedEnterAndSpace_AreNotPaneKeys_SoUserShortcutsStillReachTheRouter(KeyId key, KeyModifiers mods)
+    {
+        var nav = new CompareKeyboardNavigator();
+        Press(nav, KeyId.Tab); // Left focused
+
+        Assert.False(nav.OwnsActivationKeys(mods, true, true, true));
+        var result = Press(nav, key, mods);
+
+        Assert.False(result.Handled);
+        Assert.Null(result.Select);
+        Assert.True(nav.OwnsActivationKeys(KeyModifiers.None, true, true, true));
+    }
+
+    [Theory]
+    [InlineData(KeyId.Enter)]
+    [InlineData(KeyId.Space)]
+    public void FocusedPaneLosingItsImage_ReportsFocusChanged_EvenOnANonTabKey(KeyId key)
+    {
+        var nav = new CompareKeyboardNavigator();
+        Press(nav, KeyId.Tab, KeyModifiers.Shift); // Right
+
+        var result = Press(nav, key, right: false);
+
+        Assert.False(result.Handled);
+        Assert.True(result.FocusChanged);
+        Assert.Null(nav.Focused);
+    }
+
+    [Fact]
+    public void Revalidate_DropsAFocusOnAPaneThatLostItsImage_AndReportsItOnce()
+    {
+        var nav = new CompareKeyboardNavigator();
+        Press(nav, KeyId.Tab, KeyModifiers.Shift); // Right
+
+        Assert.False(nav.Revalidate(true, true, true));
+        Assert.True(nav.Revalidate(true, true, false));
+        Assert.Null(nav.Focused);
+        Assert.False(nav.Revalidate(true, true, false));
     }
 
     // ---- ShellInput key path ----

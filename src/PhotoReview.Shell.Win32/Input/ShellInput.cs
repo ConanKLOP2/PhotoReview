@@ -147,6 +147,15 @@ internal sealed class ShellInput : IDisposable
         }
     }
 
+    /// <summary>The pair changed while compare stays visible: a focus on a pane that lost its image is dropped (and repainted).</summary>
+    public void RevalidateCompareFocus()
+    {
+        if (_compareNavigator.Revalidate(_host.IsCompareVisible, _host.CompareHasLeft, _host.CompareHasRight))
+        {
+            CompareFocusChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     /// <summary>Vị trí con trỏ (DIP, client) của lần di chuyển gần nhất; null khi chưa có.</summary>
     public PointD? LastPointerPosition { get; private set; }
 
@@ -244,7 +253,7 @@ internal sealed class ShellInput : IDisposable
         // Enter/Space on a keyboard-focused compare pane select it (WPF CompareLeft/Right_KeyDown); without a focused pane they
         // stay the user's shortcuts. A system key (Alt held) is never a pane key.
         if (!isSystemKey && key is KeyId.Enter or KeyId.Space
-            && _compareNavigator.OwnsActivationKeys(_host.IsCompareVisible, _host.CompareHasLeft, _host.CompareHasRight))
+            && _compareNavigator.OwnsActivationKeys(modifiers, _host.IsCompareVisible, _host.CompareHasLeft, _host.CompareHasRight))
         {
             return ApplyCompareKey(key, modifiers);
         }
