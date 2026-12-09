@@ -6,10 +6,8 @@ namespace PhotoReview.Imaging.Tests.Robustness;
 [Trait("Category", "HotPath")]
 public sealed class DamagedIccProfileTests
 {
-    // Only the removed WPF fallback decoder did this (it retried with the colour profile ignored). WicDirect refuses such a file
-    // with NotSupportedException and no other decoder is behind it, so the expectation is kept here, skipped, until decided.
-    [Theory(DisplayName = "A JPEG whose embedded ICC profile is damaged still decodes (colour profile ignored) instead of failing the photo",
-        Skip = "Open product gap (WP-37): WicDirect rejects a damaged embedded ICC profile and the WPF fallback that ignored it is gone.")]
+    // WicDirect retries once without the colour profile (treated as sRGB) when the colour-managed decode fails on the profile.
+    [Theory(DisplayName = "A JPEG whose embedded ICC profile is damaged still decodes (colour profile ignored) instead of failing the photo")]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]

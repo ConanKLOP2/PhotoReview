@@ -39,25 +39,52 @@ public sealed class WicDirectDecoder : IImageDecoder
         // With pre-read bytes the path is only a label (TurboJpeg accepts any); a file is opened only without them.
         if (!request.Bytes.HasValue) ArgumentException.ThrowIfNullOrWhiteSpace(request.Path);
 
-        Stream stream = request.Bytes.HasValue
+        Stream Open() => request.Bytes.HasValue
             ? ReadOnlyMemoryStreamFactory.Create(request.Bytes.Value)
             : _sourceReader.OpenSource(request.Path, request.Priority, 1024 * 1024);
 
-        using (stream)
+        try
         {
-            try
-            {
-                return DecodeFromStream(stream, request, _codec, MemoryInfo);
-            }
-            catch (ArgumentException ex) when (ex is not ArgumentNullException)
-            {
-                // WIC maps E_INVALIDARG (damaged metadata/header) to ArgumentException, which the fallback chain treats as a
-                // caller bug and does not catch. The argument checks of this method ran before the try, so this is a data fault.
-                // An ArgumentNullException is a programming error in our own code and is not relabelled as bad data (NOWPF-WP03).
-                throw AsInvalidData(ex);
-            }
+            using var stream = Open();
+            return DecodeFromStream(stream, request, _codec, MemoryInfo, ignoreColorProfile: false);
+        }
+        catch (NotSupportedException ex) when (IsIccProfileFailure(ex))
+        {
+            // Only the embedded-profile transform failed (damaged ICC): retry once, a fresh stream, with the profile ignored
+            // (treated as sRGB) so the photo still shows. The fast path (a usable profile) never gets here. No loop: a second
+            // failure propagates, with other decode errors untouched.
+        }
+        catch (ArgumentException ex) when (ex is not ArgumentNullException)
+        {
+            // WIC maps E_INVALIDARG (damaged metadata/header) to ArgumentException, which the fallback chain treats as a
+            // caller bug and does not catch. The argument checks of this method ran before the try, so this is a data fault.
+            // An ArgumentNullException is a programming error in our own code and is not relabelled as bad data (NOWPF-WP03).
+            throw AsInvalidData(ex);
+        }
+
+        try
+        {
+            using var retryStream = Open();
+            return DecodeFromStream(retryStream, request, _codec, MemoryInfo, ignoreColorProfile: true);
+        }
+        catch (ArgumentException ex) when (ex is not ArgumentNullException)
+        {
+            throw AsInvalidData(ex);
         }
     }
+
+    private const string IccFailureKey = "PhotoReview.IccProfileFailure";
+
+    /// <summary>Builds the (localized) NotSupportedException for a failed embedded ICC transform and tags it, so only this failure
+    /// (not any other NotSupportedException) triggers the retry without the profile.</summary>
+    private static NotSupportedException IccProfileFailed(string osMessage, Exception inner)
+    {
+        var error = new NotSupportedException("WicDirect could not transform the embedded ICC profile to sRGB: " + osMessage, inner);
+        error.Data[IccFailureKey] = true;
+        return UserFacingError.Localized(error, () => Tr.ErrDecoderIccTransformFailed(osMessage));
+    }
+
+    private static bool IsIccProfileFailure(NotSupportedException ex) => ex.Data.Contains(IccFailureKey);
 
     /// <summary>WIC reports sizes as <c>uint</c>; everything downstream is <c>int</c>. A size beyond <see cref="int.MaxValue"/> is a damaged
     /// (or hostile) header, refused as data fault instead of wrapping to a negative size or an OverflowException.</summary>
@@ -126,7 +153,7 @@ public sealed class WicDirectDecoder : IImageDecoder
     }
 
     private static DecodedImage DecodeFromStream(Stream stream, DecodeRequest request, IPlatformImageCodec codec,
-        Func<(long TotalAvailable, long Load)> memoryInfo)
+        Func<(long TotalAvailable, long Load)> memoryInfo, bool ignoreColorProfile)
     {
         var factory = CreateFactory();
         using var managedStream = new ManagedIStream(stream);
@@ -212,7 +239,7 @@ public sealed class WicDirectDecoder : IImageDecoder
 
             // Embedded ICC (or non-sRGB EXIF color space): transform to sRGB after downscaling so the
             // color math runs on the small image, not the full-resolution frame.
-            sourceContexts = ReadColorContexts(factory, frame);
+            sourceContexts = ignoreColorProfile ? null : ReadColorContexts(factory, frame);
             IWICColorContext? sourceProfile = SelectSourceColorContext(sourceContexts);
             if (sourceProfile is not null)
             {
@@ -397,9 +424,7 @@ public sealed class WicDirectDecoder : IImageDecoder
         catch (COMException ex) when (colorTransformActive)
         {
             var osMessage = ex.Message;
-            throw UserFacingError.Localized(new NotSupportedException(
-                "WicDirect could not transform the embedded ICC profile to sRGB: " + osMessage, ex),
-                () => Tr.ErrDecoderIccTransformFailed(osMessage));
+            throw IccProfileFailed(osMessage, ex);
         }
     }
 
@@ -587,9 +612,7 @@ public sealed class WicDirectDecoder : IImageDecoder
             catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException)
             {
                 var osMessage = ex.Message;
-                throw UserFacingError.Localized(new NotSupportedException(
-                    "WicDirect could not transform the embedded ICC profile to sRGB: " + osMessage, ex),
-                    () => Tr.ErrDecoderIccTransformFailed(osMessage));
+                throw IccProfileFailed(osMessage, ex);
             }
         }
 
