@@ -136,8 +136,8 @@ public sealed class SettingsPerformancePageTests : IDisposable
 
     [Theory]
     [InlineData(DecoderBackend.Wpf, 0)]
-    [InlineData(DecoderBackend.WicDirect, 1)]
-    [InlineData(DecoderBackend.TurboJpeg, 2)]
+    [InlineData(DecoderBackend.WicDirect, 0)]
+    [InlineData(DecoderBackend.TurboJpeg, 1)]
     public void DecoderBackend_RoundTrips_ThroughTheComboIndex(DecoderBackend backend, int index)
     {
         using var scope = TestLocalization.Use(TestLocalization.English);
@@ -146,22 +146,20 @@ public sealed class SettingsPerformancePageTests : IDisposable
             var ids = Perf(d).Ids;
             Assert.Equal(index, ComboIndex(d, ids.Decoder));
             Assert.Equal(index, d.CollectAll().DecoderBackendIndex);
-            Assert.Equal(3, ComboCount(d, ids.Decoder));
-            Assert.Equal(Tr.EnumDecoderBackendWpf, ComboText(d, ids.Decoder, 0));
-            Assert.Equal(Tr.EnumDecoderBackendWicDirect, ComboText(d, ids.Decoder, 1));
-            Assert.Equal(Tr.EnumDecoderBackendTurboJpeg, ComboText(d, ids.Decoder, 2));
+            Assert.Equal(2, ComboCount(d, ids.Decoder));
+            Assert.Equal(Tr.EnumDecoderBackendWicDirect, ComboText(d, ids.Decoder, 0));
+            Assert.Equal(Tr.EnumDecoderBackendTurboJpeg, ComboText(d, ids.Decoder, 1));
             d.Close();
         });
         Assert.Equal(backend, Saved(new AppSettings { DecoderBackend = backend }).DecoderBackend);
     }
 
     [Theory]
-    [InlineData(0, DecoderBackend.Wpf)]
-    [InlineData(1, DecoderBackend.WicDirect)]
-    [InlineData(2, DecoderBackend.TurboJpeg)]
+    [InlineData(0, DecoderBackend.WicDirect)]
+    [InlineData(1, DecoderBackend.TurboJpeg)]
     public void DecoderBackend_ChoosingAnItem_SavesTheBackendItsPositionNames(int index, DecoderBackend expected)
     {
-        var start = expected == DecoderBackend.Wpf ? DecoderBackend.WicDirect : DecoderBackend.Wpf;
+        var start = expected == DecoderBackend.WicDirect ? DecoderBackend.TurboJpeg : DecoderBackend.WicDirect;
         var saved = Saved(new AppSettings { DecoderBackend = start }, d => Choose(d, Perf(d).Ids.Decoder, index));
         Assert.Equal(expected, saved.DecoderBackend);
     }
@@ -174,7 +172,7 @@ public sealed class SettingsPerformancePageTests : IDisposable
         Assert.Equal(DecoderBackend.WicDirect, settings.DecoderBackend);
         Open(settings, d =>
         {
-            Assert.Equal(1, ComboIndex(d, Perf(d).Ids.Decoder));
+            Assert.Equal(0, ComboIndex(d, Perf(d).Ids.Decoder));
             d.Close();
         });
     }
@@ -188,11 +186,7 @@ public sealed class SettingsPerformancePageTests : IDisposable
             var ids = Perf(d).Ids;
             Assert.True(Visible(d, ids.TurboNote));
             Assert.Equal(Tr.SettingsDecoderBackendTurboJpegUnavailable, Txt(d, ids.TurboNote));
-            Choose(d, ids.Decoder, 2);
-            Assert.Equal(1, ComboIndex(d, ids.Decoder));
-            Choose(d, ids.Decoder, 0);
-            Assert.Equal(0, ComboIndex(d, ids.Decoder));
-            Choose(d, ids.Decoder, 2);
+            Choose(d, ids.Decoder, 1);
             Assert.Equal(0, ComboIndex(d, ids.Decoder));
             Assert.Equal(0, d.CollectAll().DecoderBackendIndex);
             d.Close();
@@ -201,8 +195,8 @@ public sealed class SettingsPerformancePageTests : IDisposable
         // A config that already holds TurboJpeg keeps showing it (as the WPF page does) so Save does not silently change it.
         Open(new AppSettings { DecoderBackend = DecoderBackend.TurboJpeg }, d =>
         {
-            Assert.Equal(2, ComboIndex(d, Perf(d).Ids.Decoder));
-            Assert.Equal(2, d.CollectAll().DecoderBackendIndex);
+            Assert.Equal(1, ComboIndex(d, Perf(d).Ids.Decoder));
+            Assert.Equal(1, d.CollectAll().DecoderBackendIndex);
             d.Close();
         }, turbo: false);
     }
@@ -216,8 +210,8 @@ public sealed class SettingsPerformancePageTests : IDisposable
             {
                 var ids = Perf(d).Ids;
                 Assert.False(Visible(d, ids.TurboNote));
-                Choose(d, ids.Decoder, 2);
-                Assert.Equal(2, ComboIndex(d, ids.Decoder));
+                Choose(d, ids.Decoder, 1);
+                Assert.Equal(1, ComboIndex(d, ids.Decoder));
                 d.Close();
             }, turbo: available);
         }
@@ -340,7 +334,7 @@ public sealed class SettingsPerformancePageTests : IDisposable
             Assert.Equal("500", Txt(d, ids.Forward));
             Assert.Equal("0", Txt(d, ids.Backward));
             Assert.Equal(PerformanceOptions.MaxImageCacheRamPercent, SliderPos(d, ids.RamSlider));
-            Assert.Equal(1, ComboIndex(d, ids.Decoder));
+            Assert.Equal(0, ComboIndex(d, ids.Decoder));
             d.Close();
         });
     }
@@ -489,7 +483,7 @@ public sealed class SettingsPerformancePageTests : IDisposable
         Assert.False(saved.WebpHeicSupportEnabled);
         Assert.False(saved.CompareHashEnabled);
         Assert.True(saved.LoggingEnabled);
-        Assert.Equal(DecoderBackend.Wpf, saved.DecoderBackend);
+        Assert.Equal(DecoderBackend.WicDirect, saved.DecoderBackend);
     }
 
     [Fact]
@@ -528,8 +522,7 @@ public sealed class SettingsPerformancePageTests : IDisposable
 
     private static int DecoderIndexOf(DecoderBackend backend) => backend switch
     {
-        DecoderBackend.WicDirect => 1,
-        DecoderBackend.TurboJpeg => 2,
+        DecoderBackend.TurboJpeg => 1,
         _ => 0,
     };
 

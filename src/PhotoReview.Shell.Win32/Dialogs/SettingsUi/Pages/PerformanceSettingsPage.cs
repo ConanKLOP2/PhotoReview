@@ -16,7 +16,7 @@ internal sealed class PerformanceSettingsPage : SettingsPageBase
     private const int CbnSelChange = 1;
 
     /// <summary>Chỉ số mục TurboJpeg trong combobox (hợp đồng <c>SettingsFormState.DecoderBackendIndex</c>).</summary>
-    internal const int TurboJpegIndex = 2;
+    internal const int TurboJpegIndex = 1;
 
     private int _decoder;
     private int _turboNote;
@@ -38,10 +38,9 @@ internal sealed class PerformanceSettingsPage : SettingsPageBase
     {
         page.Group(() => Tr.SettingsNavPerformance, g =>
         {
-            // Item order is the contract with SettingsFormState.DecoderBackendIndex (Wpf, WicDirect, TurboJpeg).
+            // Item order is the contract with SettingsFormState.DecoderBackendIndex (WicDirect, TurboJpeg).
             _decoder = g.Combo(() => Tr.SettingsDecoderBackendLabel,
             [
-                () => Tr.EnumDecoderBackendWpf,
                 () => Tr.EnumDecoderBackendWicDirect,
                 () => Tr.EnumDecoderBackendTurboJpeg,
             ]).Control;

@@ -239,7 +239,6 @@
   "enum.benchmarkWorkload.warmNext": "WarmNext",
   "enum.decoderBackend.turboJpeg": "TurboJPEG (JPEG) (experimental)",
   "enum.decoderBackend.wicDirect": "WIC Direct (fast)",
-  "enum.decoderBackend.wpf": "WPF (default, safe)",
   "enum.explorerOrderStatus.available": "Available",
   "enum.explorerOrderStatus.canceled": "Canceled",
   "enum.explorerOrderStatus.failed": "Failed",
