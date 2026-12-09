@@ -32,6 +32,7 @@ report keeps the agent "running" in the UI, sometimes for hours. The work is don
 7. **Do not touch the main checkout.** It holds the user's uncommitted work. Work in `.claude/worktrees/<name>`.
 8. **Report the truth about hangs.** If something hung, say what, where (stack/log), and what was done; do not retry blindly.
 
+- **Never pop windows on the user's desktop (2026-12-09):** subagents run tests only through `tools/run-tests-hidden.ps1` (or `verify-all.ps1 -Hidden`), with a `--filter` naming the touched classes, never a whole project; the lead puts this sentence in every brief. A visible `testhost` window means a brief broke this rule: stop that agent and relaunch it with the rule.
 - **Be a good neighbour on a shared 12-core machine:** no more than 4 background burner threads in a repro loop, builds with
   `/nodeReuse:false`, repro loops with `--no-build`, mutants in two steps (see `docs/MUTATION-TESTING.md`).
 
