@@ -256,8 +256,12 @@ public sealed partial class ViewerState : ObservableObject
         var axisViewport = _fitAxisViewport;
         var box = _fitWidthBox;
         SetSourceSize(width, height);
-        if (axis == FitAxis.Width && box is { } client && FitWidthRule.Plan(client, width, height) is { } plan)
-            axisViewport = plan.Width; // the new size may cross a scrollbar threshold: decide again, not "same width"
+        if (box is { } client)
+        {
+            // the new size may cross a scrollbar threshold: decide again, not "same width"/"same height"
+            if (axis == FitAxis.Width && FitWidthRule.Plan(client, width, height) is { } plan) axisViewport = plan.Width;
+            else if (axis == FitAxis.Height && FitHeightRule.Plan(client, width, height) is { } heightPlan) axisViewport = heightPlan.Height;
+        }
         _fitAxis = axis;
         _fitAxisViewport = axisViewport;
         _fitWidthBox = box;
@@ -282,7 +286,7 @@ public sealed partial class ViewerState : ObservableObject
     // dimension (DIP) it filled, so SwapSourceSize can keep that dimension filled.
     private FitAxis _fitAxis;
     private double _fitAxisViewport;
-    // Set with a Fit width that was decided from the full client area (FitWidthRule), so a size swap can decide again.
+    // Set with a Fit width/height that was decided from the full client area (FitWidthRule/FitHeightRule), so a size swap can decide again.
     private FitWidthBox? _fitWidthBox;
 
     /// <summary>
@@ -349,6 +353,16 @@ public sealed partial class ViewerState : ObservableObject
     public void ZoomToFitHeight()
     {
         if (FitHeightZoom > 0) SetZoomCore(FitHeightZoom, FitAxis.Height, MaxImageHeight);
+    }
+
+    /// <summary>The Fit height decision for the current image in <paramref name="box"/>; null while either size is unknown.</summary>
+    internal FitHeightPlan? PlanFitHeight(in FitWidthBox box) => FitHeightRule.Plan(box, SourcePixelWidth, SourcePixelHeight);
+
+    /// <summary>Fit height at <paramref name="height"/> DIP, decided for the full client area <paramref name="box"/>.</summary>
+    internal void ZoomToFitHeight(double height, in FitWidthBox box)
+    {
+        var zoom = SourcePixelHeight > 0 ? height * NormalizeDpi(DpiScale) / SourcePixelHeight : 0;
+        if (double.IsFinite(zoom) && zoom > 0) SetZoomCore(zoom, FitAxis.Height, height, box);
     }
 
     /// <summary>
