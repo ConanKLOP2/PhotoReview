@@ -87,7 +87,8 @@ internal static class CompareLayout
 }
 
 /// <summary>Một khung compare: hai ảnh (có thể null khi đang nạp) và ô nào đang được chọn.</summary>
-internal readonly record struct CompareFrame(PixelBuffer? Left, PixelBuffer? Right, bool LeftSelected, bool RightSelected);
+internal readonly record struct CompareFrame(PixelBuffer? Left, PixelBuffer? Right, bool LeftSelected, bool RightSelected,
+    CompareSide? Focused = null);
 
 /// <summary>
 /// WP-21: vẽ <c>ComparePanel</c>: nền canvas phủ panel (che mọi thứ bên dưới), viền mỗi ô (LimeGreen khi chọn, #555555 khi không;
@@ -99,6 +100,9 @@ internal static class CompareLayer
 
     /// <summary><c>Brushes.LimeGreen</c> (#32CD32).</summary>
     internal static readonly ColorF Selected = new(0x32 / 255f, 0xCD / 255f, 0x32 / 255f, 1f);
+
+    /// <summary>Keyboard-focused pane that is not selected (Tab): lighter than <see cref="Unselected"/>, distinct from the green selection.</summary>
+    internal static readonly ColorF Focused = new(0xD0 / 255f, 0xD0 / 255f, 0xD0 / 255f, 1f);
 
     /// <summary>#555555.</summary>
     internal static readonly ColorF Unselected = new(0x55 / 255f, 0x55 / 255f, 0x55 / 255f, 1f);
@@ -117,13 +121,13 @@ internal static class CompareLayer
 
         context.FillRectangle(panel, Canvas);
         var drawn = 0;
-        drawn += DrawCell(cache, context, client, CompareSide.Left, frame.Left, frame.LeftSelected, interpolation);
-        drawn += DrawCell(cache, context, client, CompareSide.Right, frame.Right, frame.RightSelected, interpolation);
+        drawn += DrawCell(cache, context, client, CompareSide.Left, frame.Left, frame.LeftSelected, frame.Focused == CompareSide.Left, interpolation);
+        drawn += DrawCell(cache, context, client, CompareSide.Right, frame.Right, frame.RightSelected, frame.Focused == CompareSide.Right, interpolation);
         return drawn;
     }
 
     private static int DrawCell(IGpuImageCache cache, IDrawContext context, SizeD client, CompareSide side, PixelBuffer? pixels,
-        bool selected, ImageInterpolation interpolation)
+        bool selected, bool focused, ImageInterpolation interpolation)
     {
         var border = CompareLayout.Border(client, side);
         if (border.Width <= 0 || border.Height <= 0)
@@ -131,7 +135,7 @@ internal static class CompareLayer
             return 0;
         }
 
-        DrawBorder(context, border, selected ? Selected : Unselected);
+        DrawBorder(context, border, selected ? Selected : focused ? Focused : Unselected);
         if (pixels is null || pixels.IsDisposed)
         {
             return 0;

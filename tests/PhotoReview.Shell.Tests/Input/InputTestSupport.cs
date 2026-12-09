@@ -42,6 +42,14 @@ internal sealed class RecordingInputHost : IShellInputHost
 
     public bool DuplicateCheckRunning { get; set; }
 
+    public bool CompareHasLeft { get; set; } = true;
+
+    public bool CompareHasRight { get; set; } = true;
+
+    public List<CompareSide> SelectedPanes { get; } = [];
+
+    public void SelectComparePane(CompareSide side) => SelectedPanes.Add(side);
+
     public List<string> Log { get; } = [];
 
     public List<ReviewCommand> Commands { get; } = [];
