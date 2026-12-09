@@ -150,6 +150,15 @@ internal sealed partial class ShellMainWindow
             return;
         }
 
+        if (!_viewModel.Compare.IsVisible)
+        {
+            _input?.ResetCompareFocus();
+        }
+        else
+        {
+            _input?.RevalidateCompareFocus();
+        }
+
         UpdateRetained();
         _window.Invalidate();
     }
@@ -242,7 +251,7 @@ internal sealed partial class ShellMainWindow
             _window.DpiScale,
             compare.IsVisible,
             new CompareFrame(compare.LeftImage as PixelBuffer, compare.RightImage as PixelBuffer, compare.IsLeftSelected,
-                compare.IsRightSelected));
+                compare.IsRightSelected, _input?.CompareFocus));
         var frame = _composer.Draw(context, inputs);
 
         // "Ảnh hiện tại đã nằm trong một khung đã Present" (mốc RenderedFrame) chỉ khi ảnh được vẽ chính là ảnh mà presenter vừa
