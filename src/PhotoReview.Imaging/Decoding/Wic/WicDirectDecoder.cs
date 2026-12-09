@@ -43,28 +43,31 @@ public sealed class WicDirectDecoder : IImageDecoder
             ? ReadOnlyMemoryStreamFactory.Create(request.Bytes.Value)
             : _sourceReader.OpenSource(request.Path, request.Priority, 1024 * 1024);
 
-        try
+        // Opening the source stays outside the data-fault handlers: an ArgumentException from it is a caller bug, not bad data.
+        using (var stream = Open())
         {
-            using var stream = Open();
-            return DecodeFromStream(stream, request, _codec, MemoryInfo, ignoreColorProfile: false);
-        }
-        catch (NotSupportedException ex) when (IsIccProfileFailure(ex))
-        {
-            // Only the embedded-profile transform failed (damaged ICC): retry once, a fresh stream, with the profile ignored
-            // (treated as sRGB) so the photo still shows. The fast path (a usable profile) never gets here. No loop: a second
-            // failure propagates, with other decode errors untouched.
-        }
-        catch (ArgumentException ex) when (ex is not ArgumentNullException)
-        {
-            // WIC maps E_INVALIDARG (damaged metadata/header) to ArgumentException, which the fallback chain treats as a
-            // caller bug and does not catch. The argument checks of this method ran before the try, so this is a data fault.
-            // An ArgumentNullException is a programming error in our own code and is not relabelled as bad data (NOWPF-WP03).
-            throw AsInvalidData(ex);
+            try
+            {
+                return DecodeFromStream(stream, request, _codec, MemoryInfo, ignoreColorProfile: false);
+            }
+            catch (NotSupportedException ex) when (IsIccProfileFailure(ex))
+            {
+                // Only the embedded-profile transform failed (damaged ICC): retry once, a fresh stream, with the profile ignored
+                // (treated as sRGB) so the photo still shows. The fast path (a usable profile) never gets here. No loop: a second
+                // failure propagates, with other decode errors untouched.
+            }
+            catch (ArgumentException ex) when (ex is not ArgumentNullException)
+            {
+                // WIC maps E_INVALIDARG (damaged metadata/header) to ArgumentException, which the fallback chain treats as a
+                // caller bug and does not catch. The argument checks of this method ran before the try, so this is a data fault.
+                // An ArgumentNullException is a programming error in our own code and is not relabelled as bad data (NOWPF-WP03).
+                throw AsInvalidData(ex);
+            }
         }
 
+        using var retryStream = Open();
         try
         {
-            using var retryStream = Open();
             return DecodeFromStream(retryStream, request, _codec, MemoryInfo, ignoreColorProfile: true);
         }
         catch (ArgumentException ex) when (ex is not ArgumentNullException)

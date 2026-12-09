@@ -1,4 +1,5 @@
 using System.IO;
+using PhotoReview.Core.Abstractions;
 using PhotoReview.Imaging.Tests.Fixtures;
 
 namespace PhotoReview.Imaging.Tests.Robustness;
@@ -36,5 +37,19 @@ public sealed class DamagedIccProfileTests
             Assert.Equal(24, image.PixelHeight);
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    private sealed class ThrowingSourceReader : ISourceReader
+    {
+        public Stream OpenSource(string path, SourceReadPriority priority, int bufferSize = 1024 * 1024)
+            => throw new ArgumentException("bad path");
+    }
+
+    [Fact(DisplayName = "An ArgumentException raised while opening the source stays a caller bug (not relabelled as damaged image data)")]
+    public void OpenSourceArgumentException_IsNotRelabelled()
+    {
+        var decoder = new WicDirectDecoder(PixelBufferImageCodec.Instance, new ThrowingSourceReader());
+        var ex = Assert.Throws<ArgumentException>(() => decoder.Decode(new DecodeRequest("x.jpg", new DecodeBox(32, 32))));
+        Assert.Equal("bad path", ex.Message);
     }
 }
