@@ -83,11 +83,26 @@ public sealed class WicDirectDecoder : IImageDecoder
     private static NotSupportedException IccProfileFailed(string osMessage, Exception inner)
     {
         var error = new NotSupportedException("WicDirect could not transform the embedded ICC profile to sRGB: " + osMessage, inner);
-        error.Data[IccFailureKey] = true;
+        // Truncated/corrupt data and source I/O failures surface in the same CopyPixels call; the profile is not the cause there,
+        // so they keep the localized error but are not tagged (no second read + decode).
+        if (!IsDataOrIoFailure(inner.HResult)) error.Data[IccFailureKey] = true;
         return UserFacingError.Localized(error, () => Tr.ErrDecoderIccTransformFailed(osMessage));
     }
 
-    private static bool IsIccProfileFailure(NotSupportedException ex) => ex.Data.Contains(IccFailureKey);
+    /// <summary>WINCODEC_ERR_BADIMAGE/BADHEADER/FRAMEMISSING/BADMETADATAHEADER, BADSTREAMDATA/STREAMWRITE/STREAMREAD/STREAMNOTAVAILABLE,
+    /// or a Win32-facility HRESULT other than the ICM range (I/O, sharing, memory): faults of the data or the source, not of the colour profile.</summary>
+    private static bool IsDataOrIoFailure(int hresult)
+    {
+        var code = unchecked((uint)hresult);
+        return (code >= 0x88982F60 && code <= 0x88982F63)
+            || (code >= 0x88982F70 && code <= 0x88982F73)
+            || ((code >> 16) == 0x8007 && !IsIcmWin32Error(code & 0xFFFF));
+    }
+
+    /// <summary>Win32 ICM errors 2000..2024 (e.g. ERROR_INVALID_PROFILE 0x7DB, seen for a damaged embedded profile): the profile is the cause.</summary>
+    private static bool IsIcmWin32Error(uint win32) => win32 >= 2000 && win32 <= 2024;
+
+    internal static bool IsIccProfileFailure(NotSupportedException ex) => ex.Data.Contains(IccFailureKey);
 
     /// <summary>WIC reports sizes as <c>uint</c>; everything downstream is <c>int</c>. A size beyond <see cref="int.MaxValue"/> is a damaged
     /// (or hostile) header, refused as data fault instead of wrapping to a negative size or an OverflowException.</summary>
