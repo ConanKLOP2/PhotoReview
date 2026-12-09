@@ -27,6 +27,14 @@ internal interface IShellInputHost
 
     bool CurrentHasCapturePair { get; }
 
+    /// <summary>The left / right compare pane has an image path (a pane without one cannot take focus or be selected).</summary>
+    bool CompareHasLeft { get; }
+
+    bool CompareHasRight { get; }
+
+    /// <summary>Selects a compare pane (<c>CompareViewModel.SelectLeft/SelectRight</c>), as a click on it does.</summary>
+    void SelectComparePane(CompareSide side);
+
     Task NextAsync();
 
     Task PreviousAsync();
@@ -67,6 +75,7 @@ internal sealed class ShellInput : IDisposable
     private readonly ILog? _log;
     private readonly ViewportOperationVersion _version = new();
     private readonly ShortcutRouter _router;
+    private readonly CompareKeyboardNavigator _compareNavigator = new();
     private readonly EventHandler _onDeactivated;
     private bool _disposed;
 
@@ -122,6 +131,21 @@ internal sealed class ShellInput : IDisposable
 
     /// <summary>Điểm cắm của WP-23: Esc khi popup Tools mở đóng popup, không đóng ứng dụng (R7-6). Trả true = đã xử lý và nuốt phím.</summary>
     public Func<bool>? EscapeInterceptor { get; set; }
+
+    /// <summary>Compare pane that has keyboard focus (Tab / Shift+Tab); null when none. Drawn as a focus mark by the window.</summary>
+    public CompareSide? CompareFocus => _compareNavigator.Focused;
+
+    /// <summary>Raised when <see cref="CompareFocus"/> changes (the window repaints).</summary>
+    public event EventHandler? CompareFocusChanged;
+
+    /// <summary>Compare was closed or its pair changed: the focus mark goes away.</summary>
+    public void ResetCompareFocus()
+    {
+        if (_compareNavigator.Reset())
+        {
+            CompareFocusChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     /// <summary>Vị trí con trỏ (DIP, client) của lần di chuyển gần nhất; null khi chưa có.</summary>
     public PointD? LastPointerPosition { get; private set; }
@@ -217,12 +241,21 @@ internal sealed class ShellInput : IDisposable
             return false;
         }
 
+        // Enter/Space on a keyboard-focused compare pane select it (WPF CompareLeft/Right_KeyDown); without a focused pane they
+        // stay the user's shortcuts. A system key (Alt held) is never a pane key.
+        if (!isSystemKey && key is KeyId.Enter or KeyId.Space
+            && _compareNavigator.OwnsActivationKeys(_host.IsCompareVisible, _host.CompareHasLeft, _host.CompareHasRight))
+        {
+            return ApplyCompareKey(key, modifiers);
+        }
+
         var command = _router.TryResolve(isSystemKey ? KeyId.System : key, isSystemKey ? key : KeyId.None, modifiers,
             _host.IsFullscreen, _host.HasImages, hasComparePair: _host.CurrentHasComparePair,
             isCompareVisible: _host.IsCompareVisible, hasCapturePair: _host.CurrentHasCapturePair);
         if (command is null)
         {
-            return false;
+            // Tab / Shift+Tab walk the compare panes only when no user shortcut claimed the key.
+            return !isSystemKey && key == KeyId.Tab && ApplyCompareKey(key, modifiers);
         }
 
         // R2-F-06: file action không bao giờ lặp khi giữ phím; phím vẫn bị nuốt.
@@ -232,6 +265,22 @@ internal sealed class ShellInput : IDisposable
         }
 
         return true;
+    }
+
+    private bool ApplyCompareKey(KeyId key, KeyModifiers modifiers)
+    {
+        var result = _compareNavigator.Handle(key, modifiers, _host.IsCompareVisible, _host.CompareHasLeft, _host.CompareHasRight);
+        if (result.Select is { } side)
+        {
+            _host.SelectComparePane(side);
+        }
+
+        if (result.FocusChanged)
+        {
+            CompareFocusChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        return result.Handled;
     }
 
     private void ExecuteInBackground(ReviewCommand command) => _ = ExecuteGuardedAsync(command);
