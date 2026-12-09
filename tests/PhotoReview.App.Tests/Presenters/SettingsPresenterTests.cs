@@ -154,6 +154,55 @@ public sealed class SettingsPresenterTests
         Assert.Equal(14.5, presenter.Settings.InfoOverlayFontSize);
     }
 
+    // ---- Decoder backend list: WicDirect (0) and TurboJpeg (1); the removed Wpf value is shown as WIC Direct ----
+
+    [Theory(DisplayName = "The decoder combo index maps to the real backends; a saved Wpf shows as WIC Direct")]
+    [InlineData(DecoderBackend.WicDirect, 0)]
+    [InlineData(DecoderBackend.Wpf, 0)]
+    [InlineData(DecoderBackend.TurboJpeg, 1)]
+    public void DecoderBackend_LoadsToTheComboIndex(DecoderBackend saved, int index)
+        => Assert.Equal(index, NewPresenter(new AppSettings { DecoderBackend = saved }).LoadFields().DecoderBackendIndex);
+
+    [Theory(DisplayName = "Saving an untouched form keeps the persisted decoder backend, including the legacy Wpf value")]
+    [InlineData(DecoderBackend.WicDirect)]
+    [InlineData(DecoderBackend.Wpf)]
+    [InlineData(DecoderBackend.TurboJpeg)]
+    public void DecoderBackend_UntouchedSave_KeepsThePersistedValue(DecoderBackend saved)
+    {
+        var presenter = NewPresenter(new AppSettings { DecoderBackend = saved });
+        Assert.Equal(SettingsSaveOutcome.Saved, presenter.TrySave(presenter.LoadFields()).Outcome);
+        Assert.Equal(saved, presenter.Settings.DecoderBackend);
+    }
+
+    [Fact(DisplayName = "Picking TurboJpeg over a legacy Wpf value saves TurboJpeg; picking WIC Direct over TurboJpeg saves WicDirect")]
+    public void DecoderBackend_UserChange_IsSaved()
+    {
+        var fromWpf = NewPresenter(new AppSettings { DecoderBackend = DecoderBackend.Wpf });
+        var state = fromWpf.LoadFields();
+        state.DecoderBackendIndex = 1;
+        Assert.Equal(SettingsSaveOutcome.Saved, fromWpf.TrySave(state).Outcome);
+        Assert.Equal(DecoderBackend.TurboJpeg, fromWpf.Settings.DecoderBackend);
+
+        var fromTurbo = NewPresenter(new AppSettings { DecoderBackend = DecoderBackend.TurboJpeg });
+        state = fromTurbo.LoadFields();
+        state.DecoderBackendIndex = 0;
+        Assert.Equal(SettingsSaveOutcome.Saved, fromTurbo.TrySave(state).Outcome);
+        Assert.Equal(DecoderBackend.WicDirect, fromTurbo.Settings.DecoderBackend);
+    }
+
+    [Fact(DisplayName = "Defaults select the real default decoder (WIC Direct), also from a saved Wpf or TurboJpeg")]
+    public void DecoderBackend_Defaults_SelectWicDirect()
+    {
+        foreach (var saved in new[] { DecoderBackend.Wpf, DecoderBackend.TurboJpeg })
+        {
+            var presenter = NewPresenter(new AppSettings { DecoderBackend = saved });
+            var state = presenter.ApplyDefaults();
+            Assert.Equal(0, state.DecoderBackendIndex);
+            Assert.Equal(SettingsSaveOutcome.Saved, presenter.TrySave(state).Outcome);
+            Assert.Equal(DecoderBackend.WicDirect, presenter.Settings.DecoderBackend);
+        }
+    }
+
     [Fact(DisplayName = "Out-of-range combo indexes fall back to the documented defaults instead of failing")]
     public void Save_UnknownComboIndexes_FallBack()
     {
@@ -171,7 +220,7 @@ public sealed class SettingsPresenterTests
         Assert.Equal(FitWidthAnchor.Centre, presenter.Settings.FitWidthAnchor);
         Assert.Equal(MiddleClickAction.ActualSize, presenter.Settings.MiddleClickAction);
         Assert.Equal(ImageSortMode.Name, presenter.Settings.ImageSortMode);
-        Assert.Equal(DecoderBackend.Wpf, presenter.Settings.DecoderBackend);
+        Assert.Equal(DecoderBackend.WicDirect, presenter.Settings.DecoderBackend);
         Assert.Equal(RawPairMode.Separate, presenter.Settings.RawPairMode);
     }
 

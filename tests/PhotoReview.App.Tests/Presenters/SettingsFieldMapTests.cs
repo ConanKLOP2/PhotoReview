@@ -98,6 +98,7 @@ public sealed class SettingsFieldMapTests
     {
         nameof(AppSettings.InitialViewMode) => InitialViewMode.Percent100, // the combo collapses Percent400 into Percent200
         nameof(AppSettings.ImageSortMode) => ImageSortMode.SizeAscending,
+        nameof(AppSettings.DecoderBackend) => DecoderBackend.TurboJpeg, // the combo offers WIC Direct and TurboJPEG; a saved Wpf is kept, not selectable
         nameof(AppSettings.ClickZoomPercent) => AppSettings.MaxClickZoomPercent,
         nameof(AppSettings.ArrowPanStepPercent) => AppSettings.MaxArrowPanStepPercent,
         nameof(AppSettings.KeyboardZoomStepPercent) => AppSettings.MaxKeyboardZoomStepPercent,

@@ -120,6 +120,9 @@ internal static class SettingsFieldMap
         _ => InitialViewMode.Fit,
     };
 
+    /// <summary>Combo index of TurboJpeg in the decoder list (WicDirect = 0).</summary>
+    internal const int DecoderBackendTurboJpegIndex = 1;
+
     // ---- The table ----
 
     /// <summary>All rows, in the order Save applies them.</summary>
@@ -147,9 +150,12 @@ internal static class SettingsFieldMap
         Row(nameof(AppSettings.ScalingQuality),
             (s, f) => f.ScalingQualityIndex = s.ScalingQuality == ScalingQuality.Linear ? 1 : 0,
             (f, s) => s.ScalingQuality = f.ScalingQualityIndex == 1 ? ScalingQuality.Linear : ScalingQuality.HighQuality),
+        // Combo order: 0 = WicDirect, 1 = TurboJpeg. The removed Wpf backend is served by WIC Direct, so it is shown as index 0 and is
+        // kept as saved unless the user picks TurboJpeg (SETTINGS-DECODER-BACKEND-LIST).
         Row(nameof(AppSettings.DecoderBackend),
-            (s, f) => f.DecoderBackendIndex = s.DecoderBackend switch { DecoderBackend.WicDirect => 1, DecoderBackend.TurboJpeg => 2, _ => 0 },
-            (f, s) => s.DecoderBackend = f.DecoderBackendIndex switch { 1 => DecoderBackend.WicDirect, 2 => DecoderBackend.TurboJpeg, _ => DecoderBackend.Wpf }),
+            (s, f) => f.DecoderBackendIndex = s.DecoderBackend == DecoderBackend.TurboJpeg ? DecoderBackendTurboJpegIndex : 0,
+            (f, s) => s.DecoderBackend = f.DecoderBackendIndex == DecoderBackendTurboJpegIndex ? DecoderBackend.TurboJpeg
+                : s.DecoderBackend == DecoderBackend.Wpf ? DecoderBackend.Wpf : DecoderBackend.WicDirect),
         Row(nameof(AppSettings.LoadingMode),
             (s, f) => f.LoadingModeIndex = s.LoadingMode switch { LoadingMode.Preview => 1, LoadingMode.Original => 2, _ => 0 },
             (f, s) => s.LoadingMode = f.LoadingModeIndex switch { 1 => LoadingMode.Preview, 2 => LoadingMode.Original, _ => LoadingMode.Fast }),

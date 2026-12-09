@@ -223,7 +223,6 @@
   "enum.benchmarkWorkload.warmNext": "See enum.benchmarkWorkload.firstFrame.",
   "enum.decoderBackend.turboJpeg": "Index 2 = TurboJpeg (x:Name TurboJpegOption; disabled + tooltip when not registered).",
   "enum.decoderBackend.wicDirect": "Index 1 = WicDirect.",
-  "enum.decoderBackend.wpf": "ComboBoxItem index 0 = DecoderBackend.Wpf (index-mapped, SettingsWindow.xaml.cs:104/134).",
   "enum.explorerOrderStatus.available": "ExplorerOrderStatus (src/PhotoReview.Core/Catalog/ExplorerOrderTypes.cs:3) shown via ToString in Diagnostics. Technical; low priority - may stay identifier.",
   "enum.explorerOrderStatus.canceled": "See enum.explorerOrderStatus.available.",
   "enum.explorerOrderStatus.failed": "See enum.explorerOrderStatus.available.",
