@@ -51,7 +51,7 @@ ngoại lệ được dùng đúng một lần, và nó ném lỗi nếu checkpo
 
 ## Chưa làm
 
-- Fit height có cấu trúc đối xứng (có thể hụt theo chiều cao sau layout có thanh ngang); chưa sửa.
+- Fit height đối xứng: xem FITHEIGHT-SCROLLBAR-PREDICT.
 
 ## Nối chế độ xem đầu vào shell Win32
 

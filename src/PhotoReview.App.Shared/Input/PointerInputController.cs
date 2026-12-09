@@ -309,7 +309,7 @@ internal sealed class PointerInputController
         StopKinetic();
         var anchor = new MainWindowHelpers.ZoomImagePoint(0.5, 0.5);
         if (!await ZoomToImagePointAsync(anchor, ViewportCentre, ApplyFitHeight)) return;
-        await CorrectForSideScrollbarAsync(anchor, ApplyFitHeight, widthOnly: false);
+        await CorrectForSideScrollbarAsync(anchor, ApplyPlannedFitHeight, widthOnly: false);
     }
 
     /// <summary>
@@ -341,7 +341,7 @@ internal sealed class PointerInputController
             : new MainWindowHelpers.ZoomImagePoint(0.5, 0.5);
         // The zoom was already applied above; this pass only places the scroll offsets.
         if (!await ZoomToImagePointAsync(anchor, ViewportCentre, static () => { })) return;
-        await CorrectForSideScrollbarAsync(anchor, isFitWidth ? ApplyPlannedFitWidth : ApplyFitHeight, widthOnly: isFitWidth);
+        await CorrectForSideScrollbarAsync(anchor, isFitWidth ? ApplyPlannedFitWidth : ApplyPlannedFitHeight, widthOnly: isFitWidth);
     }
 
     /// <summary>
@@ -379,10 +379,38 @@ internal sealed class PointerInputController
     private bool MissesPlannedFitWidth() =>
         _viewer.IsFitWidthApplied && PlanFitWidth() is var (_, plan) && Math.Abs(_viewer.Zoom - _viewer.ZoomForWidth(plan.Width)) > 1e-9;
 
+    /// <summary>
+    /// First pass of Fit height, the mirror of <see cref="ApplyFitWidth"/>: a plan (<see cref="FitHeightRule"/>) without a
+    /// horizontal bar is applied at once; one with the bar still fills the current layout's viewport height, and
+    /// <see cref="CorrectForSideScrollbarAsync"/> settles on the planned height.
+    /// </summary>
     private void ApplyFitHeight()
     {
         _viewer.UpdateViewport(_surface.ViewportWidth, _surface.ViewportHeight, force: true);
-        _viewer.ZoomToFitHeight();
+        if (PlanFitHeight() is not var (box, plan)) _viewer.ZoomToFitHeight();
+        else
+        {
+            var height = _surface.ViewportHeight;
+            _viewer.ZoomToFitHeight(plan.HorizontalBar && height > 1 ? height : plan.Height, box);
+        }
+    }
+
+    private void ApplyPlannedFitHeight()
+    {
+        if (PlanFitHeight() is not var (box, plan))
+        {
+            ApplyFitHeight();
+            return;
+        }
+        _viewer.UpdateViewport(_surface.ViewportWidth, _surface.ViewportHeight, force: true);
+        _viewer.ZoomToFitHeight(plan.Height, box);
+    }
+
+    private (FitWidthBox Box, FitHeightPlan Plan)? PlanFitHeight()
+    {
+        if (_fitWidthBox is null) return null;
+        var box = _fitWidthBox();
+        return _viewer.PlanFitHeight(box) is { } plan ? (box, plan) : null;
     }
 
     /// <summary>
