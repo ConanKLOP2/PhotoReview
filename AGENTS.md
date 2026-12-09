@@ -76,5 +76,7 @@ The application must prioritize the following principles when processing and rev
 
 - Must fail when the guarded code is broken (mutate to check). No source-text tests, fixed-delay asserts or `Task.Yield()` polling; real-OS tests are `Native`/`Slow` and self-cleaning. Local filter: `Category!=Manual&Category!=Native&Category!=Slow`.
 - **Hang guard:** always bound test runs (`test.runsettings`/`verify-all.ps1`); never run `dotnet test` unbounded.
-- **Local runs:** never exclude `Category=UI`; prefer `tools/run-tests-hidden.ps1` / `verify-all.ps1 -Hidden` (UI windows stay off the desktop).
+- **No windows on the owner's screen (2026-12-09):** never run raw `dotnet test` on the interactive desktop: a `Category=UI` test opens real windows, steals focus and gets in the way of the person using the PC. Every local run goes through `tools/run-tests-hidden.ps1 <dotnet-test-args>` (private hidden desktop) or `tools/verify-all.ps1 -Hidden`; a subagent brief must say so. Never exclude `Category=UI` to dodge this.
+- **Run less, not more:** while developing, run only the test classes you touched (`--filter "FullyQualifiedName~Class"`) plus `Architecture.Tests`; a whole test project or `verify-all.ps1` once at the end, one run at a time per worktree (several agents running suites at once saturate the CPU). CI runs the full set; do not change its filters.
+- **Few GUI tests (owner rule 2026-12-09):** GUI/E2E/window/pixel tests are slow, flaky under load and rarely find real bugs. Do not add one when the behaviour can be proved at model/controller/presenter/decoder level; a new one needs a one-line reason in the PR.
 - Details: [docs/TESTING.md](docs/TESTING.md)
