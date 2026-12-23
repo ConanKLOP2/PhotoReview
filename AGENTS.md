@@ -80,3 +80,9 @@ The application must prioritize the following principles when processing and rev
 - **Run less, not more:** while developing, run only the test classes you touched (`--filter "FullyQualifiedName~Class"`) plus `Architecture.Tests`; a whole test project or `verify-all.ps1` once at the end, one run at a time per worktree (several agents running suites at once saturate the CPU). CI runs the full set; do not change its filters.
 - **Few GUI tests (owner rule 2026-12-09):** GUI/E2E/window/pixel tests are slow, flaky under load and rarely find real bugs. Do not add one when the behaviour can be proved at model/controller/presenter/decoder level; a new one needs a one-line reason in the PR.
 - Details: [docs/TESTING.md](docs/TESTING.md)
+
+## Clean up every process a test or script starts
+
+- Whatever a test or script starts (headless browser, dev server, helper) is stopped on every path: pass, fail, timeout, Ctrl+C, and a hard kill of the runner (a detached watcher or a job object).
+- Do not trust the spawned PID. Edge and Chrome relaunch themselves and the first process exits at once, so a tree kill of that PID finds nothing. Give each launch a unique `--user-data-dir`, stop every process whose command line holds that name, then delete the profile.
+- After a test run, check that nothing it started is left (search command lines for the run's temp prefix) and report leftovers. Stop only processes you started.
