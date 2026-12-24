@@ -2,7 +2,7 @@
 id: OPT-BUILD-SPAWN
 order: 1841
 summary: |-
-  Giảm tiến trình sinh ra mỗi lần build (CHƯA XÁC NHẬN): (1) EnsureLibRawBinary chỉ gọi powershell.exe khi DLL/gói nguồn lệch pin, còn lại băm bằng GetFileHash trong tiến trình MSBuild (build no-op của project LibRaw 1130 ms -> 660 ms, không còn PowerShell); (2) Directory.Build.targets gọi git 1 lần/project (rev-parse các ref) rồi đọc số patch/ahead từ obj/photoreview-version.cache khoá theo các ref (53 -> 14 lần git cho build Shell, version PhotoReview.dll không đổi). Test tích hợp đỏ trước, xanh sau.
+  Giảm tiến trình sinh ra mỗi lần build (CHƯA XÁC NHẬN): (1) EnsureLibRawBinary chỉ gọi powershell.exe khi DLL/gói nguồn lệch pin, còn lại băm bằng GetFileHash trong tiến trình MSBuild (build no-op của project LibRaw 1130 ms -> 660 ms, không còn PowerShell); (2) Directory.Build.targets gọi git 1 lần/project (show-ref các ref) rồi đọc số patch/ahead từ obj/photoreview-version.cache khoá theo các ref (53 -> 14 lần git cho build Shell, version PhotoReview.dll không đổi). Test tích hợp đỏ trước, xanh sau.
 ---
 
 # OPT-BUILD-SPAWN - bớt tiến trình PowerShell và git trong mỗi build (2026-12-24)
@@ -19,7 +19,7 @@ summary: |-
 - LibRaw: target đọc hai tệp pin, băm DLL và gói bằng task `GetFileHash` có sẵn của MSBuild, và chỉ `Exec` script khi thiếu tệp, lệch pin hoặc DLL không tồn tại
   (vẫn fail-closed; tuỳ chọn `LibRawFetchOnEveryBuild=false` giữ nguyên nghĩa). Sau sửa: 655/722/657 ms, không có dòng PASS (script không chạy).
   Đột biến: đổi 1 byte libraw.dll -> build tự cài lại và hash khớp lại.
-- Phiên bản: một `git rev-parse HEAD origin/master master <tag>` mỗi project; nếu dòng cache `obj/photoreview-version.cache` có đúng bốn ref đó thì lấy patch/ahead từ cache,
+- Phiên bản: một `git show-ref --head --hash` (HEAD, origin/master, master, tag; không in lỗi khi thiếu ref, đầu ra có dấu nháy bị loại) mỗi project; nếu dòng cache `obj/photoreview-version.cache` có đúng bốn ref đó thì lấy patch/ahead từ cache,
   nếu không thì chạy như cũ (merge-base, rev-list x2) và ghi cache. Sau sửa: 14 lần git cho cùng build (13 project + 1 `git status` của shell); lần khởi đầu song song có thể tính trùng nhưng kết quả như nhau.
   `InformationalVersion` 2.0.550+80018a02.dirty và `FileVersion` 2.0.550.0 của PhotoReview.dll không đổi so với trước sửa.
 

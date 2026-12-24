@@ -33,13 +33,22 @@
   </PropertyGroup>
 
   <Target Name="PhotoReviewComputeVersion" BeforeTargets="GetAssemblyVersion;GetAssemblyAttributes">
-    <Exec Command="git rev-parse HEAD origin/master master $(PhotoReviewVersionAnchorTag)" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
+    <Exec Command="git show-ref --head --hash -- HEAD refs/remotes/origin/master refs/heads/master refs/tags/$(PhotoReviewVersionAnchorTag)" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
       <Output TaskParameter="ConsoleOutput" ItemName="_PrRefLines" />
     </Exec>
     <PropertyGroup>
       <_PrRefKey>@(_PrRefLines, '|')</_PrRefKey>
       <_PrGitExit>1</_PrGitExit>
-      <_PrGitExit Condition="'$(_PrRefKey.Length)' &gt;= 40 And $([System.Text.RegularExpressions.Regex]::IsMatch('$(_PrRefKey)', '^[0-9a-f]{40}(\||$)'))">0</_PrGitExit>
+      <!-- show-ref prints only hashes of refs that exist (nothing, and no error text, for a missing origin/master or tag). Anything else
+           (a quote in particular) must never reach the single-quoted property-function arguments below, so it is dropped first. -->
+      <_PrRefKeyBad Condition="$(_PrRefKey.Contains(&quot;'&quot;))">true</_PrRefKeyBad>
+      <_PrRefKey Condition="'$(_PrRefKeyBad)' == 'true'"></_PrRefKey>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(_PrRefKey)' != ''">
+      <_PrGitExit Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_PrRefKey)', '^[0-9a-f]{40}(\|[0-9a-f]{40})*$'))">0</_PrGitExit>
+      <_PrRefKey Condition="'$(_PrGitExit)' != '0'"></_PrRefKey>
+    </PropertyGroup>
+    <PropertyGroup>
       <_PrSha Condition="'$(_PrGitExit)' == '0'">$(_PrRefKey.Substring(0, 8))</_PrSha>
     </PropertyGroup>
 
@@ -49,7 +58,7 @@
     <PropertyGroup>
       <_PrCacheText>@(_PrCacheLine, '')</_PrCacheText>
       <_PrCacheHit>false</_PrCacheHit>
-      <_PrRefKeyEscaped>$([System.Text.RegularExpressions.Regex]::Escape('$(_PrRefKey)'))</_PrRefKeyEscaped>
+      <_PrRefKeyEscaped Condition="'$(_PrRefKey)' != ''">$([System.Text.RegularExpressions.Regex]::Escape('$(_PrRefKey)'))</_PrRefKeyEscaped>
       <_PrCacheMatch>false</_PrCacheMatch>
       <_PrCacheMatch Condition="'$(_PrCacheText)' != ''">$([System.Text.RegularExpressions.Regex]::IsMatch('$(_PrCacheText)', '^$(_PrRefKeyEscaped)~[0-9]+~[0-9]+~END$'))</_PrCacheMatch>
       <!-- Cache line: "<refs>~<patch>~<ahead>~END". -->

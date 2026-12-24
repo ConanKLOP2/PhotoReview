@@ -30,14 +30,14 @@ public sealed class GitVersionCacheTests : IDisposable
         var stubDir = _root.Dir(Path.Combine(name, "stub"));
         File.WriteAllText(Path.Combine(stubDir, "git.cmd"),
             "@echo off\r\necho %*>>\"%STUB_LOG%\"\r\n" +
-            "if \"%1\"==\"rev-parse\" ( echo %STUB_HEAD%& echo %STUB_HEAD%& echo %STUB_HEAD%& echo cccccccccccccccccccccccccccccccccccccccc& exit /b 0 )\r\n" +
+            "if \"%1\"==\"show-ref\" ( echo %STUB_HEAD%& echo %STUB_HEAD%& echo %STUB_HEAD%& echo cccccccccccccccccccccccccccccccccccccccc& if defined STUB_NOISE echo fatal: ambiguous argument 'master': unknown revision& exit /b 0 )\r\n" +
             "if \"%1\"==\"merge-base\" ( echo %STUB_HEAD%& exit /b 0 )\r\n" +
             "if \"%2\"==\"--count\" ( if \"%3\"==\"--first-parent\" ( echo 12& exit /b 0 ) else ( echo 3& exit /b 0 ) )\r\n" +
             "exit /b 1\r\n", new UTF8Encoding(false));
         return dir;
     }
 
-    private static (int GitCalls, string Version) Run(string dir, string head)
+    private static (int GitCalls, string Version) Run(string dir, string head, bool noise = false)
     {
         var log = Path.Combine(dir, "git-calls.log");
         File.Delete(log);
@@ -51,6 +51,7 @@ public sealed class GitVersionCacheTests : IDisposable
         psi.Environment["PATH"] = Path.Combine(dir, "stub") + Path.PathSeparator + psi.Environment["PATH"];
         psi.Environment["STUB_LOG"] = log;
         psi.Environment["STUB_HEAD"] = head;
+        if (noise) psi.Environment["STUB_NOISE"] = "1";
         using var process = Process.Start(psi)!;
         var stderr = process.StandardError.ReadToEndAsync();
         var stdout = process.StandardOutput.ReadToEndAsync();
@@ -92,5 +93,15 @@ public sealed class GitVersionCacheTests : IDisposable
 
         Assert.Equal(4, after.GitCalls);
         Assert.Contains("+bbbbbbbb", after.Version, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "Version targets: git error text with apostrophes in the ref probe output does not break the build (falls back to nogit)")]
+    public void ComputeVersion_RefProbeOutputWithQuotes_FallsBackWithoutBreakingMsBuild()
+    {
+        var dir = Prepare("noise");
+
+        var result = Run(dir, HeadA, noise: true);
+
+        Assert.Equal("VERSION=2.0.0-nogit|2.0.0.0", result.Version);
     }
 }
