@@ -8,22 +8,27 @@ namespace PhotoReview.App;
 /// </summary>
 internal static class LaunchArguments
 {
-    public static string[] Normalize(IEnumerable<string> args)
+    public static string[] Normalize(IEnumerable<string> args) => Normalize(args, Directory.Exists);
+
+    /// <summary>Same as <see cref="Normalize(IEnumerable{string})"/> with the directory probe injected (a test counts the filesystem calls).</summary>
+    internal static string[] Normalize(IEnumerable<string> args, Func<string, bool> directoryExists)
     {
         ArgumentNullException.ThrowIfNull(args);
-        return [.. args.Select(NormalizeOne)];
+        return [.. args.Select(arg => NormalizeOne(arg, directoryExists))];
     }
 
-    internal static string NormalizeOne(string arg)
+    internal static string NormalizeOne(string arg) => NormalizeOne(arg, Directory.Exists);
+
+    internal static string NormalizeOne(string arg, Func<string, bool> directoryExists)
     {
         if (string.IsNullOrWhiteSpace(arg)) return arg;
         var candidate = arg;
         if (arg.Length > 1 && arg[^1] == '"')
         {
             var repaired = arg[..^1] + "\\";
-            if (Directory.Exists(repaired)) candidate = repaired;
+            if (directoryExists(repaired)) candidate = repaired;
         }
-        if (!Directory.Exists(candidate)) return arg;
+        if (!directoryExists(candidate)) return arg;
         var full = Path.GetFullPath(candidate);
         var rootLength = Path.GetPathRoot(full)?.Length ?? 0;
         return full.Length > rootLength ? full.TrimEnd('\\', '/') : full;

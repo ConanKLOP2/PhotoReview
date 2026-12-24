@@ -38,12 +38,29 @@ public sealed class LocalizationService
     /// <summary>The setting value last applied (<c>auto</c> or a code).</summary>
     public string RequestedLanguage { get; private set; } = LanguageLoader.AutoCode;
 
+    private Lazy<LanguageSnapshot>? _prefetch;
+
+    /// <summary>
+    /// Starts reading and parsing every catalog on the pool now, so it overlaps the settings read; the next
+    /// <see cref="Load"/> consumes the result instead of touching the disk again. Call at most once before that load.
+    /// </summary>
+    public void PrefetchCatalogs()
+    {
+        if (_prefetch is not null) return;
+        var snapshot = new Lazy<LanguageSnapshot>(_loader.ReadSnapshot, LazyThreadSafetyMode.ExecutionAndPublication);
+        _prefetch = snapshot;
+        _ = Task.Run(() => snapshot.Value); // a failure is rethrown to the Load that consumes the Lazy, not lost here
+    }
+
     public IReadOnlyList<LanguageInfo> DiscoverLanguages() => _loader.DiscoverLanguages();
 
     /// <summary>Reads and validates the catalogs for <paramref name="language"/>; no global state is touched.</summary>
     public Localizer Load(string? language)
     {
-        var localizer = _loader.Load(language, CultureInfo.InstalledUICulture);
+        // A prefetched snapshot serves exactly one load (the startup one); later loads (Reload) must see fresh files.
+        // (A Lazy rather than a Task: ADR 0005, the App layer never blocks on a Task; Lazy joins or runs the read itself.)
+        var prefetched = Interlocked.Exchange(ref _prefetch, null);
+        var localizer = _loader.Load(language, CultureInfo.InstalledUICulture, prefetched?.Value);
         return Mode switch
         {
             TranslatorMode.Pseudo => TranslatorModes.CreatePseudo(localizer),

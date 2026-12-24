@@ -56,6 +56,7 @@ public sealed class PreviewImageService : IPreloadTarget
     private readonly SourceBytesCache? _sourceBytesCache;
     private readonly ISourceReader _sourceReader;
     private readonly IImageDecoder? _rawFullDecoder;
+    private readonly Lazy<IImageDecoder?>? _rawFullDecoderLazy;
     private readonly Func<bool> _isRawFullDecodeEnabled;
 
     public DiskCacheStore DiskStore => _diskStore;
@@ -104,10 +105,11 @@ public sealed class PreviewImageService : IPreloadTarget
         PreloadWindow? preloadWindow = null,
         ISourceReader? sourceReader = null,
         IImageDecoder? rawFullDecoder = null,
-        Func<bool>? isRawFullDecodeEnabled = null)
+        Func<bool>? isRawFullDecodeEnabled = null,
+        Func<IImageDecoder?>? rawFullDecoderFactory = null)
         : this(metrics, isOriginalLoadingMode, WidthOnly(targetDecodeWidth), platformCodec, capacityBytes, diskCacheDirectory,
             diskCacheCapacityBytes, disableDiskCacheOverride, decoder, log, currentBackend, decoderFactory, sourceBytesCache,
-            originalDimensionsCapacity, cacheRamPercent, preloadWindow, sourceReader, rawFullDecoder, isRawFullDecodeEnabled)
+            originalDimensionsCapacity, cacheRamPercent, preloadWindow, sourceReader, rawFullDecoder, isRawFullDecodeEnabled, rawFullDecoderFactory)
     {
     }
 
@@ -140,13 +142,16 @@ public sealed class PreviewImageService : IPreloadTarget
         PreloadWindow? preloadWindow = null,
         ISourceReader? sourceReader = null,
         IImageDecoder? rawFullDecoder = null,
-        Func<bool>? isRawFullDecodeEnabled = null)
+        Func<bool>? isRawFullDecodeEnabled = null,
+        Func<IImageDecoder?>? rawFullDecoderFactory = null)
     {
         // WP-04/WP-06: disk-cache reads/writes go through PixelBuffer + WIC; this codec turns pixels into the platform image the
         // presenter shows and back. Required (no default): the shell passes PixelBufferImageCodec.
         _platformCodec = platformCodec ?? throw new ArgumentNullException(nameof(platformCodec));
         _sourceReader = sourceReader ?? PhysicalSourceReader.Instance;
         _rawFullDecoder = rawFullDecoder;
+        // Null result = no full-decode backend available (same meaning as a null rawFullDecoder); resolved once, on first need.
+        if (rawFullDecoder is null && rawFullDecoderFactory is not null) _rawFullDecoderLazy = new Lazy<IImageDecoder?>(rawFullDecoderFactory);
         _isRawFullDecodeEnabled = isRawFullDecodeEnabled ?? (() => false);
         _metrics = metrics ?? throw new ArgumentNullException(nameof(metrics));
         _isOriginalLoadingMode = isOriginalLoadingMode ?? throw new ArgumentNullException(nameof(isOriginalLoadingMode));
@@ -233,28 +238,51 @@ public sealed class PreviewImageService : IPreloadTarget
     /// <summary>The start-up cleanup pass (legacy files + stale temp files) started by the constructor; test seam.</summary>
     internal Task StartupCleanup { get; private set; } = Task.CompletedTask;
 
+    /// <summary>
+    /// Written into the cache folder once the legacy sweep has run to completion: from then on a start-up never lists the
+    /// folder for ".png"/".png.meta" again (a version bump that leaves new legacy files would use a new marker name).
+    /// It matches neither "*.pv4" nor "*.tmp", so no prune/clear pattern of the store ever touches it.
+    /// </summary>
+    internal const string LegacyCleanupMarkerName = "legacy-cleaned-v1.marker";
+
     private void ScheduleLegacyCacheCleanup()
     {
         if (_disableDiskCache) return;
         var directory = _diskCacheDirectory;
         var log = _log;
-        StartupCleanup = Task.Run(() =>
+        // Runs after the first frames (StartupCleanupDelay): the directory walks compete with the first photo for the disk.
+        StartupCleanup = DiskCacheStore.RunAfterStartupDelay(() =>
         {
-            CleanupLegacyCacheFiles(directory, log);
+            CleanupLegacyCacheFiles(directory, log, honorMarker: true);
             // Atomic-write temp files orphaned by a killed process: no prune/clear pattern ever matches them.
             DiskCacheStore.DeleteStaleTempFiles(directory, DateTime.UtcNow, LegacyCleanupMaxFiles, log);
         });
     }
 
-    private static void CleanupLegacyCacheFiles(string directory, ILog log)
+    private static void CleanupLegacyCacheFiles(string directory, ILog log, bool honorMarker)
     {
         try
         {
             if (!Directory.Exists(directory)) return;
+            var marker = Path.Combine(directory, LegacyCleanupMarkerName);
+            if (honorMarker && File.Exists(marker)) return;
+            var png = 0;
+            var failed = false;
             foreach (var path in Directory.EnumerateFiles(directory, "*.png").Take(LegacyCleanupMaxFiles))
-                DiskCacheStore.TryDelete(path, log);
+            {
+                if (!DiskCacheStore.TryDelete(path, log) && File.Exists(path)) failed = true;
+                png++;
+            }
+
+            var meta = 0;
             foreach (var path in Directory.EnumerateFiles(directory, "*.png.meta").Take(LegacyCleanupMaxFiles))
-                DiskCacheStore.TryDelete(path, log);
+            {
+                if (!DiskCacheStore.TryDelete(path, log) && File.Exists(path)) failed = true;
+                meta++;
+            }
+
+            // A capped pass, or a delete that failed (locked file), may have left files behind: no marker, the next start continues. Otherwise this never runs again.
+            if (!failed && png < LegacyCleanupMaxFiles && meta < LegacyCleanupMaxFiles) File.WriteAllBytes(marker, []);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { log.Error($"Legacy preview cache cleanup failed: {directory}", ex); }
     }
@@ -736,7 +764,7 @@ public sealed class PreviewImageService : IPreloadTarget
             // An explicit user action ("Clear Cache"), not a background pass: also sweep any
             // leftover pre-v4 files (".png" + ".png.meta") right away instead of waiting for
             // ScheduleLegacyCacheCleanup's bounded, once-per-process pass.
-            CleanupLegacyCacheFiles(_diskCacheDirectory, _log);
+            CleanupLegacyCacheFiles(_diskCacheDirectory, _log, honorMarker: false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { _log.Error($"Preview disk cache clear failed: {_diskCacheDirectory}", ex); }
     }
@@ -794,8 +822,11 @@ public sealed class PreviewImageService : IPreloadTarget
         _originalDimensions.TryGet(ImageCacheKey.CreateOriginal(currentKey), out dimensions);
 
     /// <summary>Whether an original request for this path will use the configured RAW full decoder now.</summary>
-    public bool IsRawFullDecodeRequest(string path) => _rawFullDecoder is not null && _isRawFullDecodeEnabled()
-        && ImageFileTypes.RawExtensions.Contains(Path.GetExtension(path));
+    public bool IsRawFullDecodeRequest(string path) => (_rawFullDecoder is not null || _rawFullDecoderLazy is not null) && _isRawFullDecodeEnabled()
+        && ImageFileTypes.RawExtensions.Contains(Path.GetExtension(path))
+        && ResolveRawFullDecoder() is not null;
+
+    private IImageDecoder? ResolveRawFullDecoder() => _rawFullDecoder ?? _rawFullDecoderLazy?.Value;
 
     /// <summary>
     /// feat(zoom) (option A for #43): full-resolution decode of one source for the zoomed viewer.
@@ -824,7 +855,7 @@ public sealed class PreviewImageService : IPreloadTarget
         {
             cancellationToken.ThrowIfCancellationRequested();
             return await DecodeOriginalOnDedicatedThreadAsync(path, key,
-                useRawFullDecoder ? _rawFullDecoder : null, cancellationToken).ConfigureAwait(false);
+                useRawFullDecoder ? ResolveRawFullDecoder() : null, cancellationToken).ConfigureAwait(false);
         }
         finally { _originalDecodeGate.Writer.TryWrite(0); }
     }

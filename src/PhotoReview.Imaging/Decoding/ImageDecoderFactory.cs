@@ -22,13 +22,16 @@ public sealed class ImageDecoderFactory : IImageDecoderFactory
     // True when the Wpf slot is served by the WicDirect provider (no WPF decoder in this build): a WicDirect request then needs
     // no second, identical fallback attempt.
     private readonly bool _wpfMappedToWicDirect;
+    // Optional per-backend availability decided on first use (a native library probe is not run until the backend is asked about).
+    private readonly IReadOnlyDictionary<DecoderBackend, Func<bool>>? _availability;
 
     public ImageDecoderFactory(
         IEnumerable<(DecoderBackend Backend, Func<IImageDecoder> Factory)> providers,
         ILog? log = null,
         ReviewMetrics? metrics = null,
         Func<DecoderBackend, IImageDecoder, IImageDecoder>? decoderDecorator = null,
-        Func<IImageDecoder>? wpfDecoderFactory = null)
+        Func<IImageDecoder>? wpfDecoderFactory = null,
+        IReadOnlyDictionary<DecoderBackend, Func<bool>>? availability = null)
     {
         ArgumentNullException.ThrowIfNull(providers);
         var dict = new Dictionary<DecoderBackend, Func<IImageDecoder>>();
@@ -61,9 +64,14 @@ public sealed class ImageDecoderFactory : IImageDecoderFactory
         _log = log ?? NullLog.Instance;
         _metrics = metrics;
         _decoderDecorator = decoderDecorator;
+        _availability = availability;
     }
 
-    public bool IsRegistered(DecoderBackend backend) => _registry.ContainsKey(backend);
+    // The delegate is expected to memoize (it runs on every query); a backend with none is available as soon as it is listed.
+    private bool IsAvailable(DecoderBackend backend) =>
+        _availability is null || !_availability.TryGetValue(backend, out var isAvailable) || isAvailable();
+
+    public bool IsRegistered(DecoderBackend backend) => _registry.ContainsKey(backend) && IsAvailable(backend);
 
     // Lazy (ExecutionAndPublication): GetOrAdd alone may run the value factory on several threads and keep one result, which
     // would build (and decorate) a decoder twice; the Lazy makes exactly one thread build it.
@@ -77,7 +85,7 @@ public sealed class ImageDecoderFactory : IImageDecoderFactory
             return Decorate(backend, _registry[DecoderBackend.Wpf]());
         }
 
-        if (!_registry.TryGetValue(backend, out var primaryFactory))
+        if (!_registry.TryGetValue(backend, out var primaryFactory) || !IsAvailable(backend))
         {
             _log.Warn($"Decoder backend {backend} is not registered, falling back to Wpf.");
             return Decorate(backend, _registry[DecoderBackend.Wpf]());

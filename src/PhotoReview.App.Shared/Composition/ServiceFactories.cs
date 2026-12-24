@@ -27,13 +27,17 @@ internal static class ServiceFactories
     /// WP-05/WP-06: required. LibRaw's last-resort decoder writes straight into a <c>PixelBuffer</c> that this codec takes over
     /// (the shell passes its pixel codec).
     /// </param>
-    public static RawDecoder CreateRawDecoder(IImageDecoder standardDecoder, ISourceReader sourceReader,
+    /// <remarks>
+    /// Built on the first RAW decode (<see cref="LazyImageDecoder"/>): a session that only opens JPEGs never loads libraw.dll,
+    /// runs its probe or builds the preview fallback and the no-preview decoder.
+    /// </remarks>
+    public static IImageDecoder CreateRawDecoder(IImageDecoder standardDecoder, ISourceReader sourceReader,
         SourceBytesCache? sourceBytesCache, IPlatformImageCodec codec)
     {
         ArgumentNullException.ThrowIfNull(codec);
-        return CreateRawDecoder(standardDecoder, sourceReader, sourceBytesCache,
+        return new LazyImageDecoder(() => CreateRawDecoder(standardDecoder, sourceReader, sourceBytesCache,
             LibRawAvailability.Probe, () => new LibRawPreviewFallback(),
-            () => new LibRawDecoder(codec));
+            () => new LibRawDecoder(codec)));
     }
 
     internal static RawDecoder CreateRawDecoder(IImageDecoder standardDecoder, ISourceReader sourceReader,

@@ -229,6 +229,73 @@ public sealed class PreviewImageServiceMutationTests : IAsyncLifetime, IDisposab
         Assert.True(File.Exists(other));
     }
 
+    [Fact(DisplayName = "The RAW full decoder factory runs only when a RAW zoom is requested with the setting on, and only once")]
+    public void IsRawFullDecodeRequest_ResolvesTheFactoryLazilyAndOnce()
+    {
+        var calls = 0;
+        var enabled = false;
+        var service = new PreviewImageService(new ReviewMetrics(), () => false, () => 256, PixelBufferImageCodec.Instance, capacityBytes: 64L * 1024 * 1024,
+            diskCacheDirectory: _root.Dir("raw-lazy"), disableDiskCacheOverride: true, decoder: new RecordingDecoder(),
+            isRawFullDecodeEnabled: () => enabled, rawFullDecoderFactory: () => { calls++; return new RecordingDecoder(); });
+        _services.Add(service);
+
+        Assert.Equal(0, calls); // construction does not probe
+        Assert.False(service.IsRawFullDecodeRequest(@"C:\a.cr3")); // setting off
+        enabled = true;
+        Assert.False(service.IsRawFullDecodeRequest(@"C:\a.jpg")); // not a RAW
+        Assert.Equal(0, calls);
+
+        Assert.True(service.IsRawFullDecodeRequest(@"C:\a.cr3"));
+        Assert.True(service.IsRawFullDecodeRequest(@"C:\b.dng"));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact(DisplayName = "A RAW full decoder factory that finds no backend keeps the request off the full-decode path")]
+    public void IsRawFullDecodeRequest_FactoryReturnsNull_IsFalse()
+    {
+        var service = new PreviewImageService(new ReviewMetrics(), () => false, () => 256, PixelBufferImageCodec.Instance, capacityBytes: 64L * 1024 * 1024,
+            diskCacheDirectory: _root.Dir("raw-lazy-null"), disableDiskCacheOverride: true, decoder: new RecordingDecoder(),
+            isRawFullDecodeEnabled: () => true, rawFullDecoderFactory: () => null);
+        _services.Add(service);
+
+        Assert.False(service.IsRawFullDecodeRequest(@"C:\a.cr3"));
+    }
+
+    [Fact(DisplayName = "A finished legacy sweep leaves a marker, and the next start does not list the folder for legacy files again")]
+    public async Task StartupCleanup_AfterAFinishedSweep_WritesMarkerAndSkipsTheLegacyListing()
+    {
+        var disk = _root.Dir("legacy-once");
+        var first = Create(new RecordingDecoder(), disk);
+        await first.StartupCleanup.WaitAsync(Timeout);
+        Assert.True(File.Exists(Path.Combine(disk, PreviewImageService.LegacyCleanupMarkerName)));
+
+        var lateLegacy = _root.File(Path.Combine("legacy-once", "late.png"), 1);
+        var second = Create(new RecordingDecoder(), disk);
+        await second.StartupCleanup.WaitAsync(Timeout);
+
+        Assert.True(File.Exists(lateLegacy)); // not listed, so not deleted: the sweep ran once
+    }
+
+    [Fact(DisplayName = "A legacy file that cannot be deleted keeps the marker unwritten, so the next start retries it")]
+    public async Task StartupCleanup_WhenALegacyDeleteFails_WritesNoMarker()
+    {
+        var disk = _root.Dir("legacy-locked");
+        var locked = _root.File(Path.Combine("legacy-locked", "locked.png"), 1);
+        var marker = Path.Combine(disk, PreviewImageService.LegacyCleanupMarkerName);
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var first = Create(new RecordingDecoder(), disk);
+            await first.StartupCleanup.WaitAsync(Timeout);
+            Assert.True(File.Exists(locked));
+            Assert.False(File.Exists(marker));
+        }
+
+        var second = Create(new RecordingDecoder(), disk);
+        await second.StartupCleanup.WaitAsync(Timeout);
+        Assert.False(File.Exists(locked));
+        Assert.True(File.Exists(marker));
+    }
+
     [Fact(DisplayName = "ClearDisk removes the current entries and any leftover pre-v4 files, but not unrelated files")]
     public async Task ClearDisk_RemovesEntriesAndLegacyFiles()
     {

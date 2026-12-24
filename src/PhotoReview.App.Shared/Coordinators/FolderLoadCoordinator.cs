@@ -133,38 +133,37 @@ public sealed class FolderLoadCoordinator : IDisposable
                 // file (see PhysicalFileSystem), so this needs no separate GetFileStat() syscall per
                 // file. A listing interrupted part-way goes to `skipped` (this delegate runs on this
                 // one background task, so the list needs no lock).
-                var allScanned = _fileSystem.EnumerateFilesWithStat(folder,
-                    path =>
+                // One pass: the name filter admits supported images and (with RAW on) .xmp sidecars without building a path
+                // for anything else; classification below reuses the same allocation-free span checks, once per file.
+                var scanned = new List<CatalogEntry>();
+                var scannedPaths = new List<string>();
+                var sidecarList = new List<string>();
+                foreach (var file in _fileSystem.EnumerateFilesWithStatByName(folder,
+                    name =>
                     {
                         // RV-A07: the predicate runs once per directory entry, so a superseded/closed load stops the
                         // listing here instead of finishing a scan whose result is thrown away (single pass kept).
                         loadToken.ThrowIfCancellationRequested();
-                        return ImageFileTypes.IsSupported(path, rawEnabled, webpHeicEnabled) || (rawEnabled && string.Equals(Path.GetExtension(path), ".xmp", StringComparison.OrdinalIgnoreCase));
-                    }, skipped.Add)
-                    .ToList();
-                var sidecars = allScanned.Where(file => string.Equals(Path.GetExtension(file.Path), ".xmp", StringComparison.OrdinalIgnoreCase))
-                    .Select(file => file.Path).ToArray();
-                var scanned = allScanned.Where(file => ImageFileTypes.IsSupported(file.Path, rawEnabled, webpHeicEnabled))
-                    .Select(f => f.Stat is null
-                        ? new CatalogEntry(f.Path)
-                        : new CatalogEntry(f.Path) { Length = f.Stat.Length, LastWriteUtc = f.Stat.LastWriteUtc })
-                    .ToList();
+                        return ImageFileTypes.IsSupported(name, rawEnabled, webpHeicEnabled) || (rawEnabled && ImageFileTypes.IsXmpPath(name));
+                    }, skipped.Add))
+                {
+                    if (rawEnabled && ImageFileTypes.IsXmpPath(file.Path)) sidecarList.Add(file.Path);
+                    if (!ImageFileTypes.IsSupported(file.Path, rawEnabled, webpHeicEnabled)) continue;
+                    scannedPaths.Add(file.Path);
+                    scanned.Add(file.Stat is null
+                        ? new CatalogEntry(file.Path)
+                        : new CatalogEntry(file.Path) { Length = file.Stat.Length, LastWriteUtc = file.Stat.LastWriteUtc });
+                }
+
+                var sidecars = sidecarList.ToArray();
                 perf.Mark("scanned", scanned.Count);
                 loadToken.ThrowIfCancellationRequested();
 
-                // Sort the scanned entries directly so stat metadata travels with each item.
-                // The path map preserves the previous first-match behavior for unusual
-                // case-variant duplicate paths while avoiding an O(n²) First lookup.
-                var sorted = ImageSortService.SortEntries(scanned, sortMode);
-                var firstByPath = new Dictionary<string, CatalogEntry>(StringComparer.OrdinalIgnoreCase);
-                foreach (var entry in scanned)
-                {
-                    firstByPath.TryAdd(entry.Path, entry);
-                }
-
-                var result = sorted.Select(entry => firstByPath[entry.Path]).ToList();
+                // Sort the scanned entries directly so stat metadata travels with each item. One directory listing cannot
+                // return two entries with the same (case-insensitive) path, so the sorted list is the result as is.
+                var result = ImageSortService.SortEntries(scanned, sortMode);
                 perf.Mark("sorted");
-                return (scanned.Select(e => e.Path).ToArray(), result, sidecars);
+                return (scannedPaths.ToArray(), result, sidecars);
             }, loadToken);
             perf.Mark("sortResumed");
 

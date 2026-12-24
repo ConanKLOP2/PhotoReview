@@ -10,9 +10,10 @@ namespace PhotoReview.App.Composition;
 /// Builds the explicit set of <see cref="IImageDecoderFactory"/> providers for the App.
 /// Replaces the reflection-based (<c>Type.GetType</c>/<c>Activator.CreateInstance</c>) lookup that
 /// let the TurboJpeg backend silently disappear when the App did not reference its assembly (AR01).
-/// TurboJpeg is registered only when <see cref="TurboJpegAvailability.Probe"/> confirms the native
+/// TurboJpeg is usable only when <see cref="TurboJpegAvailability.Probe"/> confirms the native
 /// library actually loads and initializes; otherwise the reason is logged once, forced past the
-/// default logging-off setting so it is visible even without diagnostics enabled.
+/// default logging-off setting so it is visible even without diagnostics enabled. The shipped wiring
+/// (<see cref="CreateDeferred(ISourceReader, IPlatformImageCodec, Func{IImageDecoder}?, Func{bool}?)"/>) runs that probe lazily.
 /// </summary>
 internal static class DecoderProviders
 {
@@ -45,38 +46,64 @@ internal static class DecoderProviders
         Func<bool>? isLibRawNeeded, LibRawProbe libRawProbe, TurboJpegProbe turboJpegProbe,
         Action<string, Exception> logForcedError, Action<string> logInfo)
     {
+        // Eager form: every optional backend is probed now (TurboJpeg first, then LibRaw) and an unavailable one is left out.
+        var deferred = CreateDeferred(sourceReader, codec, wpfDecoder, isLibRawNeeded, libRawProbe, turboJpegProbe, logForcedError, logInfo);
+        deferred.Providers.RemoveAll(p => deferred.Availability.TryGetValue(p.Backend, out var isAvailable) && !isAvailable());
+        return deferred.Providers;
+    }
+
+    /// <summary>
+    /// The shipped wiring: every provider is listed, and the optional native backends (TurboJpeg, LibRaw) carry a memoized
+    /// availability check that probes (loads the DLL, runs its init) only when that backend is first asked about. The default
+    /// WicDirect + JPEG path therefore never maps <c>turbojpeg.dll</c> / <c>libraw.dll</c> and never pays their probe.
+    /// </summary>
+    public static (List<(DecoderBackend Backend, Func<IImageDecoder> Factory)> Providers, IReadOnlyDictionary<DecoderBackend, Func<bool>> Availability)
+        CreateDeferred(ISourceReader sourceReader, IPlatformImageCodec codec, Func<IImageDecoder>? wpfDecoder, Func<bool>? isLibRawNeeded = null)
+        => CreateDeferred(sourceReader, codec, wpfDecoder, isLibRawNeeded, LibRawAvailability.Probe, TurboJpegAvailability.Probe,
+            AppLog.ErrorForced, AppLog.Info);
+
+    internal static (List<(DecoderBackend Backend, Func<IImageDecoder> Factory)> Providers, IReadOnlyDictionary<DecoderBackend, Func<bool>> Availability)
+        CreateDeferred(ISourceReader sourceReader, IPlatformImageCodec codec, Func<IImageDecoder>? wpfDecoder,
+            Func<bool>? isLibRawNeeded, LibRawProbe libRawProbe, TurboJpegProbe turboJpegProbe,
+            Action<string, Exception> logForcedError, Action<string> logInfo)
+    {
         ArgumentNullException.ThrowIfNull(codec);
         var providers = new List<(DecoderBackend, Func<IImageDecoder>)>();
         if (wpfDecoder is not null) providers.Add((DecoderBackend.Wpf, wpfDecoder));
         providers.Add((DecoderBackend.WicDirect, () => new WicDirectDecoder(codec, sourceReader)));
+        providers.Add((DecoderBackend.TurboJpeg, () => new TurboJpegDecoder(codec)));
+        providers.Add((DecoderBackend.LibRaw, () => new LibRawDecoder(codec)));
 
-        if (turboJpegProbe(out string? reason))
+        // Lazy: one probe and one log line per process, whichever thread asks first.
+        var turboJpeg = new Lazy<bool>(() =>
         {
-            Func<IImageDecoder> createTurboJpeg = () => new TurboJpegDecoder(codec);
-            providers.Add((DecoderBackend.TurboJpeg, createTurboJpeg));
-        }
-        else
-        {
+            if (turboJpegProbe(out string? reason)) return true;
             logForcedError(
                 $"TurboJPEG decoder backend is not available and will not be registered: {reason}",
                 new InvalidOperationException(reason ?? "TurboJPEG probe failed."));
-        }
+            return false;
+        });
+        var libRaw = new Lazy<bool>(() =>
+        {
+            if (libRawProbe(out string? libRawReason)) return true;
+            if (isLibRawNeeded?.Invoke() ?? true)
+            {
+                logForcedError(
+                    $"LibRaw decoder backend is not available and will not be registered: {libRawReason}",
+                    new InvalidOperationException(libRawReason ?? "LibRaw probe failed."));
+            }
+            else
+            {
+                logInfo($"LibRaw decoder backend is not available (RAW support is off, so it is not needed): {libRawReason}");
+            }
 
-        if (libRawProbe(out string? libRawReason))
+            return false;
+        });
+        var availability = new Dictionary<DecoderBackend, Func<bool>>
         {
-            providers.Add((DecoderBackend.LibRaw, () => new LibRawDecoder(codec)));
-        }
-        else if (isLibRawNeeded?.Invoke() ?? true)
-        {
-            logForcedError(
-                $"LibRaw decoder backend is not available and will not be registered: {libRawReason}",
-                new InvalidOperationException(libRawReason ?? "LibRaw probe failed."));
-        }
-        else
-        {
-            logInfo($"LibRaw decoder backend is not available (RAW support is off, so it is not needed): {libRawReason}");
-        }
-
-        return providers;
+            [DecoderBackend.TurboJpeg] = () => turboJpeg.Value,
+            [DecoderBackend.LibRaw] = () => libRaw.Value,
+        };
+        return (providers, availability);
     }
 }

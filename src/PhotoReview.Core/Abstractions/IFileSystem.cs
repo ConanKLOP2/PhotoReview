@@ -89,6 +89,18 @@ public interface IFileSystem
         EnumerateFiles(directory, "*").Select(path => (path, GetFileStat(path))).Where(f => include(f.path));
 
     /// <summary>
+    /// Như <see cref="EnumerateFilesWithStat(string, Func{string, bool}, Action{SkippedEntry})"/> nhưng bộ lọc nhận
+    /// TÊN tệp (span, không cấp phát) thay vì đường dẫn đầy đủ: tệp bị loại không tạo chuỗi đường dẫn hay FileInfo.
+    /// Mặc định gọi bản đường dẫn; <see cref="PhotoReview.Core.IO.PhysicalFileSystem"/> ghi đè bằng liệt kê cấp thấp.
+    /// </summary>
+    IEnumerable<(string Path, FileStat? Stat)> EnumerateFilesWithStatByName(
+        string directory, FileNameFilter includeName, Action<SkippedEntry> onSkipped)
+    {
+        ArgumentNullException.ThrowIfNull(includeName);
+        return EnumerateFilesWithStat(directory, path => includeName(System.IO.Path.GetFileName(path.AsSpan())), onSkipped);
+    }
+
+    /// <summary>
     /// Dò một tệp có mở đọc được không (một lần open/close, không đọc byte). Trả false và lý do kỹ thuật
     /// trong <paramref name="failure"/> khi tệp bị khóa/không quyền/lỗi I/O (ADR 0007 mục 3). Mặc định true
     /// (fake trong bộ nhớ); <see cref="PhotoReview.Core.IO.PhysicalFileSystem"/> ghi đè.
@@ -165,3 +177,6 @@ public interface IFileSystem
     /// </summary>
     string ResolveRealPath(string path) => Path.GetFullPath(path);
 }
+
+/// <summary>Decides from a bare file name (no directory part) whether a directory entry is listed. Must not retain the span.</summary>
+public delegate bool FileNameFilter(ReadOnlySpan<char> fileName);

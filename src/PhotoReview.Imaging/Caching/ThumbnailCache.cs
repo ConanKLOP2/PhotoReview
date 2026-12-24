@@ -64,7 +64,7 @@ public sealed class ThumbnailCache : IDisposable
         // Atomic-write temp files orphaned by a killed process (see DiskCacheStore.TempFilePattern); off the caller's thread.
         var directory = _diskDirectory;
         var cleanupLog = _log;
-        StartupCleanup = Task.Run(() => DiskCacheStore.DeleteStaleTempFiles(directory, DateTime.UtcNow, StartupTempCleanupMaxFiles, cleanupLog));
+        StartupCleanup = DiskCacheStore.RunAfterStartupDelay(() => DiskCacheStore.DeleteStaleTempFiles(directory, DateTime.UtcNow, StartupTempCleanupMaxFiles, cleanupLog));
         _ramCache = new BoundedLruCache<string, IDecodedImage>(_maxRamBytes, EstimateBytes, StringComparer.OrdinalIgnoreCase);
     }
 
