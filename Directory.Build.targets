@@ -25,33 +25,69 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
-  <Target Name="PhotoReviewComputeVersion" BeforeTargets="GetAssemblyVersion;GetAssemblyAttributes">
-    <Exec Command="git rev-parse --short=8 HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
-      <Output TaskParameter="ConsoleOutput" PropertyName="_PrSha" />
-      <Output TaskParameter="ExitCode" PropertyName="_PrGitExit" />
-    </Exec>
+  <!-- One git call (the refs the version depends on) plus a cache file instead of five git processes per project: the 13+ projects
+       of a solution build all compute the identical patch/ahead numbers. The cache is keyed by those four refs, so a commit, a
+       fetch of origin/master or a moved tag recomputes; a missing, truncated or foreign cache file is simply a miss. -->
+  <PropertyGroup>
+    <_PrVersionCacheFile>$(MSBuildThisFileDirectory)obj\photoreview-version.cache</_PrVersionCacheFile>
+  </PropertyGroup>
 
-    <!-- Base = where this commit joins master: origin/master, else local master, else HEAD itself. -->
-    <Exec Condition="'$(_PrGitExit)' == '0'" Command="git merge-base HEAD origin/master" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
+  <Target Name="PhotoReviewComputeVersion" BeforeTargets="GetAssemblyVersion;GetAssemblyAttributes">
+    <Exec Command="git rev-parse HEAD origin/master master $(PhotoReviewVersionAnchorTag)" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
+      <Output TaskParameter="ConsoleOutput" ItemName="_PrRefLines" />
+    </Exec>
+    <PropertyGroup>
+      <_PrRefKey>@(_PrRefLines, '|')</_PrRefKey>
+      <_PrGitExit>1</_PrGitExit>
+      <_PrGitExit Condition="'$(_PrRefKey.Length)' &gt;= 40 And $([System.Text.RegularExpressions.Regex]::IsMatch('$(_PrRefKey)', '^[0-9a-f]{40}(\||$)'))">0</_PrGitExit>
+      <_PrSha Condition="'$(_PrGitExit)' == '0'">$(_PrRefKey.Substring(0, 8))</_PrSha>
+    </PropertyGroup>
+
+    <ReadLinesFromFile Condition="'$(_PrGitExit)' == '0' And Exists('$(_PrVersionCacheFile)')" File="$(_PrVersionCacheFile)">
+      <Output TaskParameter="Lines" ItemName="_PrCacheLine" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <_PrCacheText>@(_PrCacheLine, '')</_PrCacheText>
+      <_PrCacheHit>false</_PrCacheHit>
+      <_PrRefKeyEscaped>$([System.Text.RegularExpressions.Regex]::Escape('$(_PrRefKey)'))</_PrRefKeyEscaped>
+      <_PrCacheMatch>false</_PrCacheMatch>
+      <_PrCacheMatch Condition="'$(_PrCacheText)' != ''">$([System.Text.RegularExpressions.Regex]::IsMatch('$(_PrCacheText)', '^$(_PrRefKeyEscaped)~[0-9]+~[0-9]+~END$'))</_PrCacheMatch>
+      <!-- Cache line: "<refs>~<patch>~<ahead>~END". -->
+      <_PrCacheHit Condition="'$(_PrCacheMatch)' == 'True'">true</_PrCacheHit>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(_PrCacheHit)' == 'true'">
+      <_PrCacheParts>$(_PrCacheText.Substring($([MSBuild]::Add($(_PrRefKey.Length), 1))))</_PrCacheParts>
+      <_PrPatch>$(_PrCacheParts.Split('~')[0])</_PrPatch>
+      <_PrAhead>$(_PrCacheParts.Split('~')[1])</_PrAhead>
+      <_PrPatchExit>0</_PrPatchExit>
+    </PropertyGroup>
+
+    <!-- Cache miss: base = where this commit joins master: origin/master, else local master, else HEAD itself. -->
+    <Exec Condition="'$(_PrGitExit)' == '0' And '$(_PrCacheHit)' != 'true'" Command="git merge-base HEAD origin/master" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
       <Output TaskParameter="ConsoleOutput" PropertyName="_PrBase" />
       <Output TaskParameter="ExitCode" PropertyName="_PrBaseExit" />
     </Exec>
-    <Exec Condition="'$(_PrGitExit)' == '0' And '$(_PrBaseExit)' != '0'" Command="git merge-base HEAD master" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
+    <Exec Condition="'$(_PrGitExit)' == '0' And '$(_PrCacheHit)' != 'true' And '$(_PrBaseExit)' != '0'" Command="git merge-base HEAD master" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
       <Output TaskParameter="ConsoleOutput" PropertyName="_PrBase" />
       <Output TaskParameter="ExitCode" PropertyName="_PrBaseExit" />
     </Exec>
-    <PropertyGroup Condition="'$(_PrGitExit)' == '0' And '$(_PrBaseExit)' != '0'">
+    <PropertyGroup Condition="'$(_PrGitExit)' == '0' And '$(_PrCacheHit)' != 'true' And '$(_PrBaseExit)' != '0'">
       <_PrBase>HEAD</_PrBase>
     </PropertyGroup>
 
-    <Exec Condition="'$(_PrGitExit)' == '0'" Command="git rev-list --count --first-parent $(PhotoReviewVersionAnchorTag)..$(_PrBase)" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
+    <Exec Condition="'$(_PrGitExit)' == '0' And '$(_PrCacheHit)' != 'true'" Command="git rev-list --count --first-parent $(PhotoReviewVersionAnchorTag)..$(_PrBase)" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
       <Output TaskParameter="ConsoleOutput" PropertyName="_PrPatch" />
       <Output TaskParameter="ExitCode" PropertyName="_PrPatchExit" />
     </Exec>
-    <Exec Condition="'$(_PrGitExit)' == '0' And '$(_PrPatchExit)' == '0'" Command="git rev-list --count $(_PrBase)..HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
+    <Exec Condition="'$(_PrGitExit)' == '0' And '$(_PrCacheHit)' != 'true' And '$(_PrPatchExit)' == '0'" Command="git rev-list --count $(_PrBase)..HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true" WorkingDirectory="$(MSBuildThisFileDirectory)">
       <Output TaskParameter="ConsoleOutput" PropertyName="_PrAhead" />
     </Exec>
-
+    <!-- Best effort (a read-only checkout or a parallel writer just means the next project recomputes). -->
+    <PropertyGroup Condition="'$(_PrGitExit)' == '0' And '$(_PrCacheHit)' != 'true' And '$(_PrPatchExit)' == '0'">
+      <_PrPatchIsNum>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_PrPatch)', '^[0-9]+$'))</_PrPatchIsNum>
+      <_PrAheadIsNum>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_PrAhead)', '^[0-9]+$'))</_PrAheadIsNum>
+    </PropertyGroup>
+    <WriteLinesToFile Condition="'$(_PrPatchIsNum)' == 'True' And '$(_PrAheadIsNum)' == 'True'" File="$(_PrVersionCacheFile)" Lines="$(_PrRefKey)~$(_PrPatch)~$(_PrAhead)~END" Overwrite="true" ContinueOnError="true" />
     <PropertyGroup Condition="'$(_PrGitExit)' == '0' And '$(_PrPatchExit)' == '0'">
       <_PrAhead Condition="'$(_PrAhead)' == ''">0</_PrAhead>
       <_PrReleasePatch Condition="'$(_PrAhead)' == '0'">$(_PrPatch)</_PrReleasePatch>
