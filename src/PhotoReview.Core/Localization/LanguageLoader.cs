@@ -6,6 +6,20 @@ namespace PhotoReview.Core.Localization;
 /// <summary>A language the user can pick: found in the shipped folder, the user folder, or built in.</summary>
 public sealed record LanguageInfo(string Code, string Name, string NativeName, bool IsUserProvided);
 
+/// <summary>Catalogs already read from disk by <see cref="LanguageLoader.ReadSnapshot"/> (immutable once built).</summary>
+public sealed class LanguageSnapshot
+{
+    internal LanguageSnapshot(List<(LanguageCatalog Catalog, bool IsUser)> catalogs, List<string> warnings)
+    {
+        Catalogs = catalogs;
+        Warnings = warnings;
+    }
+
+    internal List<(LanguageCatalog Catalog, bool IsUser)> Catalogs { get; }
+
+    internal List<string> Warnings { get; }
+}
+
 /// <summary>
 /// Finds and loads translation files from the shipped folder (<c>&lt;app&gt;\Languages</c>) and the user
 /// folder (<c>%LocalAppData%\PhotoReview\Languages</c>). Files are untrusted: a broken or oversized file is
@@ -49,10 +63,25 @@ public sealed class LanguageLoader
     /// Builds the localizer for <paramref name="code"/> (<see cref="AutoCode"/> resolves via
     /// <paramref name="uiCulture"/>). Unknown languages fall back to English.
     /// </summary>
-    public Localizer Load(string? code, CultureInfo? uiCulture = null)
+    public Localizer Load(string? code, CultureInfo? uiCulture = null) => Load(code, uiCulture, null);
+
+    /// <summary>
+    /// Reads and validates every catalog once, independent of the language setting, so a caller can start this in
+    /// parallel with loading the settings and hand the result to <see cref="Load(string?, CultureInfo?, LanguageSnapshot?)"/>.
+    /// </summary>
+    public LanguageSnapshot ReadSnapshot()
     {
         var warnings = new List<string>();
         var all = ReadAll(warnings).ToList(); // one pass over the folders
+        return new LanguageSnapshot(all, warnings);
+    }
+
+    /// <summary>As <see cref="Load(string?, CultureInfo?)"/>; with a <paramref name="snapshot"/> no file is read again.</summary>
+    public Localizer Load(string? code, CultureInfo? uiCulture, LanguageSnapshot? snapshot)
+    {
+        snapshot ??= ReadSnapshot();
+        var all = snapshot.Catalogs;
+        var warnings = new List<string>(snapshot.Warnings);
         var resolved = Resolve(Discover(all), code, uiCulture);
         var overlays = new List<LanguageCatalog>();
         if (!string.Equals(resolved, Localizer.EnglishCode, StringComparison.OrdinalIgnoreCase))

@@ -128,9 +128,12 @@ public static class SharedServiceRegistration
             Func<IImageDecoder>? wpfDecoder = options.WpfFallbackDecoder is { } wpfFactory ? () => wpfFactory(sp) : null;
             // Q-FMT-WEBP-HEIC: WebP/HEIC always decode through WIC (WicDirect + the usual WPF fallback), whatever backend is picked.
             var webpHeicDecoder = ServiceFactories.CreateWebpHeicDecoder(sourceReader, codec, wpfDecoder?.Invoke(), log, metrics);
+            // The native backends' probes (turbojpeg.dll / libraw.dll loads) run when that backend is first asked about,
+            // not while this graph is built on the path to the first photo.
+            var (providers, availability) = DecoderProviders.CreateDeferred(sourceReader, codec, wpfDecoder,
+                () => settingsStore.Current.RawSupportEnabled || settingsStore.Current.DecoderBackend == DecoderBackend.LibRaw);
             return new ImageDecoderFactory(
-                DecoderProviders.Create(sourceReader, codec, wpfDecoder,
-                    () => settingsStore.Current.RawSupportEnabled || settingsStore.Current.DecoderBackend == DecoderBackend.LibRaw),
+                providers,
                 log,
                 metrics,
                 (_, standardDecoder) => new FormatRoutingDecoder(
@@ -138,7 +141,8 @@ public static class SharedServiceRegistration
                         () => settingsStore.Current.WebpHeicSupportEnabled, () => WicCodecAvailability.Current, log),
                     ServiceFactories.CreateRawDecoder(standardDecoder, sourceReader, sourceBytesCache, codec),
                     () => settingsStore.Current.RawSupportEnabled),
-                wpfDecoder);
+                wpfDecoder,
+                availability);
         });
         services.AddSingleton<ThumbnailCache>(sp => new ThumbnailCache(
             codec,
@@ -188,7 +192,8 @@ public static class SharedServiceRegistration
                 // only affects the "allowed X-90%" text logged when the requested percent is clamped.
                 preloadWindow: PreloadWindow.FromSettings(settingsStore.Current),
                 sourceReader: sp.GetRequiredService<ISourceReader>(),
-                rawFullDecoder: LibRawAvailability.Probe(out _) ? new LibRawDecoder(codec) : null,
+                // Resolved on first zoom of a RAW (RawFullDecode = OnZoom), not at construction: no libraw.dll probe for JPEG users.
+                rawFullDecoderFactory: () => LibRawAvailability.Probe(out _) ? new LibRawDecoder(codec) : null,
                 isRawFullDecodeEnabled: () => settingsStore.Current.RawSupportEnabled
                     && settingsStore.Current.RawFullDecode == RawFullDecode.OnZoom);
         });

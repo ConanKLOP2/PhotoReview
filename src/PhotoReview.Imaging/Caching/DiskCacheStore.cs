@@ -247,6 +247,20 @@ public sealed class DiskCacheStore
     public static readonly TimeSpan StaleTempFileAge = TimeSpan.FromMinutes(10);
 
     /// <summary>
+    /// How long start-up housekeeping (stale temp files) waits before it touches the cache folders: the walk competes with the
+    /// first photo for the disk, so it runs after the first frames. Tests set it to zero.
+    /// </summary>
+    internal static TimeSpan StartupCleanupDelay { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>Runs <paramref name="work"/> on the pool after <see cref="StartupCleanupDelay"/>; never throws into the caller.</summary>
+    internal static Task RunAfterStartupDelay(Action work) => Task.Run(async () =>
+    {
+        var delay = StartupCleanupDelay;
+        if (delay > TimeSpan.Zero) await Task.Delay(delay).ConfigureAwait(false);
+        work();
+    });
+
+    /// <summary>
     /// Deletes up to <paramref name="maxFiles"/> <see cref="TempFilePattern"/> files in <paramref name="directory"/>
     /// last written more than <see cref="StaleTempFileAge"/> before <paramref name="utcNow"/>. Best effort, never throws.
     /// </summary>

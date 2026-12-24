@@ -226,4 +226,27 @@ public sealed class CaptureGroupBuilderTests(ITestOutputHelper output)
         Array.Sort(samples);
         output.WriteLine($"10k paths (5k pairs) grouping time: min {samples[0]:F2} ms, median {samples[7]:F2} ms, max {samples[^1]:F2} ms.");
     }
+    [Fact]
+    public void Build_FolderWithoutAnyRaw_AllocatesNothingPerFile()
+    {
+        var paths = Enumerable.Range(0, 20_000).Select(i => $@"C:\Photos\Day{i % 40}\IMG_{i:D6}.jpg").ToArray();
+        CaptureGroupBuilder.Build(paths); // warm up JIT/static tables
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var groups = CaptureGroupBuilder.Build(paths);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Empty(groups);
+        Assert.True(allocated < 4096, $"allocated {allocated} bytes for 20k JPEGs without a RAW"); // no key strings, buckets, dictionary or candidate list
+    }
+
+    [Fact]
+    public void Build_PairInsideManyJpegs_StillGroupsInFirstSeenOrder()
+    {
+        var paths = new List<string> { @"C:\p\b.jpg", @"C:\p\a.CR3", @"C:\p\a.jpg", @"C:\p\c.jpg", @"C:\p\b.dng" };
+
+        var groups = CaptureGroupBuilder.Build(paths);
+
+        Assert.Equal([@"C:\p\b.jpg", @"C:\p\a.jpg"], groups.Select(g => g.JpegPath));
+    }
 }

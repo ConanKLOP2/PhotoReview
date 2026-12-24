@@ -133,4 +133,31 @@ public sealed class ShellLaunchTests : IDisposable
         Assert.NotEqual(PhotoReview.Platform.Windows.InstanceKeys.DefaultPrefix, ShellInstanceNames.Prefix);
         Assert.Equal("PhotoReviewShell", ShellInstanceNames.Prefix);
     }
+    [Fact]
+    public void Parse_SingleFileArgument_ProbesTheFilesystemTwiceAtMost()
+    {
+        var file = CreateFile("probe.jpg");
+        var calls = new List<string>();
+
+        var launch = ShellLaunch.Parse([file],
+            p => { calls.Add("F:" + p); return File.Exists(p); },
+            p => { calls.Add("D:" + p); return Directory.Exists(p); });
+
+        Assert.Equal(file, launch.InitialFile);
+        Assert.Null(launch.InitialFolder);
+        Assert.Equal(_root, launch.LaunchFolder);
+        Assert.True(calls.Count <= 2, string.Join(" ", calls)); // Normalize's folder probe + one file probe; the first launch never builds ExistingPaths
+    }
+
+    [Fact]
+    public void Parse_FolderThenFile_KeepsBothFirstMatches()
+    {
+        var file = CreateFile("c.jpg");
+        var other = Directory.CreateDirectory(Path.Combine(_root, "sub2")).FullName;
+
+        var launch = ShellLaunch.Parse([other, file], File.Exists, Directory.Exists);
+
+        Assert.Equal(file, launch.InitialFile);
+        Assert.Equal(other, launch.InitialFolder);
+    }
 }

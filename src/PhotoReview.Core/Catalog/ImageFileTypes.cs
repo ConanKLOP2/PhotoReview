@@ -16,7 +16,9 @@ public enum WicImageFormat
 
 public static class ImageFileTypes
 {
-    public static IReadOnlySet<string> SupportedExtensions { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    public static IReadOnlySet<string> SupportedExtensions => s_supportedExtensions;
+
+    private static readonly HashSet<string> s_supportedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"
     };
@@ -26,7 +28,9 @@ public static class ImageFileTypes
     /// next to the original A.dng is a different file, not the camera JPEG of that shot, so it must never be grouped
     /// (a group action on it would also recycle/move the RAW).
     /// </summary>
-    public static IReadOnlySet<string> JpegExtensions { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    public static IReadOnlySet<string> JpegExtensions => s_jpegExtensions;
+
+    private static readonly HashSet<string> s_jpegExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".jpg", ".jpeg"
     };
@@ -54,6 +58,10 @@ public static class ImageFileTypes
     public static bool IsRawPath(ReadOnlySpan<char> path) =>
         s_rawExtensions.GetAlternateLookup<ReadOnlySpan<char>>().Contains(Path.GetExtension(path));
 
+    /// <summary>True when <paramref name="path"/> has a JPEG (<c>.jpg</c>/<c>.jpeg</c>) extension. Allocation-free.</summary>
+    public static bool IsJpegPath(ReadOnlySpan<char> path) =>
+        s_jpegExtensions.GetAlternateLookup<ReadOnlySpan<char>>().Contains(Path.GetExtension(path));
+
     /// <inheritdoc cref="IsRawPath(ReadOnlySpan{char})"/>
     public static bool IsRawPath(string? path) => path is not null && IsRawPath(path.AsSpan());
 
@@ -68,6 +76,24 @@ public static class ImageFileTypes
 
     /// <inheritdoc cref="GetWicFormat(ReadOnlySpan{char})"/>
     public static WicImageFormat GetWicFormat(string? path) => path is null ? WicImageFormat.None : GetWicFormat(path.AsSpan());
+
+    /// <summary>True when <paramref name="path"/> (a full path or a bare file name) has an <c>.xmp</c> extension. Allocation-free.</summary>
+    public static bool IsXmpPath(ReadOnlySpan<char> path) =>
+        Path.GetExtension(path).Equals(".xmp", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Allocation-free twin of <see cref="IsSupported(string, bool, bool)"/> for a path or a bare file name given as a span
+    /// (the folder scan tests every directory entry, so no extension string may be created per entry).
+    /// </summary>
+    public static bool IsSupported(ReadOnlySpan<char> path, bool rawEnabled, bool webpHeicEnabled)
+    {
+        if (path.IsWhiteSpace()) return false;
+        var ext = Path.GetExtension(path);
+        if (ext.IsEmpty) return false;
+        if (s_supportedExtensions.GetAlternateLookup<ReadOnlySpan<char>>().Contains(ext)) return true;
+        if (rawEnabled && s_rawExtensions.GetAlternateLookup<ReadOnlySpan<char>>().Contains(ext)) return true;
+        return webpHeicEnabled && s_webpHeicExtensions.GetAlternateLookup<ReadOnlySpan<char>>().Contains(ext);
+    }
 
     public static bool IsSupported(string path) => IsSupported(path, rawEnabled: false, webpHeicEnabled: false);
 

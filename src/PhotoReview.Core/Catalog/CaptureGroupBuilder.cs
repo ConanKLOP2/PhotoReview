@@ -19,14 +19,28 @@ public static class CaptureGroupBuilder
     {
         ArgumentNullException.ThrowIfNull(imagePaths);
 
+        // Pass 1 (allocation-free): a folder with only JPEGs (the common case) or only RAWs cannot contain a pair, so it must
+        // not pay a key (2 strings), a bucket and a dictionary entry per file. Stops at the first JPEG+RAW evidence.
+        if (imagePaths is not ICollection<string> and not IReadOnlyCollection<string>) imagePaths = imagePaths.ToList(); // enumerated twice
+        var sawJpeg = false;
+        var sawRaw = false;
+        foreach (var path in imagePaths)
+        {
+            if (string.IsNullOrWhiteSpace(path)) continue;
+            if (ImageFileTypes.IsJpegPath(path.AsSpan())) sawJpeg = true;
+            else if (ImageFileTypes.IsRawPath(path.AsSpan())) sawRaw = true;
+            if (sawJpeg && sawRaw) break;
+        }
+
+        if (!sawJpeg || !sawRaw) return [];
+
         var buckets = new Dictionary<CaptureKey, PathBucket>(CaptureKeyComparer.Instance);
         var order = new List<PathBucket>(); // first-seen order; each bucket carries its own key (no second dictionary lookup)
         foreach (var path in imagePaths)
         {
             if (string.IsNullOrWhiteSpace(path)) continue;
-            var extension = Path.GetExtension(path);
-            var isJpeg = ImageFileTypes.JpegExtensions.Contains(extension);
-            if (!isJpeg && !ImageFileTypes.RawExtensions.Contains(extension)) continue;
+            var isJpeg = ImageFileTypes.IsJpegPath(path.AsSpan());
+            if (!isJpeg && !ImageFileTypes.IsRawPath(path.AsSpan())) continue;
 
             var key = new CaptureKey(Path.GetDirectoryName(path) ?? string.Empty, Path.GetFileNameWithoutExtension(path));
             if (!buckets.TryGetValue(key, out var bucket))
@@ -87,7 +101,7 @@ public static class CaptureGroupBuilder
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
         if (mode == RawPairMode.Separate) return entries.ToArray();
 
-        var groups = Build(entries.Select(entry => entry.Path), sidecarPaths);
+        var groups = Build(new EntryPaths(entries), sidecarPaths);
         if (groups.Count == 0) return entries.ToArray();
 
         var entryByPath = new Dictionary<string, CatalogEntry>(entries.Count, StringComparer.OrdinalIgnoreCase); // presized: no rehash-growth on 10k entries
@@ -143,6 +157,21 @@ public static class CaptureGroupBuilder
         }
 
         return result;
+    }
+
+    /// <summary>Re-enumerable path view of the entries (Build scans twice); avoids materializing a second list of the paths.</summary>
+    private sealed class EntryPaths(IReadOnlyList<CatalogEntry> entries) : IReadOnlyList<string>
+    {
+        public int Count => entries.Count;
+
+        public string this[int index] => entries[index].Path;
+
+        public IEnumerator<string> GetEnumerator()
+        {
+            for (var i = 0; i < entries.Count; i++) yield return entries[i].Path;
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private readonly record struct CaptureKey(string Directory, string BaseName);
