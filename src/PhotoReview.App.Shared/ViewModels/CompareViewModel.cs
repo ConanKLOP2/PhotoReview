@@ -201,9 +201,10 @@ public sealed partial class CompareViewModel : ObservableObject
         // 2. Định dạng kích thước tệp nếu được bật
         var leftSize = string.Empty;
         var rightSize = string.Empty;
-        if (compareSizeEnabled)
+        // APP-COMPARE-HASH-SIZE: the lengths are also needed (without being shown) when hashing is on, to skip the hash of two files of different length.
+        long? leftBytes = null, rightBytes = null;
+        if (compareSizeEnabled || (compareHashEnabled && getHashAsync != null))
         {
-            long? leftBytes, rightBytes;
             if (getFileSize != null)
             {
                 leftBytes = getFileSize(pair.Left);
@@ -217,8 +218,11 @@ public sealed partial class CompareViewModel : ObservableObject
                 if (!isTokenCurrent(token)) return false;
             }
 
-            if (leftBytes.HasValue) leftSize = StatusFormatter.CompareSizeSuffix(leftBytes.Value);
-            if (rightBytes.HasValue) rightSize = StatusFormatter.CompareSizeSuffix(rightBytes.Value);
+            if (compareSizeEnabled)
+            {
+                if (leftBytes.HasValue) leftSize = StatusFormatter.CompareSizeSuffix(leftBytes.Value);
+                if (rightBytes.HasValue) rightSize = StatusFormatter.CompareSizeSuffix(rightBytes.Value);
+            }
         }
         LeftSizeText = leftSize;
         RightSizeText = rightSize;
@@ -226,7 +230,10 @@ public sealed partial class CompareViewModel : ObservableObject
         // 3. Tính mã hash song song nếu được bật
         var hashResult = StatusFormatter.CompareHashText(null);
         // A RAW and a non-RAW file (a JPEG+RAW capture) can never be byte-identical: skip hashing both whole files from disk.
-        if (compareHashEnabled && getHashAsync != null && ImageFileTypes.IsRawPath(pair.Left) != ImageFileTypes.IsRawPath(pair.Right))
+        // Two files of different length cannot be byte-identical either (only when both lengths are known).
+        if (compareHashEnabled && getHashAsync != null
+            && (ImageFileTypes.IsRawPath(pair.Left) != ImageFileTypes.IsRawPath(pair.Right)
+                || (leftBytes.HasValue && rightBytes.HasValue && leftBytes.Value != rightBytes.Value)))
             hashResult = StatusFormatter.CompareHashText(false);
         else if (compareHashEnabled && getHashAsync != null)
         {

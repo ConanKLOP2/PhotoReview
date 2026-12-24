@@ -494,7 +494,8 @@ public sealed class TurboJpegDecoder : IImageDecoder
                 () => Tr.ErrDecoderOutputTooLarge(0, 0, length));
         }
 
-        var buffer = new byte[(int)length];
+        // Overwritten by the read below, and only the first `total` bytes are ever exposed: no need to zero a whole-file array.
+        var buffer = GC.AllocateUninitializedArray<byte>((int)length);
         int total = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
         if (total < buffer.Length) Array.Resize(ref buffer, total);
         return buffer;
