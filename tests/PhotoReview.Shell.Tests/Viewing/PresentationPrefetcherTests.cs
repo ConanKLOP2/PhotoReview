@@ -121,7 +121,7 @@ public sealed class PresentationPrefetcherTests : IDisposable
 
         _prefetcher.Navigated(5, 10);
 
-        Assert.Equal(0, _host.Scheduled.Count);
+        Assert.Empty(_host.Scheduled);
         Assert.Equal(1, _host.LookupCalls);
         Assert.Equal(1, raised);
         Assert.Equal(1, _host.BackgroundRuns);

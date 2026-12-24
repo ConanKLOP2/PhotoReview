@@ -233,7 +233,7 @@ public sealed class FrameDelayTimerWakeTests
 
         public int Cancels { get; private set; }
 
-        public IWakeTimer Bind(Action onUi)
+        public FakeWake Bind(Action onUi)
         {
             _onUi = onUi;
             return this;
