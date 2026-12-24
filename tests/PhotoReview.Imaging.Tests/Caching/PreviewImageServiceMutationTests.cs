@@ -276,6 +276,26 @@ public sealed class PreviewImageServiceMutationTests : IAsyncLifetime, IDisposab
         Assert.True(File.Exists(lateLegacy)); // not listed, so not deleted: the sweep ran once
     }
 
+    [Fact(DisplayName = "A legacy file that cannot be deleted keeps the marker unwritten, so the next start retries it")]
+    public async Task StartupCleanup_WhenALegacyDeleteFails_WritesNoMarker()
+    {
+        var disk = _root.Dir("legacy-locked");
+        var locked = _root.File(Path.Combine("legacy-locked", "locked.png"), 1);
+        var marker = Path.Combine(disk, PreviewImageService.LegacyCleanupMarkerName);
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var first = Create(new RecordingDecoder(), disk);
+            await first.StartupCleanup.WaitAsync(Timeout);
+            Assert.True(File.Exists(locked));
+            Assert.False(File.Exists(marker));
+        }
+
+        var second = Create(new RecordingDecoder(), disk);
+        await second.StartupCleanup.WaitAsync(Timeout);
+        Assert.False(File.Exists(locked));
+        Assert.True(File.Exists(marker));
+    }
+
     [Fact(DisplayName = "ClearDisk removes the current entries and any leftover pre-v4 files, but not unrelated files")]
     public async Task ClearDisk_RemovesEntriesAndLegacyFiles()
     {

@@ -267,21 +267,22 @@ public sealed class PreviewImageService : IPreloadTarget
             var marker = Path.Combine(directory, LegacyCleanupMarkerName);
             if (honorMarker && File.Exists(marker)) return;
             var png = 0;
+            var failed = false;
             foreach (var path in Directory.EnumerateFiles(directory, "*.png").Take(LegacyCleanupMaxFiles))
             {
-                DiskCacheStore.TryDelete(path, log);
+                if (!DiskCacheStore.TryDelete(path, log) && File.Exists(path)) failed = true;
                 png++;
             }
 
             var meta = 0;
             foreach (var path in Directory.EnumerateFiles(directory, "*.png.meta").Take(LegacyCleanupMaxFiles))
             {
-                DiskCacheStore.TryDelete(path, log);
+                if (!DiskCacheStore.TryDelete(path, log) && File.Exists(path)) failed = true;
                 meta++;
             }
 
-            // A capped pass may have left more behind: no marker, the next start continues. Otherwise this never runs again.
-            if (png < LegacyCleanupMaxFiles && meta < LegacyCleanupMaxFiles) File.WriteAllBytes(marker, []);
+            // A capped pass, or a delete that failed (locked file), may have left files behind: no marker, the next start continues. Otherwise this never runs again.
+            if (!failed && png < LegacyCleanupMaxFiles && meta < LegacyCleanupMaxFiles) File.WriteAllBytes(marker, []);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { log.Error($"Legacy preview cache cleanup failed: {directory}", ex); }
     }
