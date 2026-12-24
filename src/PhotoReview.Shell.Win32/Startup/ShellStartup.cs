@@ -286,6 +286,8 @@ internal sealed class ShellStartup : IDisposable
         var localization = services.GetRequiredService<LocalizationService>();
         localization.Mode = LocalizationService.ParseMode(_args);
         var initial = _launch.InitialFile;
+        // perf(startup): catalogs do not depend on settings; read and parse them while store.Load runs instead of after it.
+        localization.PrefetchCatalogs();
         var settingsLoad = Task.Run(() =>
         {
             var loaded = store.Load();

@@ -1,3 +1,4 @@
+using System.IO.Enumeration;
 using System.Text;
 using PhotoReview.Core.Abstractions;
 
@@ -242,6 +243,77 @@ public sealed class PhysicalFileSystem : IFileSystem
         string directory, Func<string, bool> include, Action<SkippedEntry> onSkipped)
     {
         return EnumerateFilesWithStat(directory, include, onSkipped, static dir => new DirectoryInfo(dir).EnumerateFiles("*").GetEnumerator());
+    }
+
+    /// <summary>
+    /// Same listing as <see cref="EnumerateFilesWithStat(string, Func{string, bool}, Action{SkippedEntry})"/>, but the filter sees only
+    /// the bare file name (a span): an excluded entry (a sidecar, a video, a database file) creates no FileInfo and no path
+    /// string, and a listed entry gets its path and stat straight from the directory record. Entry order is the OS order.
+    /// </summary>
+    public IEnumerable<(string Path, FileStat? Stat)> EnumerateFilesWithStatByName(
+        string directory, FileNameFilter includeName, Action<SkippedEntry> onSkipped)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        ArgumentNullException.ThrowIfNull(includeName);
+        ArgumentNullException.ThrowIfNull(onSkipped);
+        return DrainListing(directory, onSkipped, OpenNameListing, includeName);
+    }
+
+    // Same options as DirectoryInfo.EnumerateFiles("*"): hidden and system files included, an inaccessible entry is an error.
+    private static readonly EnumerationOptions s_listingOptions = new()
+    {
+        AttributesToSkip = 0,
+        IgnoreInaccessible = false,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false,
+        MatchType = MatchType.Win32,
+    };
+
+    private sealed class ListingState
+    {
+        public int Listed;
+    }
+
+    private static IEnumerator<(string Path, FileStat? Stat)> OpenNameListing(string directory, FileNameFilter includeName, ListingState state)
+    {
+        var listing = new FileSystemEnumerable<(string Path, FileStat? Stat)>(
+            Path.GetFullPath(directory),
+            static (ref FileSystemEntry entry) => (entry.ToFullPath(), new FileStat(entry.Length, entry.LastWriteTimeUtc.UtcDateTime)),
+            s_listingOptions)
+        {
+            ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+            {
+                if (entry.IsDirectory) return false;
+                state.Listed++; // counts files seen (listed or not), as the FileInfo listing did
+                return includeName(entry.FileName);
+            },
+        };
+        return listing.GetEnumerator();
+    }
+
+    private static IEnumerable<(string Path, FileStat? Stat)> DrainListing(
+        string directory,
+        Action<SkippedEntry> onSkipped,
+        Func<string, FileNameFilter, ListingState, IEnumerator<(string Path, FileStat? Stat)>> openListing,
+        FileNameFilter includeName)
+    {
+        var state = new ListingState();
+        using var enumerator = openListing(directory, includeName, state);
+        while (true)
+        {
+            try
+            {
+                if (!enumerator.MoveNext()) yield break;
+            }
+            catch (Exception ex) when (state.Listed > 0 && ex is IOException or UnauthorizedAccessException)
+            {
+                // A failure before the first entry means the folder itself is unreadable: that propagates.
+                onSkipped(new SkippedEntry(directory, ex.Message, SkippedKind.ListingInterrupted));
+                yield break;
+            }
+
+            yield return enumerator.Current;
+        }
     }
 
     /// <summary>Test seam: the directory enumerator is injected so a test can make <c>MoveNext</c> throw part-way through a listing.</summary>

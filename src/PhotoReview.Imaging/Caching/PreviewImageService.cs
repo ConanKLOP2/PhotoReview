@@ -56,6 +56,7 @@ public sealed class PreviewImageService : IPreloadTarget
     private readonly SourceBytesCache? _sourceBytesCache;
     private readonly ISourceReader _sourceReader;
     private readonly IImageDecoder? _rawFullDecoder;
+    private readonly Lazy<IImageDecoder?>? _rawFullDecoderLazy;
     private readonly Func<bool> _isRawFullDecodeEnabled;
 
     public DiskCacheStore DiskStore => _diskStore;
@@ -65,14 +66,20 @@ public sealed class PreviewImageService : IPreloadTarget
     // needs its own bound: without one, a preload burst spawns one Task.Run per decoded
     // preview with no cap, competing with live decodes for CPU/disk and keeping each
     // bitmap's closure (and the RAM it references) alive until its write finishes.
-    // A small fixed worker pool with a bounded, drop-when-full queue caps that instead.
+    // A small fixed worker pool with a bounded queue caps that instead (a preview that finds it full is parked, see _persistDeferred).
     private const int PersistWorkerCount = 2;
     private const int PersistQueueCapacity = 16; // queued bitmaps stay alive outside the RAM cache budget until written
     // WP-04: the queue holds the decoded image itself (framework-agnostic); the worker borrows/copies its pixels through
     // _platformCodec (C-02 ToPixels) only when it actually writes.
     private readonly Channel<(IDecodedImage Image, string CachePath, long Epoch)> _persistQueue =
         Channel.CreateBounded<(IDecodedImage, string, long)>(
-            new BoundedChannelOptions(PersistQueueCapacity) { FullMode = BoundedChannelFullMode.DropWrite });
+            new BoundedChannelOptions(PersistQueueCapacity) { FullMode = BoundedChannelFullMode.Wait }); // Wait: a full TryWrite returns false (DropWrite returned true and silently lost the item)
+    // IMG-PERSIST-PRIORITY-DROP: a preview that found the queue full used to be dropped for good (the next session re-read its
+    // source). Only its identity is parked here (no bitmap, so no RAM held outside the cache budget); a worker that has caught up
+    // fetches the bitmap from the RAM cache again, or skips it when it was evicted meanwhile.
+    private const int PersistDeferredCapacity = 4096;
+    private readonly ConcurrentQueue<(ImageCacheKey Key, string CachePath, long Epoch)> _persistDeferred = new();
+    private int _persistDeferredCount;
     private readonly IPlatformImageCodec _platformCodec;
     private readonly Task[] _persistWorkers;
 
@@ -104,10 +111,11 @@ public sealed class PreviewImageService : IPreloadTarget
         PreloadWindow? preloadWindow = null,
         ISourceReader? sourceReader = null,
         IImageDecoder? rawFullDecoder = null,
-        Func<bool>? isRawFullDecodeEnabled = null)
+        Func<bool>? isRawFullDecodeEnabled = null,
+        Func<IImageDecoder?>? rawFullDecoderFactory = null)
         : this(metrics, isOriginalLoadingMode, WidthOnly(targetDecodeWidth), platformCodec, capacityBytes, diskCacheDirectory,
             diskCacheCapacityBytes, disableDiskCacheOverride, decoder, log, currentBackend, decoderFactory, sourceBytesCache,
-            originalDimensionsCapacity, cacheRamPercent, preloadWindow, sourceReader, rawFullDecoder, isRawFullDecodeEnabled)
+            originalDimensionsCapacity, cacheRamPercent, preloadWindow, sourceReader, rawFullDecoder, isRawFullDecodeEnabled, rawFullDecoderFactory)
     {
     }
 
@@ -140,13 +148,16 @@ public sealed class PreviewImageService : IPreloadTarget
         PreloadWindow? preloadWindow = null,
         ISourceReader? sourceReader = null,
         IImageDecoder? rawFullDecoder = null,
-        Func<bool>? isRawFullDecodeEnabled = null)
+        Func<bool>? isRawFullDecodeEnabled = null,
+        Func<IImageDecoder?>? rawFullDecoderFactory = null)
     {
         // WP-04/WP-06: disk-cache reads/writes go through PixelBuffer + WIC; this codec turns pixels into the platform image the
         // presenter shows and back. Required (no default): the shell passes PixelBufferImageCodec.
         _platformCodec = platformCodec ?? throw new ArgumentNullException(nameof(platformCodec));
         _sourceReader = sourceReader ?? PhysicalSourceReader.Instance;
         _rawFullDecoder = rawFullDecoder;
+        // Null result = no full-decode backend available (same meaning as a null rawFullDecoder); resolved once, on first need.
+        if (rawFullDecoder is null && rawFullDecoderFactory is not null) _rawFullDecoderLazy = new Lazy<IImageDecoder?>(rawFullDecoderFactory);
         _isRawFullDecodeEnabled = isRawFullDecodeEnabled ?? (() => false);
         _metrics = metrics ?? throw new ArgumentNullException(nameof(metrics));
         _isOriginalLoadingMode = isOriginalLoadingMode ?? throw new ArgumentNullException(nameof(isOriginalLoadingMode));
@@ -233,28 +244,51 @@ public sealed class PreviewImageService : IPreloadTarget
     /// <summary>The start-up cleanup pass (legacy files + stale temp files) started by the constructor; test seam.</summary>
     internal Task StartupCleanup { get; private set; } = Task.CompletedTask;
 
+    /// <summary>
+    /// Written into the cache folder once the legacy sweep has run to completion: from then on a start-up never lists the
+    /// folder for ".png"/".png.meta" again (a version bump that leaves new legacy files would use a new marker name).
+    /// It matches neither "*.pv4" nor "*.tmp", so no prune/clear pattern of the store ever touches it.
+    /// </summary>
+    internal const string LegacyCleanupMarkerName = "legacy-cleaned-v1.marker";
+
     private void ScheduleLegacyCacheCleanup()
     {
         if (_disableDiskCache) return;
         var directory = _diskCacheDirectory;
         var log = _log;
-        StartupCleanup = Task.Run(() =>
+        // Runs after the first frames (StartupCleanupDelay): the directory walks compete with the first photo for the disk.
+        StartupCleanup = DiskCacheStore.RunAfterStartupDelay(() =>
         {
-            CleanupLegacyCacheFiles(directory, log);
+            CleanupLegacyCacheFiles(directory, log, honorMarker: true);
             // Atomic-write temp files orphaned by a killed process: no prune/clear pattern ever matches them.
             DiskCacheStore.DeleteStaleTempFiles(directory, DateTime.UtcNow, LegacyCleanupMaxFiles, log);
         });
     }
 
-    private static void CleanupLegacyCacheFiles(string directory, ILog log)
+    private static void CleanupLegacyCacheFiles(string directory, ILog log, bool honorMarker)
     {
         try
         {
             if (!Directory.Exists(directory)) return;
+            var marker = Path.Combine(directory, LegacyCleanupMarkerName);
+            if (honorMarker && File.Exists(marker)) return;
+            var png = 0;
+            var failed = false;
             foreach (var path in Directory.EnumerateFiles(directory, "*.png").Take(LegacyCleanupMaxFiles))
-                DiskCacheStore.TryDelete(path, log);
+            {
+                if (!DiskCacheStore.TryDelete(path, log) && File.Exists(path)) failed = true;
+                png++;
+            }
+
+            var meta = 0;
             foreach (var path in Directory.EnumerateFiles(directory, "*.png.meta").Take(LegacyCleanupMaxFiles))
-                DiskCacheStore.TryDelete(path, log);
+            {
+                if (!DiskCacheStore.TryDelete(path, log) && File.Exists(path)) failed = true;
+                meta++;
+            }
+
+            // A capped pass, or a delete that failed (locked file), may have left files behind: no marker, the next start continues. Otherwise this never runs again.
+            if (!failed && png < LegacyCleanupMaxFiles && meta < LegacyCleanupMaxFiles) File.WriteAllBytes(marker, []);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { log.Error($"Legacy preview cache cleanup failed: {directory}", ex); }
     }
@@ -275,62 +309,91 @@ public sealed class PreviewImageService : IPreloadTarget
 
     private async Task RunPersistWorkerAsync()
     {
-        await foreach (var request in _persistQueue.Reader.ReadAllAsync().ConfigureAwait(false))
+        var reader = _persistQueue.Reader;
+        while (true)
         {
-            // The folder/cache may have moved on since this was queued (folder switch,
-            // Clear Cache): the RAM-cache epoch check upstream only stopped the bitmap
-            // from entering _cache, not this write, so re-check before doing any I/O.
-            if (request.Epoch != Volatile.Read(ref _cacheEpoch)) continue;
+            if (!reader.TryRead(out var request) && !TryTakeDeferredPersist(out request))
+            {
+                if (await reader.WaitToReadAsync().ConfigureAwait(false)) continue;
+                // Shut down: the queue is closed and empty; write what was parked while it was full, then stop.
+                while (TryTakeDeferredPersist(out request)) await PersistOneAsync(request).ConfigureAwait(false);
+                return;
+            }
+            await PersistOneAsync(request).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Next parked preview whose bitmap is still in the RAM cache and not yet on disk, or false when none is left.</summary>
+    private bool TryTakeDeferredPersist(out (IDecodedImage Image, string CachePath, long Epoch) request)
+    {
+        while (_persistDeferred.TryDequeue(out var parked))
+        {
+            Interlocked.Decrement(ref _persistDeferredCount);
+            if (parked.Epoch != Volatile.Read(ref _cacheEpoch)) continue;
+            if (!_cache.TryPeek(parked.Key, out var image)) continue;
+            if (File.Exists(parked.CachePath)) continue;
+            request = (image, parked.CachePath, parked.Epoch);
+            return true;
+        }
+        request = default;
+        return false;
+    }
+
+    private async Task PersistOneAsync((IDecodedImage Image, string CachePath, long Epoch) request)
+    {
+        // The folder/cache may have moved on since this was queued (folder switch,
+        // Clear Cache): the RAM-cache epoch check upstream only stopped the bitmap
+        // from entering _cache, not this write, so re-check before doing any I/O.
+        if (request.Epoch != Volatile.Read(ref _cacheEpoch)) return;
+        try
+        {
+            var image = request.Image;
+            PixelLease lease;
             try
             {
-                var image = request.Image;
-                PixelLease lease;
-                try
-                {
-                    lease = _platformCodec.ToPixels(image.PlatformImage);
-                }
-                catch (ArgumentException)
-                {
-                    // A platform image the codec cannot turn into pixels (a test double, a foreign type) is simply not
-                    // persisted -- what the pre-WP-04 "PlatformImage is BitmapSource" filter did.
-                    continue;
-                }
-                using var pixels = lease;
-                // IMG-01/Q-R7: JPEG would flatten transparency, so alpha-format previews persist only if no pixel is
-                // transparent. Scanned here (background) rather than on the decode path that returns the image.
-                if (!PixelOps.IsFullyOpaque(pixels.Pixels)) continue;
-                ClaimPersistPath(request.CachePath, request.Epoch);
-                try
-                {
-                    await PreviewCacheFile.WriteAtomicallyAsync(pixels.Pixels, image.ActualBackend, image.Orientation,
-                            image.OriginalWidth, image.OriginalHeight, request.CachePath, opacityVerified: true, exif: image.Exif)
-                        .ConfigureAwait(false);
-                    AfterPersistWriteForTests?.Invoke();
-                    if (request.Epoch != Volatile.Read(ref _cacheEpoch))
-                    {
-                        // Went stale mid-write (e.g. Clear Cache ran concurrently): don't leave
-                        // a freshly-written file for a cache generation that was just cleared.
-                        // Unless a newer-epoch worker has since claimed (and rewritten) the same path.
-                        DeleteStalePersistFile(request.CachePath, request.Epoch);
-                        continue;
-                    }
-                }
-                finally
-                {
-                    ReleasePersistPath(request.CachePath);
-                }
-                // Coalesced per directory in DiskCacheStore: concurrent preload workers
-                // persisting several previews at once must not each scan the whole directory.
-                _diskStore.NoteWritten(request.CachePath);
-                _diskStore.SchedulePrune();
+                lease = _platformCodec.ToPixels(image.PlatformImage);
             }
-            catch (Exception ex)
+            catch (ArgumentException)
             {
-                // Only 2 workers are started for the process lifetime (never restarted):
-                // an uncaught exception here would silently and permanently disable disk
-                // persistence instead of just failing this one write.
-                _log.Error($"Preview disk cache write failed: {request.CachePath}", ex);
+                // A platform image the codec cannot turn into pixels (a test double, a foreign type) is simply not
+                // persisted -- what the pre-WP-04 "PlatformImage is BitmapSource" filter did.
+                return;
             }
+            using var pixels = lease;
+            // IMG-01/Q-R7: JPEG would flatten transparency, so alpha-format previews persist only if no pixel is
+            // transparent. Scanned here (background) rather than on the decode path that returns the image.
+            if (!PixelOps.IsFullyOpaque(pixels.Pixels)) return;
+            ClaimPersistPath(request.CachePath, request.Epoch);
+            try
+            {
+                await PreviewCacheFile.WriteAtomicallyAsync(pixels.Pixels, image.ActualBackend, image.Orientation,
+                        image.OriginalWidth, image.OriginalHeight, request.CachePath, opacityVerified: true, exif: image.Exif)
+                    .ConfigureAwait(false);
+                AfterPersistWriteForTests?.Invoke();
+                if (request.Epoch != Volatile.Read(ref _cacheEpoch))
+                {
+                    // Went stale mid-write (e.g. Clear Cache ran concurrently): don't leave
+                    // a freshly-written file for a cache generation that was just cleared.
+                    // Unless a newer-epoch worker has since claimed (and rewritten) the same path.
+                    DeleteStalePersistFile(request.CachePath, request.Epoch);
+                    return;
+                }
+            }
+            finally
+            {
+                ReleasePersistPath(request.CachePath);
+            }
+            // Coalesced per directory in DiskCacheStore: concurrent preload workers
+            // persisting several previews at once must not each scan the whole directory.
+            _diskStore.NoteWritten(request.CachePath);
+            _diskStore.SchedulePrune();
+        }
+        catch (Exception ex)
+        {
+            // Only 2 workers are started for the process lifetime (never restarted):
+            // an uncaught exception here would silently and permanently disable disk
+            // persistence instead of just failing this one write.
+            _log.Error($"Preview disk cache write failed: {request.CachePath}", ex);
         }
     }
 
@@ -369,6 +432,18 @@ public sealed class PreviewImageService : IPreloadTarget
     public long CacheBytes => _cache.CurrentSize;
 
     public bool IsOriginalLoadingMode() => _isOriginalLoadingMode();
+
+    /// <inheritdoc cref="IPreloadTarget.TrimStaleCache"/>
+    public long TrimStaleCache(IReadOnlyList<CatalogEntry> entries, DecodeBox box)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var paths = new HashSet<string>(entries.Count, StringComparer.Ordinal);
+        foreach (var entry in entries) paths.Add(Path.GetFullPath(entry.Path).ToUpperInvariant());
+        var before = _cache.CurrentSize;
+        // An original (zoom) entry of an open-folder path stays; a fitted preview of another box can never be keyed again.
+        _cache.RemoveWhere(key => !paths.Contains(key.Path) || (!key.IsOriginal && key.TargetBox != box));
+        return Math.Max(0, before - _cache.CurrentSize);
+    }
 
     /// <summary>The <see cref="ImageSourceKind"/> a key for <paramref name="path"/> carries: RAW containers decode through their embedded preview.</summary>
     private static byte SourceKindFor(string path) =>
@@ -650,7 +725,7 @@ public sealed class PreviewImageService : IPreloadTarget
         // above), so a disk-cache hit correctly reports the same ActualBackend a fresh fallback
         // decode would have.
         if (cachePath is not null && sourceRead && !degraded && decodedImage.Downscaled)
-            PersistToDiskCache(decodedImage, cachePath, cacheEpoch);
+            PersistToDiskCache(decodedImage, key, cachePath, cacheEpoch);
         stopwatch.Stop();
         // key.Length is the stat already taken to build the cache key (validated above by
         // MatchesCurrentSource); reusing it avoids a redundant stat just for metrics.
@@ -664,6 +739,17 @@ public sealed class PreviewImageService : IPreloadTarget
         try
         {
             return TryGetCachedPreview(GetCurrentCacheKey(path), out image);
+        }
+        catch (IOException) { image = default!; return false; }
+        catch (UnauthorizedAccessException) { image = default!; return false; }
+    }
+
+    /// <summary>Builds the key from the entry's scanned length/write time (no stat) when it carries them.</summary>
+    public bool TryGetCachedPreview(CatalogEntry entry, out IDecodedImage image)
+    {
+        try
+        {
+            return TryGetCachedPreview(GetCurrentCacheKey(entry), out image);
         }
         catch (IOException) { image = default!; return false; }
         catch (UnauthorizedAccessException) { image = default!; return false; }
@@ -736,7 +822,7 @@ public sealed class PreviewImageService : IPreloadTarget
             // An explicit user action ("Clear Cache"), not a background pass: also sweep any
             // leftover pre-v4 files (".png" + ".png.meta") right away instead of waiting for
             // ScheduleLegacyCacheCleanup's bounded, once-per-process pass.
-            CleanupLegacyCacheFiles(_diskCacheDirectory, _log);
+            CleanupLegacyCacheFiles(_diskCacheDirectory, _log, honorMarker: false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { _log.Error($"Preview disk cache clear failed: {_diskCacheDirectory}", ex); }
     }
@@ -794,8 +880,11 @@ public sealed class PreviewImageService : IPreloadTarget
         _originalDimensions.TryGet(ImageCacheKey.CreateOriginal(currentKey), out dimensions);
 
     /// <summary>Whether an original request for this path will use the configured RAW full decoder now.</summary>
-    public bool IsRawFullDecodeRequest(string path) => _rawFullDecoder is not null && _isRawFullDecodeEnabled()
-        && ImageFileTypes.RawExtensions.Contains(Path.GetExtension(path));
+    public bool IsRawFullDecodeRequest(string path) => (_rawFullDecoder is not null || _rawFullDecoderLazy is not null) && _isRawFullDecodeEnabled()
+        && ImageFileTypes.RawExtensions.Contains(Path.GetExtension(path))
+        && ResolveRawFullDecoder() is not null;
+
+    private IImageDecoder? ResolveRawFullDecoder() => _rawFullDecoder ?? _rawFullDecoderLazy?.Value;
 
     /// <summary>
     /// feat(zoom) (option A for #43): full-resolution decode of one source for the zoomed viewer.
@@ -824,7 +913,7 @@ public sealed class PreviewImageService : IPreloadTarget
         {
             cancellationToken.ThrowIfCancellationRequested();
             return await DecodeOriginalOnDedicatedThreadAsync(path, key,
-                useRawFullDecoder ? _rawFullDecoder : null, cancellationToken).ConfigureAwait(false);
+                useRawFullDecoder ? ResolveRawFullDecoder() : null, cancellationToken).ConfigureAwait(false);
         }
         finally { _originalDecodeGate.Writer.TryWrite(0); }
     }
@@ -899,12 +988,15 @@ public sealed class PreviewImageService : IPreloadTarget
     }
 
     /// <summary>Queues the decoded preview for background persistence; drops it if the bounded queue is full.</summary>
-    private void PersistToDiskCache(IDecodedImage image, string cachePath, long cacheEpoch)
+    private void PersistToDiskCache(IDecodedImage image, ImageCacheKey key, string cachePath, long cacheEpoch)
     {
         if (cacheEpoch != Volatile.Read(ref _cacheEpoch)) return;
-        // Best-effort: a full queue means persistence is falling behind decode, so this
-        // preview is dropped rather than growing the backlog or blocking the caller.
-        _persistQueue.Writer.TryWrite((image, cachePath, cacheEpoch));
+        // A full queue means persistence is falling behind decode: do not grow the backlog of bitmaps or block the caller;
+        // park the identity instead (bounded) so a worker writes it once it has caught up.
+        if (_persistQueue.Writer.TryWrite((image, cachePath, cacheEpoch))) return;
+        if (Volatile.Read(ref _persistDeferredCount) >= PersistDeferredCapacity) return;
+        Interlocked.Increment(ref _persistDeferredCount);
+        _persistDeferred.Enqueue((key, cachePath, cacheEpoch));
     }
 
     /// <summary>
@@ -915,7 +1007,8 @@ public sealed class PreviewImageService : IPreloadTarget
 
     bool IPreloadTarget.TryGetCachedPreview(string path) => TryGetCachedPreview(path, out _);
     bool IPreloadTarget.TryGetCachedPreview(ImageCacheKey key) => TryGetCachedPreview(key, out _);
-    long? IPreloadTarget.CachedPreviewBytes(ImageCacheKey key) => TryGetCachedPreview(key, out var image) ? image.EstimatedBytes : null;
+    bool IPreloadTarget.PeekCachedPreview(ImageCacheKey key) => _cache.TryPeek(key, out _);
+    long? IPreloadTarget.CachedPreviewBytes(ImageCacheKey key) => _cache.TryPeek(key, out var image) ? image.EstimatedBytes : null;
     Task IPreloadTarget.PreloadAsync(string path, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

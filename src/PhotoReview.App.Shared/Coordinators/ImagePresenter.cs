@@ -467,7 +467,10 @@ public sealed class ImagePresenter
                 if (perf) PhotoReviewPerf.Log.ThumbStart(token, perfPathId);
 
                 // Q-R29 option C: the thumbnail key reuses this navigation's stat (no second, UI-thread stat in BuildKey).
-                var thumbnailTask = _thumbnailCache.GetAsync(path, initialStat);
+                // BG-03: same burst delay and supersede token as the viewer decode, so a thumbnail of an image the user already
+                // passed is never read; the token only gates the start, so it cannot fail this navigation's await.
+                var thumbnailTask = _thumbnailCache.GetAsync(path, initialStat,
+                    _preloadController.GetViewerDecodeDelay(), viewerDecodeToken, CancellationToken.None);
                 // Cast to the non-generic Task overload: thumbnailTask (IDecodedImage?) and
                 // previewTask (IDecodedImage) have different nullability of the same reference
                 // type, and Task.WhenAny<T> can't unify those without a nullability warning.

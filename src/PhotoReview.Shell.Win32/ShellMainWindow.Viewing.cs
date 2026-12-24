@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using PhotoReview.App.Input;
 using PhotoReview.App.ViewModels;
+using PhotoReview.Core.Catalog;
 using PhotoReview.Core.Model;
 using PhotoReview.Core.Settings;
 using PhotoReview.Imaging.Pixels;
@@ -293,26 +294,26 @@ internal sealed partial class ShellMainWindow
     /// <summary>Host của <see cref="PresentationPrefetcher"/> trên cửa sổ thật.</summary>
     private sealed class PrefetchHost(ShellMainWindow owner) : IPrefetchHost
     {
-        public string? PathAt(int index)
+        public CatalogEntry? EntryAt(int index)
         {
             var catalog = owner._viewModel.Catalog;
-            return index >= 0 && index < catalog.Count ? catalog.PathAt(index) : null;
+            return index >= 0 && index < catalog.Count ? catalog.EntryAt(index) : null;
         }
 
-        public PixelBuffer?[] LookupCached(string[] paths)
+        public PixelBuffer?[] LookupCached(CatalogEntry[] entries)
         {
             var service = owner._viewModel.PreviewService;
-            var result = new PixelBuffer?[paths.Length];
+            var result = new PixelBuffer?[entries.Length];
             if (service is null)
             {
                 return result;
             }
 
-            for (var i = 0; i < paths.Length; i++)
+            for (var i = 0; i < entries.Length; i++)
             {
                 try
                 {
-                    if (service.TryGetCachedPreview(paths[i], out var decoded))
+                    if (service.TryGetCachedPreview(entries[i], out var decoded))
                     {
                         result[i] = decoded.PlatformImage as PixelBuffer;
                     }

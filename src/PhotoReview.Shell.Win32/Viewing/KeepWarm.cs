@@ -11,11 +11,15 @@ namespace PhotoReview.Shell.Win32.Viewing;
 /// <item><c>PHOTOREVIEW_GPU_KEEPWARM=0</c> (hoặc <c>off</c>/<c>false</c>/<c>no</c>): tắt hẳn (không tạo luồng, không thiết bị).</item>
 /// <item><c>PHOTOREVIEW_GPU_KEEPWARM_MS</c>: giữ ấm bao lâu sau tương tác cuối (250-60000, mặc định 5000).</item>
 /// <item><c>PHOTOREVIEW_GPU_KEEPWARM_INTERVAL_MS</c>: khoảng giữa hai lần nộp (5-100, mặc định 20; &gt; ~25 ms thì GPU kịp rỗi).</item>
+/// <item><c>PHOTOREVIEW_GPU_KEEPWARM_MOUSE_MS</c> (BG-04): giữ ấm bao lâu sau một lần chuột DI CHUYỂN thuần (0-60000, mặc định 1000;
+/// luôn bị chặn trên bởi <c>_MS</c>; 0 = rê chuột không giữ ấm; bằng <c>_MS</c> = hành vi cũ). Phím/bấm/cuộn/cảm ứng/kích hoạt vẫn dùng <c>_MS</c>.</item>
 /// </list>
 /// </summary>
 internal sealed record KeepWarmOptions(bool Enabled = true, int WindowMs = KeepWarmOptions.DefaultWindowMs,
-    int IntervalMs = KeepWarmOptions.DefaultIntervalMs)
+    int IntervalMs = KeepWarmOptions.DefaultIntervalMs, int MouseMoveWindowMs = KeepWarmOptions.DefaultMouseMoveWindowMs)
 {
+    internal const string MouseMoveWindowVariable = "PHOTOREVIEW_GPU_KEEPWARM_MOUSE_MS";
+    internal const int DefaultMouseMoveWindowMs = 1000;
     internal const string EnabledVariable = "PHOTOREVIEW_GPU_KEEPWARM";
     internal const string WindowVariable = "PHOTOREVIEW_GPU_KEEPWARM_MS";
     internal const string IntervalVariable = "PHOTOREVIEW_GPU_KEEPWARM_INTERVAL_MS";
@@ -39,7 +43,8 @@ internal sealed record KeepWarmOptions(bool Enabled = true, int WindowMs = KeepW
 
         return new KeepWarmOptions(enabled,
             ReadInt(get, WindowVariable, DefaultWindowMs, MinWindowMs, MaxWindowMs),
-            ReadInt(get, IntervalVariable, DefaultIntervalMs, MinIntervalMs, MaxIntervalMs));
+            ReadInt(get, IntervalVariable, DefaultIntervalMs, MinIntervalMs, MaxIntervalMs),
+            ReadInt(get, MouseMoveWindowVariable, DefaultMouseMoveWindowMs, 0, MaxWindowMs));
     }
 
     private static int ReadInt(Func<string, string?> get, string name, int fallback, int min, int max) =>
@@ -63,6 +68,8 @@ internal sealed class KeepWarmController : IWindowMessageHandler
     private readonly Func<long> _timestamp;
     private long _lastActivation;
     private bool _hasActivation;
+    private long _lastMouseMoveActivation;
+    private bool _hasMouseMoveActivation;
 
     public KeepWarmController(KeepWarmOptions options, Func<bool> isWindowActive, Action<long> activate, Func<long>? timestamp = null)
     {
@@ -91,7 +98,11 @@ internal sealed class KeepWarmController : IWindowMessageHandler
     public bool TryHandle(in WindowMessage message, out nint result)
     {
         result = 0;
-        if (IsInteraction(message.Msg))
+        if (message.Msg == WindowMessages.WmMouseMove)
+        {
+            NoteMouseMove();
+        }
+        else if (IsInteraction(message.Msg))
         {
             NoteInteraction();
         }
@@ -114,6 +125,36 @@ internal sealed class KeepWarmController : IWindowMessageHandler
 
         LaunchWarmups++;
         _activate(_timestamp() + (_options.WindowMs * Stopwatch.Frequency / 1000));
+    }
+
+    /// <summary>
+    /// BG-04: chuột chỉ DI CHUYỂN (rê qua cửa sổ) kéo dài khoảng giữ ấm ngắn hơn (<see cref="KeepWarmOptions.MouseMoveWindowMs"/>) thay vì
+    /// 5 s: vẫn ấm cho cú cuộn/bấm ngay sau khi rê, nhưng rê rồi để yên chỉ tốn ~1 s thay vì 5 s hoạt động GPU/đánh thức 50 Hz.
+    /// Throttle riêng (không làm lần kéo dài dài hơn của phím bị nuốt).
+    /// </summary>
+    internal void NoteMouseMove()
+    {
+        if (!_options.Enabled || !_isWindowActive())
+        {
+            return;
+        }
+
+        var windowMs = Math.Min(_options.MouseMoveWindowMs, _options.WindowMs);
+        if (windowMs <= 0)
+        {
+            return;
+        }
+
+        var now = _timestamp();
+        if (_hasMouseMoveActivation && now - _lastMouseMoveActivation < ThrottleMs * Stopwatch.Frequency / 1000)
+        {
+            return;
+        }
+
+        _lastMouseMoveActivation = now;
+        _hasMouseMoveActivation = true;
+        Activations++;
+        _activate(now + (windowMs * Stopwatch.Frequency / 1000));
     }
 
     /// <summary>Có tương tác: kéo dài khoảng giữ ấm nếu cửa sổ đang active và đã qua <see cref="ThrottleMs"/> kể từ lần trước.</summary>

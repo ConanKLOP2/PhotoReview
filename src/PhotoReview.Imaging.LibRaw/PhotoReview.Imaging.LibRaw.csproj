@@ -40,14 +40,41 @@
       <LibRawDllPath>$(MSBuildThisFileDirectory)..\..\native\x64\libraw.dll</LibRawDllPath>
       <FetchLibRawScriptPath>$(MSBuildThisFileDirectory)..\..\tools\fetch-libraw.ps1</FetchLibRawScriptPath>
     </PropertyGroup>
-    <!-- Always run the script: it hashes libraw.dll and the source package against native/*.sha256 (about 5 MB, fast), does nothing when
-         every pin matches (no network), and re-fetches when the DLL is missing, stale or wrong. A named mutex inside the script
-         serializes the AnyCPU and x64 configurations that MSBuild may build concurrently. -->
-    <!-- The Exec is unconditional so a stale DLL is caught, but a failed run (offline, source package not present in this
-         checkout) must not break a build whose DLL is still usable: it is a warning here; LibRawAvailability and
-         tools/verify-release.ps1 still fail closed on a missing or wrong DLL. -->
+    <!-- The pins (native/libraw.sha256, native/libraw.package.sha256) are checked IN-PROCESS with the built-in GetFileHash task
+         (about 5 MB, a few ms). The fetch script (a Windows PowerShell start plus the same hashing) only runs when something is
+         missing or does not match, so a normal incremental build spawns no extra process. It still re-fetches when the DLL is
+         missing, stale or wrong. A named mutex inside the script serializes the AnyCPU and x64 configurations that MSBuild may
+         build concurrently. -->
+    <PropertyGroup>
+      <_LibRawPinDllFile>$(MSBuildThisFileDirectory)..\..\native\libraw.sha256</_LibRawPinDllFile>
+      <_LibRawPinPackageFile>$(MSBuildThisFileDirectory)..\..\native\libraw.package.sha256</_LibRawPinPackageFile>
+      <_LibRawPackageFile>$(MSBuildThisFileDirectory)..\..\native\libraw\LibRaw-0.22.2-Win64.zip</_LibRawPackageFile>
+      <_LibRawFilesPresent>false</_LibRawFilesPresent>
+      <_LibRawFilesPresent Condition="Exists('$(LibRawDllPath)') And Exists('$(_LibRawPackageFile)') And Exists('$(_LibRawPinDllFile)') And Exists('$(_LibRawPinPackageFile)') And Exists('$(MSBuildThisFileDirectory)..\..\native\libraw\LICENSE.LGPL') And Exists('$(MSBuildThisFileDirectory)..\..\native\libraw\LICENSE.CDDL') And Exists('$(MSBuildThisFileDirectory)..\..\native\libraw\NOTICE.txt')">true</_LibRawFilesPresent>
+      <_LibRawPinsMatch>false</_LibRawPinsMatch>
+    </PropertyGroup>
+    <ReadLinesFromFile Condition="'$(_LibRawFilesPresent)' == 'true'" File="$(_LibRawPinDllFile)">
+      <Output TaskParameter="Lines" ItemName="_LibRawPinDllLine" />
+    </ReadLinesFromFile>
+    <ReadLinesFromFile Condition="'$(_LibRawFilesPresent)' == 'true'" File="$(_LibRawPinPackageFile)">
+      <Output TaskParameter="Lines" ItemName="_LibRawPinPackageLine" />
+    </ReadLinesFromFile>
+    <GetFileHash Condition="'$(_LibRawFilesPresent)' == 'true'" Files="$(LibRawDllPath)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_LibRawDllHash" />
+    </GetFileHash>
+    <GetFileHash Condition="'$(_LibRawFilesPresent)' == 'true'" Files="$(_LibRawPackageFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_LibRawPackageHash" />
+    </GetFileHash>
+    <!-- MSBuild compares strings case-insensitively; a pin file with extra lines or no 64-hex line never matches (fail-closed). -->
+    <PropertyGroup Condition="'$(_LibRawFilesPresent)' == 'true'">
+      <_LibRawPinDll>@(_LibRawPinDllLine->'%(Identity)')</_LibRawPinDll>
+      <_LibRawPinPackage>@(_LibRawPinPackageLine->'%(Identity)')</_LibRawPinPackage>
+      <_LibRawPinsMatch Condition="'$(_LibRawPinDll.Trim())' == '$(_LibRawDllHash)' And '$(_LibRawPinPackage.Trim())' == '$(_LibRawPackageHash)' And '$(_LibRawDllHash)' != '' And '$(_LibRawPackageHash)' != ''">true</_LibRawPinsMatch>
+    </PropertyGroup>
+    <!-- The Exec is skipped only when every pin matches, so a stale DLL is caught, but a failed run (offline, source package
+         not present in this checkout) must not break a build whose DLL is still usable: it is a warning here; LibRawAvailability
+         and tools/verify-release.ps1 still fail closed on a missing or wrong DLL. -->
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(FetchLibRawScriptPath)&quot;"
-          ContinueOnError="WarnAndContinue" Condition="!Exists('$(LibRawDllPath)') or '$(LibRawFetchOnEveryBuild)' != 'false'" />
-  </Target>
+          ContinueOnError="WarnAndContinue" Condition="!Exists('$(LibRawDllPath)') or ('$(LibRawFetchOnEveryBuild)' != 'false' And '$(_LibRawPinsMatch)' != 'true')" />  </Target>
 
 </Project>

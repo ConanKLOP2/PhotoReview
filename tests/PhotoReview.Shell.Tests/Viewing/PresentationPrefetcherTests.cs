@@ -1,3 +1,4 @@
+using PhotoReview.Core.Catalog;
 using PhotoReview.Imaging.Pixels;
 using PhotoReview.Shell.Rendering;
 using PhotoReview.Shell.Tests.Rendering;
@@ -86,14 +87,44 @@ public sealed class PresentationPrefetcherTests : IDisposable
     {
         _prefetcher.Navigated(5, 10);
         Assert.Equal(0, _prefetcher.PrefetchCalls);
-        Assert.Equal([TimeSpan.FromMilliseconds(120), TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(1000)],
-            _host.Scheduled.Select(s => s.Delay));
+        Assert.Equal([TimeSpan.FromMilliseconds(120)], _host.Scheduled.Select(s => s.Delay));   // chuỗi từng lượt, không hẹn sẵn cả ba
 
         var late = Cached(6);                          // preload hàng xóm xong sau lần điều hướng
         _host.RunScheduled(0);
 
         Assert.Equal(1, _prefetcher.PrefetchCalls);
         Assert.True(_cache.Contains(late.Id));
+        Assert.Equal(TimeSpan.FromMilliseconds(400), _host.Scheduled[1].Delay);   // vẫn thiếu p7 và p4: hẹn lượt kế
+    }
+
+    [Fact]
+    public void NeighbourAppearingOnlyOnTheSecondRetry_IsStillPrefetched_AndTheChainStopsAfterTheLastDelay()
+    {
+        _prefetcher.Navigated(5, 10);
+        _host.RunScheduled(0);
+        _host.RunScheduled(1);
+        var late = Cached(7);
+        _host.RunScheduled(2);                          // lượt thử lại cuối (1000 ms)
+
+        Assert.True(_cache.Contains(late.Id));
+        Assert.Equal(3, _host.Scheduled.Count);         // hết RetryDelaysMs thì không hẹn thêm
+    }
+
+    [Fact]
+    public void AllNeighboursCached_RunsExactlyOnePass_WithNoTimerAndNoRetryWork()
+    {
+        Cached(6);
+        Cached(7);
+        Cached(4);
+        var raised = 0;
+        _prefetcher.PlanChanged += (_, _) => raised++;
+
+        _prefetcher.Navigated(5, 10);
+
+        Assert.Empty(_host.Scheduled);
+        Assert.Equal(1, _host.LookupCalls);
+        Assert.Equal(1, raised);
+        Assert.Equal(1, _host.BackgroundRuns);
     }
 
     [Fact]
@@ -200,14 +231,17 @@ public sealed class PresentationPrefetcherTests : IDisposable
 
         public int UiPosts { get; private set; }
 
+        public int LookupCalls { get; private set; }
+
         public string[] LastLookup { get; private set; } = [];
 
-        public string? PathAt(int index) => index >= 0 && index < 10 ? $"p{index}" : null;
+        public CatalogEntry? EntryAt(int index) => index >= 0 && index < 10 ? new CatalogEntry($"p{index}") : null;
 
-        public PixelBuffer?[] LookupCached(string[] paths)
+        public PixelBuffer?[] LookupCached(CatalogEntry[] entries)
         {
-            LastLookup = paths;
-            return [.. paths.Select(path => Cache.GetValueOrDefault(path))];
+            LastLookup = [.. entries.Select(e => e.Path)];
+            LookupCalls++;
+            return [.. LastLookup.Select(path => Cache.GetValueOrDefault(path))];
         }
 
         public void RunBackground(Action work)

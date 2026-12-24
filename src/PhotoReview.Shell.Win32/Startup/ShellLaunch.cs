@@ -30,19 +30,35 @@ internal sealed record ShellLaunch(IReadOnlyList<string> Arguments, string? Init
     /// <summary>Đường dẫn mở lúc khởi động: file ưu tiên hơn thư mục.</summary>
     public string? InitialPath => InitialFile ?? InitialFolder;
 
-    /// <summary>Đường dẫn (đầy đủ) mà bản thứ hai chuyển cho bản đang chạy: chỉ file/thư mục tồn tại.</summary>
-    public IReadOnlyList<string> ExistingPaths { get; } = [.. Arguments
+    /// <summary>
+    /// Đường dẫn (đầy đủ) mà bản thứ hai chuyển cho bản đang chạy: chỉ file/thư mục tồn tại. Tính khi được hỏi (chỉ bản thứ hai
+    /// cần): bản đầu tiên không tốn stat/GetFullPath cho nó.
+    /// </summary>
+    public IReadOnlyList<string> ExistingPaths => [.. Arguments
         .Where(a => File.Exists(a) || Directory.Exists(a))
         .Select(Path.GetFullPath)];
 
-    public static ShellLaunch Parse(IEnumerable<string> args)
+    public static ShellLaunch Parse(IEnumerable<string> args) => Parse(args, File.Exists, Directory.Exists);
+
+    /// <summary>Test seam: the filesystem probes are injected so a test can count the calls (each is a network round trip on a UNC path).</summary>
+    internal static ShellLaunch Parse(IEnumerable<string> args, Func<string, bool> fileExists, Func<string, bool> directoryExists)
     {
         ArgumentNullException.ThrowIfNull(args);
         var all = args.ToArray();
         var smoke = all.Any(a => string.Equals(a, SmokeArgument, StringComparison.Ordinal));
-        var normalized = LaunchArguments.Normalize(all.Where(a => !string.Equals(a, SmokeArgument, StringComparison.Ordinal)));
-        var initial = normalized.FirstOrDefault(File.Exists);
-        var initialFolder = normalized.FirstOrDefault(Directory.Exists);
+        var normalized = LaunchArguments.Normalize(all.Where(a => !string.Equals(a, SmokeArgument, StringComparison.Ordinal)), directoryExists);
+
+        // One pass: a path cannot be both a file and a folder, so a file argument is never also probed as a folder, and the scan
+        // stops once both the first file and the first folder are known.
+        string? initial = null;
+        string? initialFolder = null;
+        foreach (var arg in normalized)
+        {
+            if (initial is not null && initialFolder is not null) break;
+            if (initial is null && fileExists(arg)) initial = arg;
+            else if (initialFolder is null && directoryExists(arg)) initialFolder = arg;
+        }
+
         var launchFolder = initial is not null ? Path.GetDirectoryName(Path.GetFullPath(initial)) : initialFolder;
         return new ShellLaunch(normalized, initial, initialFolder, launchFolder, smoke);
     }

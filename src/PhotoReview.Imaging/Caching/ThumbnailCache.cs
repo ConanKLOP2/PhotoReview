@@ -35,6 +35,28 @@ public sealed class ThumbnailCache : IDisposable
     /// <summary>The start-up stale temp-file sweep started by the constructor; test seam.</summary>
     internal Task StartupCleanup { get; }
 
+    // BG-08: nothing writes <key>.png into the thumbnail directory any more (the embedded EXIF thumbnail is RAM-only), so a
+    // directory with no .png at start-up (the normal case) never gets one: skip the per-miss File.Exists.
+    // 1 = unknown or entries exist (probe the disk as before); 0 = the start-up probe found no .png.
+    private int _diskBranchEnabled = 1;
+
+    /// <summary>Test seam (BG-08): the existence check of a disk-cache entry (File.Exists in production).</summary>
+    internal Func<string, bool> DiskEntryExists { get; set; } = File.Exists;
+
+    private void ProbeDiskDirectory(string directory, ILog log)
+    {
+        DiskCacheStore.DeleteStaleTempFiles(directory, DateTime.UtcNow, StartupTempCleanupMaxFiles, log);
+        try
+        {
+            if (!Directory.Exists(directory) || !Directory.EnumerateFiles(directory, "*.png").Any())
+                Volatile.Write(ref _diskBranchEnabled, 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            log.Error($"Thumbnail directory probe failed: {directory}", ex);
+        }
+    }
+
     /// <summary>Test seam (RV-I10): receives the shared (Lazy) load task each caller waits on.</summary>
     internal Action<Task>? SharedLoadForTests { get; set; }
 
@@ -64,7 +86,7 @@ public sealed class ThumbnailCache : IDisposable
         // Atomic-write temp files orphaned by a killed process (see DiskCacheStore.TempFilePattern); off the caller's thread.
         var directory = _diskDirectory;
         var cleanupLog = _log;
-        StartupCleanup = Task.Run(() => DiskCacheStore.DeleteStaleTempFiles(directory, DateTime.UtcNow, StartupTempCleanupMaxFiles, cleanupLog));
+        StartupCleanup = DiskCacheStore.RunAfterStartupDelay(() => ProbeDiskDirectory(directory, cleanupLog));
         _ramCache = new BoundedLruCache<string, IDecodedImage>(_maxRamBytes, EstimateBytes, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -74,7 +96,20 @@ public sealed class ThumbnailCache : IDisposable
     /// thread) -- instead of a fresh <see cref="FileInfo"/> on the calling thread. Null falls back to that stat.
     /// Freshness is the caller's stat's: a key built from it names exactly that Length/LastWriteUtc version.
     /// </summary>
-    public Task<IDecodedImage?> GetAsync(string sourcePath, FileStat? knownStat, CancellationToken cancellationToken = default)
+    /// <param name="startDelay">
+    /// BG-03: how long the shared load waits before it reads the source (zero outside a key-held burst, see the viewer decode delay).
+    /// </param>
+    /// <param name="skipStartToken">
+    /// BG-03: when this token is cancelled before the load starts (the navigation that asked for the thumbnail was superseded, so the
+    /// image is never shown), the load is skipped and yields null ("no thumbnail"; nothing is cached, a later visit reads it then).
+    /// It only gates the START of the shared load; a load already reading runs to completion for every waiter.
+    /// </param>
+    public Task<IDecodedImage?> GetAsync(string sourcePath, FileStat? knownStat, CancellationToken cancellationToken = default) =>
+        GetAsync(sourcePath, knownStat, TimeSpan.Zero, CancellationToken.None, cancellationToken);
+
+    /// <inheritdoc cref="GetAsync(string, FileStat?, CancellationToken)"/>
+    public Task<IDecodedImage?> GetAsync(string sourcePath, FileStat? knownStat, TimeSpan startDelay, CancellationToken skipStartToken,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         // D04 perf: ThumbEnd(source=ram) covers the key build (one stat) + RAM lookup.
@@ -110,7 +145,7 @@ public sealed class ThumbnailCache : IDisposable
         }
 
         var lazy = _inFlight.GetOrAdd(key, _ => new Lazy<Task<IDecodedImage?>>(
-            () => LoadOrCreateAsync(fullPath, key, disposeToken),
+            () => LoadOrCreateAsync(fullPath, key, startDelay, skipStartToken, disposeToken),
             LazyThreadSafetyMode.ExecutionAndPublication));
 
         return AwaitAndCacheAsync(key, lazy, cancellationToken);
@@ -162,9 +197,17 @@ public sealed class ThumbnailCache : IDisposable
         return image;
     }
 
-    private async Task<IDecodedImage?> LoadOrCreateAsync(string sourcePath, string key, CancellationToken cancellationToken)
+    private async Task<IDecodedImage?> LoadOrCreateAsync(string sourcePath, string key, TimeSpan startDelay, CancellationToken skipStartToken,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (skipStartToken.IsCancellationRequested) return null;
+        if (startDelay > TimeSpan.Zero)
+        {
+            try { await Task.Delay(startDelay, skipStartToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return null; }
+            cancellationToken.ThrowIfCancellationRequested();
+        }
         // D04 perf: runs under the nav of whoever started this shared (Lazy) load; the AsyncLocal is
         // read before the first await, although it would flow across ConfigureAwait(false) too.
         var perf = PhotoReviewPerf.Log.IsEnabled();
@@ -172,7 +215,7 @@ public sealed class ThumbnailCache : IDisposable
         var perfNav = perf ? PhotoReviewPerf.NavContext : 0;
         var perfPathId = perf ? PhotoReviewPerf.PathId(sourcePath) : "";
         var cachePath = Path.Combine(_diskDirectory, key + ".png");
-        if (File.Exists(cachePath))
+        if (Volatile.Read(ref _diskBranchEnabled) == 1 && DiskEntryExists(cachePath))
         {
             try
             {

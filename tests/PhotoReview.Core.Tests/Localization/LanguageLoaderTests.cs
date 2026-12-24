@@ -311,4 +311,42 @@ public sealed class LanguageLoaderTests
         Assert.Equal("Tiêu đề", localizer.Get(Key));
         Assert.True(LocTestCatalogs.HasWarning(localizer.Warnings, "unknown key 'no.such.key'"));
     }
+    [Fact]
+    public void Load_WithSnapshot_ReadsNoFileAgainAndMatchesAColdLoad()
+    {
+        AddCatalog(ShippedDir, "vi.json", "vi", "Tieng Viet", title: "Tieu de");
+        AddCatalog(ShippedDir, "en.json", "en", "English");
+        AddCatalog(UserDir, "fr.json", "fr", "Francais");
+        var loader = CreateLoader();
+        var snapshot = loader.ReadSnapshot();
+
+        var statCalls = 0;
+        _fs.StatHook = _ => { statCalls++; return null; };
+        var warm = loader.Load("vi", null, snapshot);
+
+        Assert.Equal(0, statCalls); // the snapshot already holds every parsed catalog
+        Assert.Equal("Tieu de", warm.Get(Key));
+
+        var cold = loader.Load("vi");
+        Assert.Equal(3, statCalls); // one stat per catalog file without a snapshot
+        Assert.Equal(cold.Code, warm.Code);
+        Assert.Equal(cold.Get(Key), warm.Get(Key));
+    }
+
+    [Fact]
+    public void ReadSnapshot_ReadsEachCatalogFileOnce()
+    {
+        AddCatalog(ShippedDir, "vi.json", "vi", "Tieng Viet");
+        AddCatalog(ShippedDir, "en.json", "en", "English");
+        AddCatalog(UserDir, "fr.json", "fr", "Francais");
+        var statCalls = 0;
+        _fs.StatHook = _ => { statCalls++; return null; };
+
+        var loader = CreateLoader();
+        var snapshot = loader.ReadSnapshot();
+        loader.Load("vi", null, snapshot);
+        loader.Load("fr", null, snapshot);
+
+        Assert.Equal(3, statCalls);
+    }
 }

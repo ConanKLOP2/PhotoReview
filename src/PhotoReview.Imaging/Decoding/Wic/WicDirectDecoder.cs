@@ -34,6 +34,13 @@ public sealed class WicDirectDecoder : IImageDecoder
     /// <summary>Memory seam for the output-size guard (total available, current load); tests inject a small machine.</summary>
     internal Func<(long TotalAvailable, long Load)> MemoryInfo { get; init; } = MemoryHeadroom.ReadGcMemoryInfo;
 
+    /// <summary>
+    /// IMG-LOH-STREAM-BUFFER: the file stream's internal buffer. 1 MiB was a zero-initialised Large Object Heap array per decoded
+    /// image (about 2 GB of LOH churn for a 1900-photo whole-folder preload, driving gen2 GCs); WIC reads in chunks well under
+    /// that and the SequentialScan hint already gives OS read-ahead, so a buffer below the 85,000 byte LOH threshold is enough.
+    /// </summary>
+    internal const int StreamBufferBytes = 64 * 1024;
+
     public IDecodedImage Decode(DecodeRequest request)
     {
         // With pre-read bytes the path is only a label (TurboJpeg accepts any); a file is opened only without them.
@@ -41,7 +48,7 @@ public sealed class WicDirectDecoder : IImageDecoder
 
         Stream Open() => request.Bytes.HasValue
             ? ReadOnlyMemoryStreamFactory.Create(request.Bytes.Value)
-            : _sourceReader.OpenSource(request.Path, request.Priority, 1024 * 1024);
+            : _sourceReader.OpenSource(request.Path, request.Priority, StreamBufferBytes);
 
         // Opening the source stays outside the data-fault handlers: an ArgumentException from it is a caller bug, not bad data.
         using (var stream = Open())

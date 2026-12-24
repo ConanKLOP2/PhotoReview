@@ -735,6 +735,34 @@ public sealed partial class ImagePresenterTests : IDisposable
         Assert.False(previewService.HasInflightPreview(previewService.GetCurrentCacheKey(f1)));
     }
 
+    [Fact(DisplayName = "BG-03: a superseded navigation never reads the embedded thumbnail of the image it passed over")]
+    public async Task PresentAsync_SupersededNavigation_DoesNotReadItsEmbeddedThumbnail()
+    {
+        var f1 = CreateFakeImageFile("bg03-passed.jpg");
+        var f2 = CreateFakeImageFile("bg03-current.jpg");
+        _catalog.Reset([f1, f2]);
+        var reads = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var thumbnailCache = new ThumbnailCache(PixelBufferImageCodec.Instance,
+            diskDirectory: Path.Combine(_tempDir, "bg03-thumbs"),
+            embeddedThumbnailReader: (path, _) =>
+            {
+                reads.Enqueue(path);
+                return Task.FromResult<IDecodedImage?>(null);
+            });
+        var presenter = CreatePresenterWithServices(CreatePreviewService(new RecordingDecoder()), thumbnailCache);
+
+        _preloadController.ViewerDecodeDelay = TimeSpan.FromSeconds(30); // burst: the first navigation waits before reading
+        var first = presenter.PresentAsync(0);
+        // The first navigation must get past its (off-thread) stat and ask for the preview delay and the thumbnail delay before it is superseded.
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _preloadController.ViewerDecodeDelayCalls) >= 2, TimeSpan.FromSeconds(10)));
+        _preloadController.ViewerDecodeDelay = TimeSpan.Zero;
+        var second = presenter.PresentAsync(1);
+
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal([f2], reads.ToArray());
+    }
+
     [Fact(DisplayName = "A superseded navigation whose preview decode later fails leaves no unobserved task exception (R2-F-29)")]
     public async Task PresentAsync_SupersededNavigation_ObservesLaterPreviewFault()
     {
@@ -930,7 +958,13 @@ public sealed partial class ImagePresenterTests : IDisposable
 
         public void NotifyNavigation(int index) => NotifyNavigationCalls.Add(index);
 
-        public TimeSpan GetViewerDecodeDelay() => ViewerDecodeDelay;
+        public int ViewerDecodeDelayCalls;
+
+        public TimeSpan GetViewerDecodeDelay()
+        {
+            Interlocked.Increment(ref ViewerDecodeDelayCalls);
+            return ViewerDecodeDelay;
+        }
 
         public Task PreloadAroundAsync(int center)
         {

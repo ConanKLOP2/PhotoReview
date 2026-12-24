@@ -9,6 +9,14 @@ public interface IPreloadTarget
 {
     bool TryGetCachedPreview(string path);
     bool TryGetCachedPreview(ImageCacheKey key);
+
+    /// <summary>
+    /// IMG-PRELOAD-DOUBLE-KICK-PROMOTE: same answer as <see cref="TryGetCachedPreview(ImageCacheKey)"/> but must not refresh the
+    /// entry's recency. The scheduler probes every image of the folder per pass; promoting them reorders eviction by scan order.
+    /// Defaults to the promoting lookup for targets without an LRU.
+    /// </summary>
+    bool PeekCachedPreview(ImageCacheKey key) => TryGetCachedPreview(key);
+
     Task PreloadAsync(string path, CancellationToken cancellationToken = default);
     ImageCacheKey GetCurrentCacheKey(string path);
 
@@ -35,4 +43,11 @@ public interface IPreloadTarget
     /// instead of the original (the source-bytes prefetch is skipped then). Default false for targets without one.
     /// </summary>
     bool HasDiskCachedPreview(ImageCacheKey key) => false;
+
+    /// <summary>
+    /// IMG-STALE-CACHE-FILL: drops cached previews that can no longer be hit because they belong to another folder than
+    /// <paramref name="entries"/> or to a decode box other than <paramref name="box"/>, so the whole-folder fill limit measures
+    /// the open folder only. Returns the bytes freed. Default 0 for targets without a real cache.
+    /// </summary>
+    long TrimStaleCache(IReadOnlyList<CatalogEntry> entries, DecodeBox box) => 0;
 }

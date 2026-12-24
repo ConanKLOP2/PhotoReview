@@ -1,3 +1,4 @@
+using PhotoReview.Core.Catalog;
 using PhotoReview.Imaging.Pixels;
 using PhotoReview.Shell.Rendering;
 
@@ -7,12 +8,12 @@ namespace PhotoReview.Shell.Win32.Viewing;
 internal interface IPrefetchHost
 {
     /// <summary>UI thread: đường dẫn của mục thứ <paramref name="index"/> trong danh mục (null khi ngoài phạm vi).</summary>
-    string? PathAt(int index);
+    CatalogEntry? EntryAt(int index);
 
     /// <summary>
     /// Có thể chạy trên thread nền (stat file để dựng khoá cache): buffer preview đã decode của từng đường dẫn, null nếu chưa có.
     /// </summary>
-    PixelBuffer?[] LookupCached(string[] paths);
+    PixelBuffer?[] LookupCached(CatalogEntry[] entries);
 
     /// <summary>Chạy <paramref name="work"/> ngoài UI thread.</summary>
     void RunBackground(Action work);
@@ -107,36 +108,31 @@ internal sealed class PresentationPrefetcher
 
         _lastIndex = index;
         var generation = ++_generation;
-        Pass(index, count, generation);
-        foreach (var delay in RetryDelaysMs)
-        {
-            _host.ScheduleOnUi(TimeSpan.FromMilliseconds(delay), () =>
-            {
-                if (generation == _generation)
-                {
-                    Pass(index, count, generation);
-                }
-            });
-        }
+        Pass(index, count, generation, attempt: 0);
     }
 
-    private void Pass(int index, int count, long generation)
+    /// <summary>
+    /// Một lượt tra cache. Lượt thử lại kế tiếp chỉ được hẹn khi lượt này còn thiếu một hàng xóm (chuỗi từng cái một, không hẹn
+    /// sẵn cả ba timer): khi mọi ứng viên đã có buffer thì một lần điều hướng chỉ tốn một lượt stat file, không timer, không
+    /// bài đăng UI thừa (và khi giữ phím mũi tên, không có timer nào bị bỏ phí vì lượt cũ).
+    /// </summary>
+    private void Pass(int index, int count, long generation, int attempt)
     {
-        var paths = new List<string>(Ahead + Behind);
+        var entries = new List<CatalogEntry>(Ahead + Behind);
         foreach (var candidate in Plan(count, index, _direction))
         {
-            if (_host.PathAt(candidate) is { } path)
+            if (_host.EntryAt(candidate) is { } entry)
             {
-                paths.Add(path);
+                entries.Add(entry);
             }
         }
 
-        if (paths.Count == 0)
+        if (entries.Count == 0)
         {
             return;
         }
 
-        var array = paths.ToArray();
+        var array = entries.ToArray();
         _host.RunBackground(() =>
         {
             var found = _host.LookupCached(array);
@@ -144,19 +140,32 @@ internal sealed class PresentationPrefetcher
             {
                 if (generation == _generation)
                 {
-                    Apply(found);
+                    var complete = Apply(found);
+                    if (!complete && attempt < RetryDelaysMs.Length)
+                    {
+                        _host.ScheduleOnUi(TimeSpan.FromMilliseconds(RetryDelaysMs[attempt]), () =>
+                        {
+                            if (generation == _generation)
+                            {
+                                Pass(index, count, generation, attempt + 1);
+                            }
+                        });
+                    }
                 }
             });
         });
     }
 
-    private void Apply(PixelBuffer?[] found)
+    /// <summary>Prefetch những gì đã có; true khi MỌI ứng viên đã có buffer (không cần thử lại).</summary>
+    private bool Apply(PixelBuffer?[] found)
     {
         _planned.Clear();
+        var complete = true;
         foreach (var pixels in found)
         {
             if (pixels is not { IsDisposed: false })
             {
+                complete = false;
                 continue;
             }
 
@@ -169,6 +178,7 @@ internal sealed class PresentationPrefetcher
         }
 
         PlanChanged?.Invoke(this, EventArgs.Empty);
+        return complete;
     }
 
     private static void Add(List<int> result, int count, int index)

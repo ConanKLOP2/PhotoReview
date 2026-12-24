@@ -156,15 +156,46 @@ public sealed class FrameClockTests
     {
         var time = new FakeTime(1_000);
         var timing = new DisplayTiming(LastVBlank: 900, RefreshPeriod: Period);
-        using var clock = new TimerFrameClock(new FixedDisplayClock(timing), 0, time.Read, Period);
-        FrameTick? tick = null;
-        clock.Frame += (_, e) => tick = e.Tick;
+        using var clock = new TimerFrameClock(new FixedDisplayClock(timing), 0, time.Read, fixedPeriod: null);
+        var ticks = new List<FrameTick>();
+        clock.Frame += (_, e) => ticks.Add(e.Tick);
 
         Assert.True(clock.OnSignaled());
+        Assert.Null(ticks[0].Timing);               // an isolated first frame does not ask the display clock (perf R1)
+        time.Now = clock.ScheduledFrame!.Value;
+        Assert.True(clock.OnSignaled());
 
-        Assert.NotNull(tick);
-        Assert.Equal(timing, tick.Value.Timing);
-        Assert.Equal((tick.Value.Timestamp - 1_000) * 1000.0 / Stopwatch.Frequency, tick.Value.RenderingTimeMs, 9);
+        Assert.Equal(2, ticks.Count);
+        Assert.Equal(timing, ticks[1].Timing);      // from the second consecutive frame on, the timing is the one Schedule fetched
+        Assert.Equal((ticks[1].Timestamp - 1_000) * 1000.0 / Stopwatch.Frequency, ticks[1].RenderingTimeMs, 9);
+    }
+
+    [Fact]
+    public void TimerClock_IsolatedFrame_NeverAsksTheDisplayClock_AndABurstAsksOncePerFrame()
+    {
+        var refresh = Stopwatch.Frequency / 100;
+        var time = new FakeTime(50_000_000);
+        var display = new CountingDisplayClock(new DisplayTiming(LastVBlank: 50_000_000 - (refresh / 3), RefreshPeriod: refresh));
+        using var clock = new TimerFrameClock(display, 0, time.Read, fixedPeriod: null);
+
+        for (var i = 0; i < 5; i++)
+        {
+            clock.RequestFrame();
+            Assert.True(clock.OnSignaled());       // one lone frame each, separated by idle gaps
+            time.Now += refresh * 5;
+        }
+
+        Assert.Equal(0, display.Calls);
+
+        EventHandler<FrameTickEventArgs> handler = (_, _) => { };
+        clock.Frame += handler;
+        Assert.Equal(0, display.Calls);            // arming for an isolated first frame asks nothing
+        Assert.True(clock.OnSignaled());           // the first frame is drawn; scheduling the SECOND one asks once
+        Assert.Equal(1, display.Calls);
+        time.Now = clock.ScheduledFrame!.Value;
+        Assert.True(clock.OnSignaled());           // one GetTiming per frame (Schedule), not two (Schedule + FrameTick)
+        Assert.Equal(2, display.Calls);
+        clock.Frame -= handler;
     }
 
     [Fact]
@@ -178,9 +209,9 @@ public sealed class FrameClockTests
 
         // Khung đầu sau khi rỗi: ngay (không chờ lưới); từ khung thứ hai (hoạt ảnh liên tục) neo điểm lưới vblank.
         Assert.Equal(time.Now, clock.ScheduledFrame!.Value);
-        Assert.Equal(refresh, clock.Period);
 
         Assert.True(clock.OnSignaled());
+        Assert.Equal(refresh, clock.Period);        // the period is learned once a frame follows the first one
         var second = clock.ScheduledFrame!.Value;
         Assert.Equal(timing.LastVBlank + refresh, second); // điểm lưới đầu >= (khung trước + nửa chu kỳ)
 
@@ -336,6 +367,17 @@ public sealed class FrameClockTests
         public long Now { get; set; } = start;
 
         public long Read() => Now;
+    }
+
+    private sealed class CountingDisplayClock(DisplayTiming timing) : IDisplayClock
+    {
+        public int Calls { get; private set; }
+
+        public DisplayTiming? GetTiming(IntPtr window)
+        {
+            Calls++;
+            return timing;
+        }
     }
 
     private sealed class FixedDisplayClock(DisplayTiming timing) : IDisplayClock

@@ -505,7 +505,7 @@ public sealed class PreviewImageServiceDiskCacheTests : IAsyncLifetime
 
         Assert.True(first.Downscaled && second.Downscaled);
         Assert.True(PhotoReview.Imaging.Pixels.PixelOps.HasAlpha(Assert.IsType<PhotoReview.Imaging.Pixels.PixelBuffer>(second.PlatformImage)));
-        Assert.Empty(written.Select(f => Path.GetRelativePath(diskDir, f)));
+        Assert.DoesNotContain(written.Select(f => Path.GetRelativePath(diskDir, f)), f => f != PreviewImageService.LegacyCleanupMarkerName); // the start-up legacy-sweep marker is not a cache entry
     }
 
     [Fact(DisplayName = "An opaque PNG preview is still persisted to the disk cache")]

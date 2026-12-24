@@ -39,7 +39,7 @@ public sealed class SourceReaderSeamMutationTests : IDisposable
     // ---- the injected reader is used, with the documented buffer size and priority lane ----
 
     [Fact]
-    public void WicDecode_InjectedReader_IsUsedWithOneMegabyteBufferAndTheRequestPriority()
+    public void WicDecode_InjectedReader_IsUsedWithTheStreamBufferAndTheRequestPriority()
     {
         var reader = new RecordingReader();
 
@@ -47,7 +47,7 @@ public sealed class SourceReaderSeamMutationTests : IDisposable
 
         Assert.Equal(64, decoded.PixelWidth);
         var call = Assert.Single(reader.Calls);
-        Assert.Equal((_plain, SourceReadPriority.Preload, 1024 * 1024), call);
+        Assert.Equal((_plain, SourceReadPriority.Preload, WicDirectDecoder.StreamBufferBytes), call);
     }
 
     [Fact]

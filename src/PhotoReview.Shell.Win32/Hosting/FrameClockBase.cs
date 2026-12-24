@@ -70,8 +70,15 @@ internal abstract class FrameClockBase : IFrameClock, IDisposable
         }
     }
 
-    /// <summary>Nhịp hiển thị hiện tại của màn hình chứa cửa sổ, nếu biết.</summary>
-    protected DisplayTiming? CurrentTiming() => _displayClock?.GetTiming(_window);
+    /// <summary>
+    /// Nhịp hiển thị hiện tại của màn hình chứa cửa sổ, nếu biết. Mỗi lần gọi là một <c>GetTiming</c> (syscall + khoá, và có thể
+    /// khởi động luồng vblank), nên lớp con chỉ gọi khi thật sự cần; kết quả mới nhất được nhớ trong <see cref="KnownTiming"/>
+    /// để <see cref="FrameTick.Timing"/> dùng lại thay vì hỏi lần hai cho mỗi khung.
+    /// </summary>
+    protected DisplayTiming? CurrentTiming() => KnownTiming = _displayClock?.GetTiming(_window);
+
+    /// <summary>Nhịp lấy được gần nhất (null = chưa hỏi, hoặc khung rỗi không cần hỏi); gắn vào <see cref="FrameTick.Timing"/>.</summary>
+    protected DisplayTiming? KnownTiming { get; set; }
 
     public void RequestFrame()
     {
@@ -139,7 +146,7 @@ internal abstract class FrameClockBase : IFrameClock, IDisposable
 
         _requested = false;
         TickCount++;
-        var tick = new FrameTick(frameTimestamp, (frameTimestamp - _epoch) * 1000.0 / Stopwatch.Frequency, CurrentTiming());
+        var tick = new FrameTick(frameTimestamp, (frameTimestamp - _epoch) * 1000.0 / Stopwatch.Frequency, KnownTiming);
         try
         {
             _frame?.Invoke(this, new FrameTickEventArgs(tick));

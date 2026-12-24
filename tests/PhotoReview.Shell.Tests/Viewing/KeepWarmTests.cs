@@ -217,6 +217,48 @@ public sealed class KeepWarmTests
         Assert.Single(h.Activations);
     }
 
+    [Fact(DisplayName = "BG-04: a minute of pure mouse movement keeps the GPU warm only a second past the last move, not five")]
+    public void MouseMoveOnly_WarmsForTheShortMouseWindowPastTheLastMove()
+    {
+        var h = new Harness();
+        var oneSecond = 1000L * Stopwatch.Frequency / 1000;
+        for (var i = 0; i < 1000; i++)           // ~60 s of movement, 60 ms apart
+        {
+            var before = h.Activations.Count;
+            Assert.False(h.Controller.TryHandle(new WindowMessage(1, WmMouseMove, 0, 0), out _));
+            if (h.Activations.Count > before)
+            {
+                Assert.Equal(h.Now + oneSecond, h.Activations[^1]);   // was h.Now + 5 s
+            }
+
+            h.AdvanceMs(60);
+        }
+
+        Assert.True(h.Activations.Count > 0);
+        Assert.True(h.Activations[^1] - h.Now <= oneSecond);
+    }
+
+    [Fact(DisplayName = "BG-04: a key press right after mouse movement still gets the full window (separate throttles)")]
+    public void KeyAfterMouseMove_StillExtendsTheFullWindow()
+    {
+        var h = new Harness();
+        h.Controller.TryHandle(new WindowMessage(1, WmMouseMove, 0, 0), out _);
+        h.AdvanceMs(10);
+
+        h.Controller.TryHandle(new WindowMessage(1, WmKeyDown, 0x27, 0), out _);
+
+        Assert.Equal(2, h.Activations.Count);
+        Assert.Equal(h.Now + (5000L * Stopwatch.Frequency / 1000), h.Activations[1]);
+    }
+
+    [Theory(DisplayName = "BG-04: the mouse-move window is configurable and never longer than the main window")]
+    [InlineData(null, 1000)]
+    [InlineData("0", 0)]
+    [InlineData("5000", 5000)]
+    [InlineData("x", 1000)]
+    public void MouseMoveWindow_IsParsed(string? value, int expected) =>
+        Assert.Equal(expected, Parse((KeepWarmOptions.MouseMoveWindowVariable, value)).MouseMoveWindowMs);
+
     [Fact]
     public void Constructor_RejectsNulls()
     {

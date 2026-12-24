@@ -338,7 +338,7 @@ public sealed class CompareViewModelTests
             compareHashEnabled: true,
             currentIndex: 0,
             totalFiles: 2,
-            getFileSize: p => p == HashPair.Item1 ? 10L : 20L);
+            getFileSize: _ => 10L); // equal lengths: different ones skip the hash (APP-COMPARE-HASH-SIZE)
 
     [Theory]
     [InlineData(true, false)]
@@ -362,7 +362,7 @@ public sealed class CompareViewModelTests
         Assert.Same(leftImage, vm.LeftImage);
         Assert.Same(rightImage, vm.RightImage);
         Assert.Equal(" (10 byte)", vm.LeftSizeText);
-        Assert.Equal(" (20 byte)", vm.RightSizeText);
+        Assert.Equal(" (10 byte)", vm.RightSizeText);
         Assert.Equal(" | hash không xác định", vm.HashText);
         Assert.Contains(" | hash không xác định", vm.StatusText, StringComparison.Ordinal);
     }

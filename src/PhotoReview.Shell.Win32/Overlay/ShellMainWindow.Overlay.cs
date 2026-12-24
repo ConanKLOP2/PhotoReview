@@ -76,6 +76,13 @@ internal sealed partial class ShellMainWindow
             ClientOriginOnScreenDip = ClientOriginOnScreenDip,
             OnCommandFailed = OnOverlayCommandFailed,
             OnMenuFailed = ex => ReportMenuFailed("ToolsMenu", ex),
+            WakeTimerFactory = onUi => new UiWakeTimer(onUi, action => _dispatcher.Post(() =>
+            {
+                if (!_disposed)
+                {
+                    action();
+                }
+            })),
         });
         _overlay = overlay;
         overlay.Update(OverlayModel.From(_viewModel));
