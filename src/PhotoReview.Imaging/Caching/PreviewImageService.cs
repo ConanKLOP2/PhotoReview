@@ -744,6 +744,17 @@ public sealed class PreviewImageService : IPreloadTarget
         catch (UnauthorizedAccessException) { image = default!; return false; }
     }
 
+    /// <summary>Builds the key from the entry's scanned length/write time (no stat) when it carries them.</summary>
+    public bool TryGetCachedPreview(CatalogEntry entry, out IDecodedImage image)
+    {
+        try
+        {
+            return TryGetCachedPreview(GetCurrentCacheKey(entry), out image);
+        }
+        catch (IOException) { image = default!; return false; }
+        catch (UnauthorizedAccessException) { image = default!; return false; }
+    }
+
     public bool TryGetCachedPreview(ImageCacheKey key, out IDecodedImage image)
     {
         try

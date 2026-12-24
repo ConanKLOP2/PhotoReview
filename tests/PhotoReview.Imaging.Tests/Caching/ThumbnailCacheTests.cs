@@ -119,8 +119,9 @@ public sealed class ThumbnailCacheTests : IDisposable
     public async Task CorruptCachedThumbnailThatCannotBeDeleted_LogsTheFailedDelete()
     {
         var log = new RecordingLog();
-        using var cache = new ThumbnailCache(PixelBufferImageCodec.Instance, _diskDir, maxRamBytes: 16 * 1024 * 1024, log: log);
+        // The entry exists before the cache starts (BG-08: a directory without a .png at start-up skips the disk branch).
         var cached = ThumbnailCacheFiles.Write(_diskDir, _jpegWithThumbnailPath, ValidPng1x1);
+        using var cache = new ThumbnailCache(PixelBufferImageCodec.Instance, _diskDir, maxRamBytes: 16 * 1024 * 1024, log: log);
 
         // Corrupt the file, then hold it open without FileShare.Delete: reading still works (and fails to decode), deleting cannot.
         File.WriteAllBytes(cached, [1, 2, 3, 4]);

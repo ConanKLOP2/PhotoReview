@@ -229,6 +229,20 @@ public sealed class PreviewImageServiceMutationTests : IAsyncLifetime, IDisposab
         Assert.True(File.Exists(other));
     }
 
+    [Fact(DisplayName = "BG-01: a cached preview is found from the catalog entry's scanned stat without touching the file")]
+    public async Task TryGetCachedPreview_Entry_DoesNotStatTheFile()
+    {
+        var path = Source("bg01.jpg");
+        var info = new FileInfo(path);
+        var entry = new CatalogEntry(path).WithMetadata(info.Length, info.LastWriteTimeUtc);
+        var service = Create(new RecordingDecoder(), null);
+        await service.GetPreviewAsync(path).WaitAsync(Timeout);
+        File.Delete(path);   // any stat of the path would now throw (key build) or miss
+
+        Assert.True(service.TryGetCachedPreview(entry, out var cached));
+        Assert.NotNull(cached);
+    }
+
     [Fact(DisplayName = "The RAW full decoder factory runs only when a RAW zoom is requested with the setting on, and only once")]
     public void IsRawFullDecodeRequest_ResolvesTheFactoryLazilyAndOnce()
     {

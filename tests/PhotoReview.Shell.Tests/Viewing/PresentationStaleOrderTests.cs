@@ -311,9 +311,11 @@ public sealed class PresentationStaleOrderTests
 
         public Dictionary<string, PixelBuffer> Cache { get; } = [];
 
-        public string? PathAt(int index) => index >= 0 && index < 10 ? $"p{index}" : null;
+        public PhotoReview.Core.Catalog.CatalogEntry? EntryAt(int index) =>
+            index >= 0 && index < 10 ? new PhotoReview.Core.Catalog.CatalogEntry($"p{index}") : null;
 
-        public PixelBuffer?[] LookupCached(string[] paths) => [.. paths.Select(path => Cache.GetValueOrDefault(path))];
+        public PixelBuffer?[] LookupCached(PhotoReview.Core.Catalog.CatalogEntry[] entries) =>
+            [.. entries.Select(e => Cache.GetValueOrDefault(e.Path))];
 
         public void RunBackground(Action work) => _background.Add(work);
 

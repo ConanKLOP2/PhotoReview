@@ -1,3 +1,4 @@
+using PhotoReview.Core.Catalog;
 using PhotoReview.Imaging.Pixels;
 using PhotoReview.Shell.Rendering;
 
@@ -7,12 +8,12 @@ namespace PhotoReview.Shell.Win32.Viewing;
 internal interface IPrefetchHost
 {
     /// <summary>UI thread: đường dẫn của mục thứ <paramref name="index"/> trong danh mục (null khi ngoài phạm vi).</summary>
-    string? PathAt(int index);
+    CatalogEntry? EntryAt(int index);
 
     /// <summary>
     /// Có thể chạy trên thread nền (stat file để dựng khoá cache): buffer preview đã decode của từng đường dẫn, null nếu chưa có.
     /// </summary>
-    PixelBuffer?[] LookupCached(string[] paths);
+    PixelBuffer?[] LookupCached(CatalogEntry[] entries);
 
     /// <summary>Chạy <paramref name="work"/> ngoài UI thread.</summary>
     void RunBackground(Action work);
@@ -117,21 +118,21 @@ internal sealed class PresentationPrefetcher
     /// </summary>
     private void Pass(int index, int count, long generation, int attempt)
     {
-        var paths = new List<string>(Ahead + Behind);
+        var entries = new List<CatalogEntry>(Ahead + Behind);
         foreach (var candidate in Plan(count, index, _direction))
         {
-            if (_host.PathAt(candidate) is { } path)
+            if (_host.EntryAt(candidate) is { } entry)
             {
-                paths.Add(path);
+                entries.Add(entry);
             }
         }
 
-        if (paths.Count == 0)
+        if (entries.Count == 0)
         {
             return;
         }
 
-        var array = paths.ToArray();
+        var array = entries.ToArray();
         _host.RunBackground(() =>
         {
             var found = _host.LookupCached(array);

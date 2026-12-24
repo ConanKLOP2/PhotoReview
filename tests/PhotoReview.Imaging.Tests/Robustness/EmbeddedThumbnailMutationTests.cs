@@ -65,9 +65,9 @@ public sealed class EmbeddedThumbnailMutationTests : IDisposable
         var source = Path.Combine(_dir, "with-thumb.jpg");
         await File.WriteAllBytesAsync(source, EmbeddedThumbnailJpegFixture.CreateWithThumbnail(mainSize: 48, thumbnailSize: 16));
         var diskDir = Path.Combine(_dir, "disk");
-        using var cache = new PhotoReview.Imaging.Caching.ThumbnailCache(PixelBufferImageCodec.Instance, diskDir, maxRamBytes: 16 * 1024 * 1024);
         var seed = PhotoReview.TestSupport.TestImages.OpaquePng;
-        var cached = PhotoReview.Imaging.Tests.Caching.ThumbnailCacheFiles.Write(diskDir, source, seed);
+        var cached = PhotoReview.Imaging.Tests.Caching.ThumbnailCacheFiles.Write(diskDir, source, seed); // before the cache starts (BG-08 probe)
+        using var cache = new PhotoReview.Imaging.Caching.ThumbnailCache(PixelBufferImageCodec.Instance, diskDir, maxRamBytes: 16 * 1024 * 1024);
         Assert.NotNull(await cache.GetAsync(source, null));
         var rng = new Random(8);
         var failures = new List<string>();

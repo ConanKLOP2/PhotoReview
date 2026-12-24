@@ -1,3 +1,4 @@
+using PhotoReview.Core.Catalog;
 using PhotoReview.Imaging.Pixels;
 using PhotoReview.Shell.Rendering;
 using PhotoReview.Shell.Tests.Rendering;
@@ -234,13 +235,13 @@ public sealed class PresentationPrefetcherTests : IDisposable
 
         public string[] LastLookup { get; private set; } = [];
 
-        public string? PathAt(int index) => index >= 0 && index < 10 ? $"p{index}" : null;
+        public CatalogEntry? EntryAt(int index) => index >= 0 && index < 10 ? new CatalogEntry($"p{index}") : null;
 
-        public PixelBuffer?[] LookupCached(string[] paths)
+        public PixelBuffer?[] LookupCached(CatalogEntry[] entries)
         {
-            LastLookup = paths;
+            LastLookup = [.. entries.Select(e => e.Path)];
             LookupCalls++;
-            return [.. paths.Select(path => Cache.GetValueOrDefault(path))];
+            return [.. LastLookup.Select(path => Cache.GetValueOrDefault(path))];
         }
 
         public void RunBackground(Action work)

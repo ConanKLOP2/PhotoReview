@@ -91,6 +91,9 @@ public sealed class ReviewCatalog
     /// <summary>Returns the path at <paramref name="index"/> without allocating the full Paths array.</summary>
     public string PathAt(int index) => _entries[index].Path;
 
+    /// <summary>Returns the entry at <paramref name="index"/> (carries the folder scan's length/write time).</summary>
+    public CatalogEntry EntryAt(int index) => _entries[index];
+
     /// <summary>
     /// Finds the zero-based index of the entry with the specified path, using ordinal case-insensitive comparison.
     /// Returns -1 if not found.
