@@ -43,6 +43,12 @@ internal sealed class ShellOverlayOptions
 
     public long? TicksPerSecond { get; init; }
 
+    /// <summary>
+    /// Bộ hẹn giờ thức dậy đúng hạn chót cho auto-hide (production: <see cref="UiWakeTimer"/>). Null = đếm theo từng khung của
+    /// <see cref="Clock"/> (test/dự phòng), tức đồng hồ khung bị đánh thức mỗi chu kỳ làm tươi suốt thời gian chờ.
+    /// </summary>
+    public Func<Action, IWakeTimer>? WakeTimerFactory { get; init; }
+
     /// <summary><see cref="Animator"/> ticksPerSecond (test).</summary>
     public long? AnimatorTicksPerSecond { get; init; }
 }
@@ -101,8 +107,8 @@ internal sealed class ShellOverlay : IDisposable
             ? new Animator(options.Clock, _host.Resolve, tps)
             : new Animator(options.Clock, _host.Resolve);
         _animator.Changed += OnAnimationChanged;
-        _toolbarTimer = new FrameDelayTimer(options.Clock, OnToolbarHideTimer, options.Timestamp, options.TicksPerSecond);
-        _infoTimer = new FrameDelayTimer(options.Clock, OnInfoIdleTimer, options.Timestamp, options.TicksPerSecond);
+        _toolbarTimer = new FrameDelayTimer(options.Clock, OnToolbarHideTimer, options.Timestamp, options.TicksPerSecond, options.WakeTimerFactory);
+        _infoTimer = new FrameDelayTimer(options.Clock, OnInfoIdleTimer, options.Timestamp, options.TicksPerSecond, options.WakeTimerFactory);
 
         Toolbar.OpenFolder.Clicked += (_, _) => RunGuarded(Tr.MainMenuOpenFolder.TrimEnd('…', '.', ' '), _options.Commands.OpenFolderAsync);
         Toolbar.Settings.Clicked += (_, _) => _options.Commands.ShowSettings();
@@ -156,6 +162,13 @@ internal sealed class ShellOverlay : IDisposable
         }
 
         OverlayModel old = _model;
+        if (old.Equals(model))
+        {
+            // Value-equal snapshot (MainViewModel raises many property changes that do not feed the overlay): nothing to
+            // re-apply, and no frame to request for an unchanged picture (perf R6).
+            return;
+        }
+
         _model = model;
         ApplyModel();
         if (old.HasImages != model.HasImages)
@@ -455,12 +468,14 @@ internal sealed class ShellOverlay : IDisposable
     private void NoteInfoActivity()
     {
         _infoIdleElapsed = false;
-        _infoTimer.Stop();
         ApplyInfoOverlayVisibility();
         if (_infoWasKeptVisible)
         {
+            _infoTimer.Stop();
             return; // không gì có thể ẩn lúc này (tắt tính năng, thông điệp, compare, cửa sổ không active): không đếm
         }
+
+        // Start khi đang chạy chỉ đặt lại hạn chót: không Stop+Start (hai lần đăng ký/huỷ delegate) ở mỗi lần chuột di chuyển.
 
         _infoTimer.Start(TimeSpan.FromMilliseconds(Math.Max(1, InfoOverlayAutoHidePolicy.DelayMs(_options.Settings()))));
     }

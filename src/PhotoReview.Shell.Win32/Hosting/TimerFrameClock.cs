@@ -108,28 +108,29 @@ internal sealed unsafe class TimerFrameClock : FrameClockBase
 
     private void Schedule(long now)
     {
-        var timing = CurrentTiming();
-        if (_fixedPeriod is null && timing is { RefreshPeriod: > 0 } known)
-        {
-            _period = known.RefreshPeriod;
-        }
-
         long next;
-        if (_fixedPeriod is null && (!_hasLastFrame || now - _lastFrame >= _period) && timing is { RefreshPeriod: > 0 })
+        if (_fixedPeriod is not null)
+        {
+            next = !_hasLastFrame ? now : Math.Max(now, _lastFrame + _period);
+        }
+        else if (!_hasLastFrame || now - _lastFrame >= _period)
         {
             // perf(gate 3): màn hình đang rỗi (không khung nào trong chu kỳ vừa qua) thì vẽ NGAY thay vì chờ điểm lưới vblank kế:
             // flip-model Present vẫn được DWM lấy ở vblank kế, nên hình hiện ra cùng lúc hoặc sớm hơn một chu kỳ, còn key->frame
             // bớt trung bình nửa chu kỳ chờ. Từ khung thứ hai trở đi (hoạt ảnh liên tục) vẫn neo lưới như cũ.
+            // Khung rỗi KHÔNG hỏi IDisplayClock: nhịp không dùng tới, và lần hỏi đầu sẽ khởi động luồng vblank Highest-priority
+            // chạy 1,5 s cho một khung lẻ (perf R1). Luồng chỉ bắt đầu từ khung liền sau.
+            KnownTiming = null;
             next = now;
         }
-        else if (_fixedPeriod is null && timing is { RefreshPeriod: > 0 } grid)
+        else if (CurrentTiming() is { RefreshPeriod: > 0 } grid)
         {
-            var earliest = !_hasLastFrame ? now : Math.Max(now, _lastFrame + (_period / 2));
-            next = NextGridPoint(grid, earliest);
+            _period = grid.RefreshPeriod;
+            next = NextGridPoint(grid, Math.Max(now, _lastFrame + (_period / 2)));
         }
         else
         {
-            next = !_hasLastFrame ? now : Math.Max(now, _lastFrame + _period);
+            next = Math.Max(now, _lastFrame + _period);
         }
 
         _due = next;

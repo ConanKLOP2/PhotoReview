@@ -1,6 +1,9 @@
+using System.Diagnostics;
 using PhotoReview.App.Input;
 using PhotoReview.App.Menus;
 using PhotoReview.Shell.Rendering;
+using PhotoReview.Shell.Tests.Hosting;
+using PhotoReview.Shell.Win32.Hosting;
 using PhotoReview.Shell.Win32.Overlay;
 
 namespace PhotoReview.Shell.Tests.Overlay;
@@ -99,6 +102,152 @@ public sealed class FrameDelayTimerTests
         timer.Dispose();
         Assert.Throws<ObjectDisposedException>(() => timer.Start(TimeSpan.FromMilliseconds(1)));
         Assert.Throws<ArgumentOutOfRangeException>(() => new FrameDelayTimer(clock, () => { }, null, 0));
+    }
+}
+
+/// <summary>perf R4: hẹn giờ auto-hide thức dậy đúng hạn chót, không đánh thức đồng hồ khung mỗi chu kỳ làm tươi.</summary>
+[Trait("Category", "HotPath")]
+public sealed class FrameDelayTimerWakeTests
+{
+    [Fact]
+    public void WithAWakeTimer_StartNeitherSubscribesNorRequestsFrames_AndFiresOnceOnTheWake()
+    {
+        var clock = new FakeFrameClock();
+        var wake = new FakeWake();
+        long now = 0;
+        var fired = 0;
+        using var timer = new FrameDelayTimer(clock, () => fired++, () => now, 1000, onUi => wake.Bind(onUi));
+
+        timer.Start(TimeSpan.FromMilliseconds(1500));
+
+        Assert.True(timer.IsRunning);
+        Assert.Equal(0, clock.SubscriberCount);
+        Assert.Equal(0, clock.RequestFrameCount);
+        Assert.Equal([TimeSpan.FromMilliseconds(1500)], wake.Armed);
+
+        now = 1500;
+        wake.Fire();
+
+        Assert.Equal(1, fired);
+        Assert.False(timer.IsRunning);
+        wake.Fire();                                   // a duplicate wake-up does nothing
+        Assert.Equal(1, fired);
+    }
+
+    [Fact]
+    public void EarlyWake_RearmsForTheRemainder_AndStopCancels()
+    {
+        var clock = new FakeFrameClock();
+        var wake = new FakeWake();
+        long now = 0;
+        var fired = 0;
+        using var timer = new FrameDelayTimer(clock, () => fired++, () => now, 1000, onUi => wake.Bind(onUi));
+        timer.Start(TimeSpan.FromMilliseconds(500));
+
+        now = 499;                                     // timer rounding woke us early
+        wake.Fire();
+        Assert.Equal(0, fired);
+        Assert.Equal(TimeSpan.FromMilliseconds(1), wake.Armed[^1]);
+
+        timer.Stop();
+        Assert.Equal(1, wake.Cancels);
+        now = 600;
+        wake.Fire();                                   // a wake-up already queued before Stop
+        Assert.Equal(0, fired);
+    }
+
+    [Fact]
+    public void RestartWhileRunning_ReplacesTheDeadline_AndAStaleWakeDoesNotFireEarly()
+    {
+        var clock = new FakeFrameClock();
+        var wake = new FakeWake();
+        long now = 0;
+        var fired = 0;
+        using var timer = new FrameDelayTimer(clock, () => fired++, () => now, 1000, onUi => wake.Bind(onUi));
+        timer.Start(TimeSpan.FromMilliseconds(500));
+        now = 400;
+        timer.Start(TimeSpan.FromMilliseconds(500));   // new deadline 900
+
+        now = 500;
+        wake.Fire();                                   // the old wake-up, posted before the restart
+        Assert.Equal(0, fired);
+        now = 900;
+        wake.Fire();
+        Assert.Equal(1, fired);
+    }
+
+    [Fact]
+    public void ARealTimerFrameClock_IsNeverArmed_WhileAWakeTimerCounts_ButTicksEveryFrameWithout()
+    {
+        var period = Stopwatch.Frequency / 60;
+        var time = new FrameClockTests.FakeTime(1_000);
+
+        using var plainClock = new TimerFrameClock(null, 0, time.Read, period);
+        using var plain = new FrameDelayTimer(plainClock, () => { }, time.Read, Stopwatch.Frequency);
+        plain.Start(TimeSpan.FromMilliseconds(1500));
+        var plainTicks = 0;
+        while (plainClock.IsArmed && time.Now < 1_000 + Stopwatch.Frequency)
+        {
+            Assert.True(plainClock.OnSignaled());
+            plainTicks++;
+            time.Now += period;
+        }
+
+        time.Now = 1_000;
+        var wake = new FakeWake();
+        using var clock = new TimerFrameClock(null, 0, time.Read, period);
+        using var counted = new FrameDelayTimer(clock, () => { }, time.Read, Stopwatch.Frequency, onUi => wake.Bind(onUi));
+        counted.Start(TimeSpan.FromMilliseconds(1500));
+
+        Assert.True(plainTicks >= 50);                 // baseline: one wake-up per refresh while counting
+        Assert.False(clock.IsArmed);
+        Assert.Equal(0, clock.TickCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StartWhileRunning_DoesNotAllocate(bool withWakeTimer)
+    {
+        var clock = new FakeFrameClock();
+        var wake = new FakeWake();
+        using var timer = new FrameDelayTimer(clock, () => { }, () => 0, 1000, withWakeTimer ? onUi => wake.Bind(onUi) : null);
+        var delay = TimeSpan.FromMilliseconds(1500);
+        for (var i = 0; i < 64; i++) timer.Start(delay);
+        wake.Armed.Clear();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++)
+        {
+            timer.Start(delay);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    private sealed class FakeWake : IWakeTimer
+    {
+        private Action? _onUi;
+
+        public List<TimeSpan> Armed { get; } = new(2048);
+
+        public int Cancels { get; private set; }
+
+        public IWakeTimer Bind(Action onUi)
+        {
+            _onUi = onUi;
+            return this;
+        }
+
+        public void Arm(TimeSpan delay) => Armed.Add(delay);
+
+        public void Cancel() => Cancels++;
+
+        public void Fire() => _onUi!();
+
+        public void Dispose()
+        {
+        }
     }
 }
 
