@@ -60,34 +60,38 @@ public sealed class VBlankEstimator
 
     private DisplayTiming? Compute()
     {
+        if (_count < MinSamples) return null;
+        // Stack buffers (Capacity is a small constant): this runs on every vblank of the clock thread, so it must not allocate.
+        var n = _count - 1;
+        Span<long> intervals = stackalloc long[Capacity];
+        Span<long> sorted = stackalloc long[Capacity];
+        Span<long> counts = stackalloc long[Capacity];
+        intervals = intervals[..n];
+        sorted = sorted[..n];
+        counts = counts[..n];
+        for (var i = 0; i < n; i++) intervals[i] = Sample(i + 1) - Sample(i);
+        intervals.CopyTo(sorted);
+        sorted.Sort();
+        // Lower quartile: most intervals are one refresh; a missed vblank gives ~2 refreshes, a late wake-up
+        // followed by an on-time one gives slightly less than one, so the lower quartile is a safe base.
+        var baseline = (double)sorted[n / 4];
+        if (baseline <= 0) return null;
+        long refreshes = 0;
+        for (var i = 0; i < n; i++)
         {
-            if (_count < MinSamples) return null;
-            var intervals = new long[_count - 1];
-            for (var i = 0; i < intervals.Length; i++) intervals[i] = Sample(i + 1) - Sample(i);
-            var sorted = (long[])intervals.Clone();
-            Array.Sort(sorted);
-            // Lower quartile: most intervals are one refresh; a missed vblank gives ~2 refreshes, a late wake-up
-            // followed by an on-time one gives slightly less than one, so the lower quartile is a safe base.
-            var baseline = (double)sorted[sorted.Length / 4];
-            if (baseline <= 0) return null;
-            long refreshes = 0;
-            var counts = new long[intervals.Length];
-            for (var i = 0; i < intervals.Length; i++)
-            {
-                counts[i] = Math.Max(1, (long)Math.Round(intervals[i] / baseline));
-                refreshes += counts[i];
-            }
-            var period = (double)(Sample(_count - 1) - Sample(0)) / refreshes;
-            // Project every sample onto the latest vblank; the earliest projection has the least wake-up delay.
-            var latest = double.MaxValue;
-            long ahead = 0;
-            for (var i = _count - 1; i >= 0; i--)
-            {
-                latest = Math.Min(latest, Sample(i) + ahead * period);
-                if (i > 0) ahead += counts[i - 1];
-            }
-            return new DisplayTiming((long)Math.Round(latest), (long)Math.Round(period));
+            counts[i] = Math.Max(1, (long)Math.Round(intervals[i] / baseline));
+            refreshes += counts[i];
         }
+        var period = (double)(Sample(_count - 1) - Sample(0)) / refreshes;
+        // Project every sample onto the latest vblank; the earliest projection has the least wake-up delay.
+        var latest = double.MaxValue;
+        long ahead = 0;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            latest = Math.Min(latest, Sample(i) + ahead * period);
+            if (i > 0) ahead += counts[i - 1];
+        }
+        return new DisplayTiming((long)Math.Round(latest), (long)Math.Round(period));
     }
 
     private long Sample(int index) => _samples[(_next - _count + index + Capacity) % Capacity];

@@ -32,12 +32,14 @@ internal sealed unsafe class NativeTooltipHost : IOverlayTooltips
     private const uint WsPopup = 0x80000000;
     private const uint WsExTopmost = 0x00000008;
     private const uint IccWin95Classes = 0x4;
+    private const uint WmMouseMove = 0x0200;
     private const int CwUseDefault = unchecked((int)0x80000000);
 
     private readonly nint _owner;
     private nint _tip;
     private List<OverlayTooltip> _tools = [];
     private double _dpi = double.NaN;
+    private readonly TooltipRelayGate _gate = new();
 
     /// <param name="owner">Cửa sổ chủ (HWND shell); tooltip là cửa sổ popup sở hữu bởi nó.</param>
     public NativeTooltipHost(nint owner)
@@ -96,6 +98,7 @@ internal sealed unsafe class NativeTooltipHost : IOverlayTooltips
         }
 
         _tools = [.. tools];
+        _gate.Set(_tools.Select(t => PixelRect(t.Bounds, dpiScale)));
         for (int i = 0; i < _tools.Count; i++)
         {
             OverlayTooltip tool = _tools[i];
@@ -119,14 +122,21 @@ internal sealed unsafe class NativeTooltipHost : IOverlayTooltips
             return;
         }
 
+        short x = (short)(lParam & 0xFFFF);
+        short y = (short)((lParam >> 16) & 0xFFFF);
+        if (message == WmMouseMove && !_gate.ShouldRelayMove(x, y))
+        {
+            return; // pointer nowhere near a tool: nothing for the tooltip control to do (perf R5)
+        }
+
         var msg = new OverlayMsg
         {
             Hwnd = _owner,
             Message = message,
             WParam = wParam,
             LParam = lParam,
-            X = (short)(lParam & 0xFFFF),
-            Y = (short)((lParam >> 16) & 0xFFFF),
+            X = x,
+            Y = y,
         };
         OverlayNative.SendMessage(_tip, OverlayNative.TtmRelayEvent, 0, (nint)(&msg));
     }
@@ -172,6 +182,12 @@ internal sealed unsafe class NativeTooltipHost : IOverlayTooltips
 
         return true;
     }
+
+    private static (int Left, int Top, int Right, int Bottom) PixelRect(RectD bounds, double dpi) => (
+        (int)Math.Floor(bounds.X * dpi),
+        (int)Math.Floor(bounds.Y * dpi),
+        (int)Math.Ceiling((bounds.X + bounds.Width) * dpi),
+        (int)Math.Ceiling((bounds.Y + bounds.Height) * dpi));
 
     private OverlayToolInfo Info(int index, RectD bounds, double dpi, nint text) => new()
     {

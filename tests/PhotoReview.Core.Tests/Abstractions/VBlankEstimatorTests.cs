@@ -113,4 +113,22 @@ public sealed class VBlankEstimatorTests
         Assert.Equal(6, estimator.Count);
         Assert.Equal(100_000, Assert.NotNull(estimator.Current).RefreshPeriod);
     }
+
+    [Theory]
+    [MemberData(nameof(RefreshRates))]
+    public void SteadyState_Add_DoesNotAllocate(double hz)
+    {
+        var estimator = new VBlankEstimator();
+        const long origin = 5_000_000;
+        var index = 0;
+        long Observe() => origin + (long)Math.Round(index * Period(hz)) + ((index++ * 7919L) % 300); // small deterministic wake-up delay
+
+        for (var i = 0; i < 64; i++) estimator.Add(Observe());   // warm up: JIT, buffer full
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++) estimator.Add(Observe());
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.NotNull(estimator.Current);
+    }
 }
