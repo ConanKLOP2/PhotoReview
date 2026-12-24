@@ -176,7 +176,7 @@ public sealed class DiskCacheStore
         }
 
         Interlocked.Increment(ref _fullScanCount);
-        var remaining = PruneDirectory(_directory, _searchPattern, _maxBytes, _log);
+        var remaining = PruneDirectory(_directory, _searchPattern, _maxBytes, _log, PruneLowWaterBytes(_maxBytes));
         lock (_sizeGate)
         {
             // Writes noted while the scan ran may or may not have been enumerated; counting them again
@@ -203,8 +203,19 @@ public sealed class DiskCacheStore
     /// </summary>
     /// <returns>The bytes remaining, or -1 when the directory does not exist.</returns>
     public static long PruneDirectory(string directory, string searchPattern, long maxBytes, ILog? log = null)
+        => PruneDirectory(directory, searchPattern, maxBytes, log, maxBytes);
+
+    /// <summary>
+    /// IMG-DISK-PRUNE-SCAN: a store that is over quota prunes down to ~90% so the next few hundred writes do not each
+    /// trigger a full enumerate + sort of the directory (a cache sitting exactly at the quota did one per write).
+    /// </summary>
+    internal static long PruneLowWaterBytes(long maxBytes) => maxBytes - maxBytes / 10;
+
+    /// <summary>Starts deleting only when the total exceeds <paramref name="maxBytes"/>, then deletes until <paramref name="targetBytes"/>.</summary>
+    internal static long PruneDirectory(string directory, string searchPattern, long maxBytes, ILog? log, long targetBytes)
     {
         if (!System.IO.Directory.Exists(directory)) return -1;
+        if (targetBytes > maxBytes) targetBytes = maxBytes;
 
         // DirectoryInfo.EnumerateFiles yields FileInfo objects already filled from the directory scan (length, times), so no
         // per-file stat is needed afterwards.
@@ -212,9 +223,10 @@ public sealed class DiskCacheStore
             .OrderBy(info => info.LastAccessTimeUtc).ThenBy(info => info.CreationTimeUtc).ToList();
 
         var total = files.Sum(info => info.Length);
+        var goal = total > maxBytes ? targetBytes : maxBytes;
         foreach (var info in files)
         {
-            if (total <= maxBytes) break;
+            if (total <= goal) break;
             if (TryDelete(info.FullName, log))
             {
                 total -= info.Length;

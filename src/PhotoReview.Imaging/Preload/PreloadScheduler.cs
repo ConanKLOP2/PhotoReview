@@ -483,6 +483,8 @@ public sealed class PreloadScheduler : IDisposable
         var seenVersion = -1L;
         var seenShape = (Direction: 1, Lead: 0);
         var seenBox = DecodeBox.Unbounded;
+        CatalogEntry[]? trimmedEntries = null;
+        var trimmedBox = DecodeBox.Unbounded;
         var seenCalibrated = false;
         var seenWholeFolder = false;
         // The O(n) folder estimate only changes with the snapshot, the box or the calibration, not with every navigation.
@@ -595,7 +597,18 @@ public sealed class PreloadScheduler : IDisposable
                     // earliest preloaded -- the images right next to the user (estimate off, or other
                     // decodes such as compare/zoom sharing the cache).
                     if (seenWholeFolder && _target.CacheBytes >= _options.FullFolderThresholdBytes * WholeFolderCacheFillLimit
-                        && !InPreloadWindow(order.Current, orderCenter, seenShape, _options.Window)) break;
+                        && !InPreloadWindow(order.Current, orderCenter, seenShape, _options.Window))
+                    {
+                        // IMG-STALE-CACHE-FILL: the byte total counts previews of folders/boxes no longer open, which can never be hit
+                        // again; drop those once per (folder snapshot, box) before concluding the cache is full of this folder's images.
+                        if (!ReferenceEquals(trimmedEntries, entries) || trimmedBox != seenBox)
+                        {
+                            trimmedEntries = entries;
+                            trimmedBox = seenBox;
+                            _target.TrimStaleCache(entries, seenBox);
+                        }
+                        if (_target.CacheBytes >= _options.FullFolderThresholdBytes * WholeFolderCacheFillLimit) break;
+                    }
                     var entry = entries[order.Current];
                     var path = entry.Path;
                     if (queued.Contains(path)) continue;
@@ -608,7 +621,7 @@ public sealed class PreloadScheduler : IDisposable
                         _log.Warn($"Preload skipped, cannot stat: {path}"); // deleted between scan and stat
                         continue;
                     }
-                    if (_target.TryGetCachedPreview(key)) { _busyBackoff.RecordSuccess(path); continue; } // decoded by another route (viewer): its busy history no longer applies
+                    if (_target.PeekCachedPreview(key)) { _busyBackoff.RecordSuccess(path); continue; } // decoded by another route (viewer): its busy history no longer applies
                     // Busy recently (decoder queue full): not retried on every order rebuild, see PreloadBusyBackoff.
                     if (_busyBackoff.ShouldSkip(path, key)) continue;
                     queued.Add(path);
@@ -789,7 +802,7 @@ public sealed class PreloadScheduler : IDisposable
             var pathId = perf ? PhotoReviewPerf.PathId(path) : "";
             // If another task already decoded it while this one waited in the semaphore queue,
             // skip. Reuses the key built when this candidate was queued -- no stat.
-            if (_target.TryGetCachedPreview(key))
+            if (_target.PeekCachedPreview(key))
             {
                 stopwatch.Stop();
                 if (perf) PhotoReviewPerf.Log.PreloadItem(slot, pathId, queueWaitMs, "skipped", stopwatch.Elapsed.TotalMilliseconds);
@@ -816,7 +829,7 @@ public sealed class PreloadScheduler : IDisposable
                 // whatever GetCurrentCacheKey(path) resolved to at decode time, which can
                 // differ from the pre-decode `key` above if the source changed mid-flight.
                 var freshKey = _target.GetCurrentCacheKey(path);
-                var isHit = _target.TryGetCachedPreview(freshKey);
+                var isHit = _target.PeekCachedPreview(freshKey);
                 if (isHit)
                 {
                     lock (_preloadedKeysGate)

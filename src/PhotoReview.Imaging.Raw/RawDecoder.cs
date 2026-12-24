@@ -537,7 +537,7 @@ public sealed class RawDecoder : IImageDecoder
         // Validate before allocating: a corrupt/hostile range must not force a large allocation.
         if (count < 0 || offset < 0 || offset > stream.Length - count)
             throw new EndOfStreamException($"Embedded preview range is outside {path}");
-        var bytes = new byte[count];
+        var bytes = GC.AllocateUninitializedArray<byte>(count); // fully read below or the method throws
         stream.Seek(offset, SeekOrigin.Begin);
         var totalRead = 0;
         while (totalRead < bytes.Length)

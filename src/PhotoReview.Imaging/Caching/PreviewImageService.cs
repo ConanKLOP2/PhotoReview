@@ -66,14 +66,20 @@ public sealed class PreviewImageService : IPreloadTarget
     // needs its own bound: without one, a preload burst spawns one Task.Run per decoded
     // preview with no cap, competing with live decodes for CPU/disk and keeping each
     // bitmap's closure (and the RAM it references) alive until its write finishes.
-    // A small fixed worker pool with a bounded, drop-when-full queue caps that instead.
+    // A small fixed worker pool with a bounded queue caps that instead (a preview that finds it full is parked, see _persistDeferred).
     private const int PersistWorkerCount = 2;
     private const int PersistQueueCapacity = 16; // queued bitmaps stay alive outside the RAM cache budget until written
     // WP-04: the queue holds the decoded image itself (framework-agnostic); the worker borrows/copies its pixels through
     // _platformCodec (C-02 ToPixels) only when it actually writes.
     private readonly Channel<(IDecodedImage Image, string CachePath, long Epoch)> _persistQueue =
         Channel.CreateBounded<(IDecodedImage, string, long)>(
-            new BoundedChannelOptions(PersistQueueCapacity) { FullMode = BoundedChannelFullMode.DropWrite });
+            new BoundedChannelOptions(PersistQueueCapacity) { FullMode = BoundedChannelFullMode.Wait }); // Wait: a full TryWrite returns false (DropWrite returned true and silently lost the item)
+    // IMG-PERSIST-PRIORITY-DROP: a preview that found the queue full used to be dropped for good (the next session re-read its
+    // source). Only its identity is parked here (no bitmap, so no RAM held outside the cache budget); a worker that has caught up
+    // fetches the bitmap from the RAM cache again, or skips it when it was evicted meanwhile.
+    private const int PersistDeferredCapacity = 4096;
+    private readonly ConcurrentQueue<(ImageCacheKey Key, string CachePath, long Epoch)> _persistDeferred = new();
+    private int _persistDeferredCount;
     private readonly IPlatformImageCodec _platformCodec;
     private readonly Task[] _persistWorkers;
 
@@ -303,62 +309,91 @@ public sealed class PreviewImageService : IPreloadTarget
 
     private async Task RunPersistWorkerAsync()
     {
-        await foreach (var request in _persistQueue.Reader.ReadAllAsync().ConfigureAwait(false))
+        var reader = _persistQueue.Reader;
+        while (true)
         {
-            // The folder/cache may have moved on since this was queued (folder switch,
-            // Clear Cache): the RAM-cache epoch check upstream only stopped the bitmap
-            // from entering _cache, not this write, so re-check before doing any I/O.
-            if (request.Epoch != Volatile.Read(ref _cacheEpoch)) continue;
+            if (!reader.TryRead(out var request) && !TryTakeDeferredPersist(out request))
+            {
+                if (await reader.WaitToReadAsync().ConfigureAwait(false)) continue;
+                // Shut down: the queue is closed and empty; write what was parked while it was full, then stop.
+                while (TryTakeDeferredPersist(out request)) await PersistOneAsync(request).ConfigureAwait(false);
+                return;
+            }
+            await PersistOneAsync(request).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Next parked preview whose bitmap is still in the RAM cache and not yet on disk, or false when none is left.</summary>
+    private bool TryTakeDeferredPersist(out (IDecodedImage Image, string CachePath, long Epoch) request)
+    {
+        while (_persistDeferred.TryDequeue(out var parked))
+        {
+            Interlocked.Decrement(ref _persistDeferredCount);
+            if (parked.Epoch != Volatile.Read(ref _cacheEpoch)) continue;
+            if (!_cache.TryPeek(parked.Key, out var image)) continue;
+            if (File.Exists(parked.CachePath)) continue;
+            request = (image, parked.CachePath, parked.Epoch);
+            return true;
+        }
+        request = default;
+        return false;
+    }
+
+    private async Task PersistOneAsync((IDecodedImage Image, string CachePath, long Epoch) request)
+    {
+        // The folder/cache may have moved on since this was queued (folder switch,
+        // Clear Cache): the RAM-cache epoch check upstream only stopped the bitmap
+        // from entering _cache, not this write, so re-check before doing any I/O.
+        if (request.Epoch != Volatile.Read(ref _cacheEpoch)) return;
+        try
+        {
+            var image = request.Image;
+            PixelLease lease;
             try
             {
-                var image = request.Image;
-                PixelLease lease;
-                try
-                {
-                    lease = _platformCodec.ToPixels(image.PlatformImage);
-                }
-                catch (ArgumentException)
-                {
-                    // A platform image the codec cannot turn into pixels (a test double, a foreign type) is simply not
-                    // persisted -- what the pre-WP-04 "PlatformImage is BitmapSource" filter did.
-                    continue;
-                }
-                using var pixels = lease;
-                // IMG-01/Q-R7: JPEG would flatten transparency, so alpha-format previews persist only if no pixel is
-                // transparent. Scanned here (background) rather than on the decode path that returns the image.
-                if (!PixelOps.IsFullyOpaque(pixels.Pixels)) continue;
-                ClaimPersistPath(request.CachePath, request.Epoch);
-                try
-                {
-                    await PreviewCacheFile.WriteAtomicallyAsync(pixels.Pixels, image.ActualBackend, image.Orientation,
-                            image.OriginalWidth, image.OriginalHeight, request.CachePath, opacityVerified: true, exif: image.Exif)
-                        .ConfigureAwait(false);
-                    AfterPersistWriteForTests?.Invoke();
-                    if (request.Epoch != Volatile.Read(ref _cacheEpoch))
-                    {
-                        // Went stale mid-write (e.g. Clear Cache ran concurrently): don't leave
-                        // a freshly-written file for a cache generation that was just cleared.
-                        // Unless a newer-epoch worker has since claimed (and rewritten) the same path.
-                        DeleteStalePersistFile(request.CachePath, request.Epoch);
-                        continue;
-                    }
-                }
-                finally
-                {
-                    ReleasePersistPath(request.CachePath);
-                }
-                // Coalesced per directory in DiskCacheStore: concurrent preload workers
-                // persisting several previews at once must not each scan the whole directory.
-                _diskStore.NoteWritten(request.CachePath);
-                _diskStore.SchedulePrune();
+                lease = _platformCodec.ToPixels(image.PlatformImage);
             }
-            catch (Exception ex)
+            catch (ArgumentException)
             {
-                // Only 2 workers are started for the process lifetime (never restarted):
-                // an uncaught exception here would silently and permanently disable disk
-                // persistence instead of just failing this one write.
-                _log.Error($"Preview disk cache write failed: {request.CachePath}", ex);
+                // A platform image the codec cannot turn into pixels (a test double, a foreign type) is simply not
+                // persisted -- what the pre-WP-04 "PlatformImage is BitmapSource" filter did.
+                return;
             }
+            using var pixels = lease;
+            // IMG-01/Q-R7: JPEG would flatten transparency, so alpha-format previews persist only if no pixel is
+            // transparent. Scanned here (background) rather than on the decode path that returns the image.
+            if (!PixelOps.IsFullyOpaque(pixels.Pixels)) return;
+            ClaimPersistPath(request.CachePath, request.Epoch);
+            try
+            {
+                await PreviewCacheFile.WriteAtomicallyAsync(pixels.Pixels, image.ActualBackend, image.Orientation,
+                        image.OriginalWidth, image.OriginalHeight, request.CachePath, opacityVerified: true, exif: image.Exif)
+                    .ConfigureAwait(false);
+                AfterPersistWriteForTests?.Invoke();
+                if (request.Epoch != Volatile.Read(ref _cacheEpoch))
+                {
+                    // Went stale mid-write (e.g. Clear Cache ran concurrently): don't leave
+                    // a freshly-written file for a cache generation that was just cleared.
+                    // Unless a newer-epoch worker has since claimed (and rewritten) the same path.
+                    DeleteStalePersistFile(request.CachePath, request.Epoch);
+                    return;
+                }
+            }
+            finally
+            {
+                ReleasePersistPath(request.CachePath);
+            }
+            // Coalesced per directory in DiskCacheStore: concurrent preload workers
+            // persisting several previews at once must not each scan the whole directory.
+            _diskStore.NoteWritten(request.CachePath);
+            _diskStore.SchedulePrune();
+        }
+        catch (Exception ex)
+        {
+            // Only 2 workers are started for the process lifetime (never restarted):
+            // an uncaught exception here would silently and permanently disable disk
+            // persistence instead of just failing this one write.
+            _log.Error($"Preview disk cache write failed: {request.CachePath}", ex);
         }
     }
 
@@ -397,6 +432,18 @@ public sealed class PreviewImageService : IPreloadTarget
     public long CacheBytes => _cache.CurrentSize;
 
     public bool IsOriginalLoadingMode() => _isOriginalLoadingMode();
+
+    /// <inheritdoc cref="IPreloadTarget.TrimStaleCache"/>
+    public long TrimStaleCache(IReadOnlyList<CatalogEntry> entries, DecodeBox box)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var paths = new HashSet<string>(entries.Count, StringComparer.Ordinal);
+        foreach (var entry in entries) paths.Add(Path.GetFullPath(entry.Path).ToUpperInvariant());
+        var before = _cache.CurrentSize;
+        // An original (zoom) entry of an open-folder path stays; a fitted preview of another box can never be keyed again.
+        _cache.RemoveWhere(key => !paths.Contains(key.Path) || (!key.IsOriginal && key.TargetBox != box));
+        return Math.Max(0, before - _cache.CurrentSize);
+    }
 
     /// <summary>The <see cref="ImageSourceKind"/> a key for <paramref name="path"/> carries: RAW containers decode through their embedded preview.</summary>
     private static byte SourceKindFor(string path) =>
@@ -678,7 +725,7 @@ public sealed class PreviewImageService : IPreloadTarget
         // above), so a disk-cache hit correctly reports the same ActualBackend a fresh fallback
         // decode would have.
         if (cachePath is not null && sourceRead && !degraded && decodedImage.Downscaled)
-            PersistToDiskCache(decodedImage, cachePath, cacheEpoch);
+            PersistToDiskCache(decodedImage, key, cachePath, cacheEpoch);
         stopwatch.Stop();
         // key.Length is the stat already taken to build the cache key (validated above by
         // MatchesCurrentSource); reusing it avoids a redundant stat just for metrics.
@@ -930,12 +977,15 @@ public sealed class PreviewImageService : IPreloadTarget
     }
 
     /// <summary>Queues the decoded preview for background persistence; drops it if the bounded queue is full.</summary>
-    private void PersistToDiskCache(IDecodedImage image, string cachePath, long cacheEpoch)
+    private void PersistToDiskCache(IDecodedImage image, ImageCacheKey key, string cachePath, long cacheEpoch)
     {
         if (cacheEpoch != Volatile.Read(ref _cacheEpoch)) return;
-        // Best-effort: a full queue means persistence is falling behind decode, so this
-        // preview is dropped rather than growing the backlog or blocking the caller.
-        _persistQueue.Writer.TryWrite((image, cachePath, cacheEpoch));
+        // A full queue means persistence is falling behind decode: do not grow the backlog of bitmaps or block the caller;
+        // park the identity instead (bounded) so a worker writes it once it has caught up.
+        if (_persistQueue.Writer.TryWrite((image, cachePath, cacheEpoch))) return;
+        if (Volatile.Read(ref _persistDeferredCount) >= PersistDeferredCapacity) return;
+        Interlocked.Increment(ref _persistDeferredCount);
+        _persistDeferred.Enqueue((key, cachePath, cacheEpoch));
     }
 
     /// <summary>
@@ -946,7 +996,8 @@ public sealed class PreviewImageService : IPreloadTarget
 
     bool IPreloadTarget.TryGetCachedPreview(string path) => TryGetCachedPreview(path, out _);
     bool IPreloadTarget.TryGetCachedPreview(ImageCacheKey key) => TryGetCachedPreview(key, out _);
-    long? IPreloadTarget.CachedPreviewBytes(ImageCacheKey key) => TryGetCachedPreview(key, out var image) ? image.EstimatedBytes : null;
+    bool IPreloadTarget.PeekCachedPreview(ImageCacheKey key) => _cache.TryPeek(key, out _);
+    long? IPreloadTarget.CachedPreviewBytes(ImageCacheKey key) => _cache.TryPeek(key, out var image) ? image.EstimatedBytes : null;
     Task IPreloadTarget.PreloadAsync(string path, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

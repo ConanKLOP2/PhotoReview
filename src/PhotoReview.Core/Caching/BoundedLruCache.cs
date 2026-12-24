@@ -39,6 +39,25 @@ public sealed class BoundedLruCache<TKey, TValue> where TKey : notnull
         return false;
     }
 
+    /// <summary>
+    /// Looks <paramref name="key"/> up WITHOUT marking it recently used. For background probes (the preload scheduler asking
+    /// "is it already cached?" for every image of a folder): a promoting probe walks the folder near-to-far and so leaves the
+    /// images next to the viewer as the oldest entries, which is exactly what the next eviction would drop.
+    /// </summary>
+    public bool TryPeek(TKey key, [MaybeNullWhen(false)] out TValue value)
+    {
+        lock (_gate)
+        {
+            if (_items.TryGetValue(key, out var node))
+            {
+                value = node.Value.Value;
+                return true;
+            }
+        }
+        value = default;
+        return false;
+    }
+
     public void Set(TKey key, TValue value)
     {
         var size = Math.Max(1, _sizeOf(value));
